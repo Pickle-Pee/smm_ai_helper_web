@@ -64,7 +64,7 @@ systemctl daemon-reload && systemctl enable --now brenvio-healthcheck.timer
 
 ## Обновление
 
-**Через CI (основной путь).** Мерж в `main` → workflow «Deploy preview»: проверки → сборка образа → smoke-тест контейнера в CI → `docker save | ssh deploy` → health check на сервере → публичный smoke-тест. Повторить вручную: Actions → Deploy preview → Run workflow → `deploy`.
+**Через CI (основной путь).** Слияние в `main` запускает проверки. После отдельного разрешения владельца откройте Actions → Deploy preview → Run workflow, выберите `main` и действие `deploy`. Workflow проверяет сборку, запускает smoke-тест контейнера, передаёт образ через SSH и проверяет публичный HTTPS.
 
 **Вручную на сервере:**
 
@@ -154,7 +154,7 @@ docker run --rm caddy:2.10-alpine caddy hash-password --plaintext '<пароль
 
 ## CI/CD setup
 
-Workflow `deploy.yml` выключен, пока переменная репозитория `DEPLOY_ENABLED` не равна `true`.
+Workflow `deploy.yml` принимает только ручной запуск из `main` при `DEPLOY_ENABLED=true`. Пока текущий `main` содержит прежний триггер на push, держите `DEPLOY_ENABLED=false` при слиянии всего стека. После появления ручного workflow в `main` владелец может отдельно разрешить включение переменной и запуск выкладки.
 
 1. На сервере (root) — отдельный пользователь с минимальными правами:
    ```bash
