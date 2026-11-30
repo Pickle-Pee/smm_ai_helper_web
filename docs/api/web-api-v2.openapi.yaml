@@ -411,6 +411,193 @@ paths:
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/account-links/status:
+    get:
+      tags: [auth]
+      operationId: getAccountLinkStatus
+      summary: Read the current email account link status
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled, forbidden], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Read the current email account link status
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountLinkState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/start:
+    post:
+      tags: [auth]
+      operationId: startAccountLink
+      summary: Start a password-confirmed link from Web
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkPassword'}
+      responses:
+        '200':
+          description: Start a password-confirmed link from Web
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountLinkIssue'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/prove-email:
+    post:
+      tags: [auth]
+      operationId: proveAccountLinkEmail
+      summary: Prove control of the existing email account for a Telegram invite
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkEmailProof'}
+      responses:
+        '204':
+          description: Prove control of the existing email account for a Telegram invite
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/preview:
+    post:
+      tags: [auth]
+      operationId: previewAccountLink
+      summary: Read the counts for a proven pending link
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkToken'}
+      responses:
+        '200':
+          description: Read the counts for a proven pending link
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountLinkPreview'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmAccountLink
+      summary: Confirm the previewed account link
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkConfirmation'}
+      responses:
+        '204':
+          description: Confirm the previewed account link
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/unlink:
+    post:
+      tags: [auth]
+      operationId: unlinkAccounts
+      summary: Remove the account link and revoke Web sessions
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkPassword'}
+      responses:
+        '204':
+          description: Remove the account link and revoke Web sessions
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/auth/telegram/challenge:
     post:
       tags: [auth]
@@ -2136,6 +2323,73 @@ components:
       required: [schema_version]
       properties:
         schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+
+    AccountLinkPassword:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+
+    AccountLinkToken:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+
+    AccountLinkEmailProof:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+
+    AccountLinkConfirmation:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, confirm]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        confirm: {type: boolean, const: true}
+
+    AccountLinkIssue:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, token, expires_at]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+        expires_at: {type: string, format: date-time}
+
+    AccountLinkState:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, linked]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        linked: {type: boolean}
+
+    AccountLinkPreview:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, telegram_display_name, telegram_history, telegram_history_has_more, telegram_brand, web_projects, web_projects_has_more]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        telegram_display_name: {type: [string, 'null']}
+        telegram_history: {type: integer, minimum: 0}
+        telegram_history_has_more: {type: boolean}
+        telegram_brand: {type: boolean}
+        web_projects: {type: integer, minimum: 0}
+        web_projects_has_more: {type: boolean}
 
     TelegramExchangeRequest:
       x-status: proposed

@@ -1,4 +1,5 @@
 /** Build-time choice for the main routes. Demo Workspace keeps its own fixture transport. */
 export const CABINET_ENABLED = process.env.CABINET_ENABLED === "true";
 export const EMAIL_AUTH_UI_ENABLED = CABINET_ENABLED && process.env.EMAIL_AUTH_UI_ENABLED === "true";
+export const ACCOUNT_LINK_UI_ENABLED = EMAIL_AUTH_UI_ENABLED && process.env.ACCOUNT_LINK_UI_ENABLED === "true";
 export const LOGIN_PATH = EMAIL_AUTH_UI_ENABLED ? "/login" : "/auth/telegram";

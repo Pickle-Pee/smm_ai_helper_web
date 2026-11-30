@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 33f1d2b256b734c524b0905227e705b88df21dea4d3d74c3fee4d42535f157c6).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 8f92481162b730cd6948b0f6d04d1d74f7c0a2a5745310c89c0e02a39beddfd3).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "33f1d2b256b734c524b0905227e705b88df21dea4d3d74c3fee4d42535f157c6",
+  specSha256: "8f92481162b730cd6948b0f6d04d1d74f7c0a2a5745310c89c0e02a39beddfd3",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -56,6 +56,12 @@ export const OPERATIONS = {
   requestEmailPasswordReset: { method: "POST", path: "/v2/auth/email/forgot-password", status: "proposed", unsafe: true },
   resetEmailPassword: { method: "POST", path: "/v2/auth/email/reset-password", status: "proposed", unsafe: true },
   changeEmailPassword: { method: "POST", path: "/v2/auth/email/change-password", status: "proposed", unsafe: true },
+  getAccountLinkStatus: { method: "GET", path: "/v2/account-links/status", status: "proposed", unsafe: false },
+  startAccountLink: { method: "POST", path: "/v2/account-links/start", status: "proposed", unsafe: true },
+  proveAccountLinkEmail: { method: "POST", path: "/v2/account-links/prove-email", status: "proposed", unsafe: true },
+  previewAccountLink: { method: "POST", path: "/v2/account-links/preview", status: "proposed", unsafe: true },
+  confirmAccountLink: { method: "POST", path: "/v2/account-links/confirm", status: "proposed", unsafe: true },
+  unlinkAccounts: { method: "POST", path: "/v2/account-links/unlink", status: "proposed", unsafe: true },
   startTelegramLoginChallenge: { method: "POST", path: "/v2/auth/telegram/challenge", status: "proposed", unsafe: true },
   exchangeTelegramLoginToken: { method: "POST", path: "/v2/auth/telegram/exchange", status: "proposed", unsafe: true },
   getCsrfToken: { method: "GET", path: "/v2/auth/csrf", status: "proposed", unsafe: false },

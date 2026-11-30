@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { OrganizationSelector } from "@/features/projects/CabinetProjectsView";
-import { EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
+import { ACCOUNT_LINK_UI_ENABLED, EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
 import { useCabinetSession } from "./CabinetSession";
+import { ConnectedAccounts } from "./ConnectedAccounts";
 import { EmailPasswordSettings } from "./EmailPasswordSettings";
 
 export function CabinetSettings() {
@@ -40,6 +41,7 @@ export function CabinetSettings() {
       </Card>
       <section id="workspace" aria-label="Организация"><OrganizationSelector /></section>
       {EMAIL_AUTH_UI_ENABLED && me.features.email_login && <EmailPasswordSettings />}
+      {ACCOUNT_LINK_UI_ENABLED && me.features.email_login && <ConnectedAccounts />}
     </Page>
   );
 }
