@@ -32,7 +32,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  env: { CABINET_ENABLED: process.env.CABINET_ENABLED === "true" ? "true" : "false" },
+  env: {
+    CABINET_ENABLED: process.env.CABINET_ENABLED === "true" ? "true" : "false",
+    EMAIL_AUTH_UI_ENABLED: process.env.EMAIL_AUTH_UI_ENABLED === "true" ? "true" : "false",
+  },
   skipMiddlewareUrlNormalize: true,
   output: "standalone",
   poweredByHeader: false,

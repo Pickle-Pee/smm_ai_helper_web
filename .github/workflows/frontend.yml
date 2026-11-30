@@ -59,15 +59,19 @@ jobs:
         run: python docs/api/tools/check_contract.py --backend-repo .backend-baseline --backend-ref "$BACKEND_BASELINE"
 
   docker:
-    name: docker image + smoke (cabinet=${{ matrix.cabinet }})
+    name: docker image + smoke (${{ matrix.mode }})
     runs-on: ubuntu-latest
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        cabinet: ['false', 'true']
+        include:
+          - { mode: demo, cabinet: 'false', email: 'false' }
+          - { mode: telegram, cabinet: 'true', email: 'false' }
+          - { mode: email-first, cabinet: 'true', email: 'true' }
     env:
       CABINET_ENABLED: ${{ matrix.cabinet }}
+      EMAIL_AUTH_UI_ENABLED: ${{ matrix.email }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -81,6 +85,7 @@ jobs:
             SITE_URL=https://app.24rubridge.ru
             APP_VERSION=${{ github.sha }}
             CABINET_ENABLED=${{ matrix.cabinet }}
+            EMAIL_AUTH_UI_ENABLED=${{ matrix.email }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Image runs as non-root

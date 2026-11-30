@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { Button } from "@/components/ui/Button";
 import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
 import type { Me } from "@/lib/api/v2/types";
+import { LOGIN_PATH } from "@/lib/cabinet-mode";
 import styles from "./TelegramLogin.module.css";
 
 type Session = { api: CabinetApi; me: Me; logout: () => Promise<void> };
@@ -23,7 +24,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
 
   function endSession() {
     setMe(undefined);
-    window.location.replace("/auth/telegram");
+    window.location.replace(LOGIN_PATH);
   }
 
   useEffect(() => {
