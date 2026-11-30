@@ -176,6 +176,31 @@ export class WebApiV2Client implements WebApiV2 {
     return data;
   }
 
+  async getAccountLinkStatus(options?: CallOptions): Promise<Schemas["AccountLinkState"]> {
+    return (await this.call<Schemas["AccountLinkState"]>("getAccountLinkStatus", { signal: options?.signal })).data;
+  }
+
+  async startAccountLink(body: Schemas["AccountLinkPassword"]): Promise<Schemas["AccountLinkIssue"]> {
+    return (await this.call<Schemas["AccountLinkIssue"]>("startAccountLink", { body })).data;
+  }
+
+  async proveAccountLinkEmail(body: Schemas["AccountLinkEmailProof"]): Promise<void> {
+    await this.call<void>("proveAccountLinkEmail", { body, expect: "empty" });
+  }
+
+  async previewAccountLink(body: Schemas["AccountLinkToken"]): Promise<Schemas["AccountLinkPreview"]> {
+    return (await this.call<Schemas["AccountLinkPreview"]>("previewAccountLink", { body })).data;
+  }
+
+  async confirmAccountLink(body: Schemas["AccountLinkConfirmation"]): Promise<void> {
+    await this.call<void>("confirmAccountLink", { body, expect: "empty" });
+  }
+
+  async unlinkAccounts(body: Schemas["AccountLinkPassword"]): Promise<void> {
+    await this.call<void>("unlinkAccounts", { body, expect: "empty" });
+    this.csrfToken = null;
+  }
+
   async getCsrfToken(options?: CallOptions): Promise<CsrfToken> {
     const { data } = await this.call<CsrfToken>("getCsrfToken", { signal: options?.signal });
     if (this.userId !== null) await this.getMe(options);
