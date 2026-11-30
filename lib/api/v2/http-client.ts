@@ -6,6 +6,7 @@ import type {
   BrandImportRequest,
   CallOptions,
   CsrfToken,
+  Schemas,
   Me,
   MessageResult,
   OrganizationList,
@@ -63,6 +64,10 @@ export interface WebApiV2ClientOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const PRE_SESSION_OPERATIONS: ReadonlySet<OperationId> = new Set([
+  "exchangeTelegramLoginToken", "startTelegramLoginChallenge", "registerEmail", "resendEmailVerification",
+  "verifyEmailRegistration", "loginWithEmail", "requestEmailPasswordReset", "resetEmailPassword",
+]);
 const DEFAULT_SUBMIT_TIMEOUT_MS = 330_000;
 
 /** Headers a browser must never send to /v2 (AGENTS.md, README §4). Checked on every request. */
@@ -133,6 +138,40 @@ export class WebApiV2Client implements WebApiV2 {
   async exchangeTelegramLoginToken(body: TelegramExchangeRequest, options?: CallOptions): Promise<AuthSession> {
     // No session yet, therefore no CSRF token; the server checks Origin / Sec-Fetch-Site instead.
     const { data } = await this.call<AuthSession>("exchangeTelegramLoginToken", { body, signal: options?.signal });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async registerEmail(body: Schemas["EmailRegistration"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("registerEmail", { body });
+  }
+
+  async resendEmailVerification(body: Schemas["EmailRegistration"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("resendEmailVerification", { body });
+  }
+
+  async loginWithEmail(body: Schemas["EmailLogin"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("loginWithEmail", { body });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async verifyEmailRegistration(body: Schemas["EmailProofCompletion"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("verifyEmailRegistration", { body });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async requestEmailPasswordReset(body: Schemas["EmailAddressRequest"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("requestEmailPasswordReset", { body });
+  }
+
+  async resetEmailPassword(body: Schemas["EmailProofCompletion"]): Promise<void> {
+    await this.call<void>("resetEmailPassword", { body, expect: "empty" });
+  }
+
+  async changeEmailPassword(body: Schemas["EmailPasswordChange"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("changeEmailPassword", { body });
     this.csrfToken = data.csrf_token;
     return data;
   }
@@ -285,7 +324,7 @@ export class WebApiV2Client implements WebApiV2 {
     const headers: Record<string, string> = { Accept: "application/json", ...spec.headers };
     if (spec.body !== undefined) headers["Content-Type"] = "application/json";
 
-    const preAuth = operation === "exchangeTelegramLoginToken" || operation === "startTelegramLoginChallenge";
+    const preAuth = PRE_SESSION_OPERATIONS.has(operation);
     if (op.unsafe && !preAuth) {
       if (operation === "logout") {
         // Logout is idempotent and valid without a session; use a token only when we have one.
@@ -378,7 +417,7 @@ export class WebApiV2Client implements WebApiV2 {
         return { status: response.status, data: parsed.value as T };
       }
 
-      if (response.status === 401 && operation !== "startTelegramLoginChallenge" && operation !== "exchangeTelegramLoginToken") {
+      if (response.status === 401 && !PRE_SESSION_OPERATIONS.has(operation)) {
         this.csrfToken = null;
         this.onUnauthenticated?.();
       }

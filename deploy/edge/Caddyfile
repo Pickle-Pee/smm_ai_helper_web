@@ -26,6 +26,7 @@
 	# }
 
 	@auth path /api/v2/auth/telegram/challenge /api/v2/auth/telegram/exchange
+	@email_auth path /api/v2/auth/email/register /api/v2/auth/email/resend-verification /api/v2/auth/email/verify /api/v2/auth/email/login /api/v2/auth/email/forgot-password /api/v2/auth/email/reset-password /api/v2/auth/email/change-password
 	@cabinet path_regexp cabinet ^/api/v2/(auth/(csrf|logout)|me|orgs(/[0-9a-fA-F-]{36}/projects)?|projects/[0-9a-fA-F-]{36}(/brand(/import-telegram)?)?)$
 	@private path /api/v2 /api/v2/* /v2 /v2/* /internal /internal/* /api/internal /api/internal/*
 
@@ -33,6 +34,13 @@
 
 	route {
 		handle @auth {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8101 {
+				header_up X-Brenvio-Client {remote_host}
+			}
+		}
+
+		handle @email_auth {
 			uri strip_prefix /api
 			reverse_proxy 127.0.0.1:8101 {
 				header_up X-Brenvio-Client {remote_host}

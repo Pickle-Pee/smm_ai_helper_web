@@ -151,9 +151,14 @@ for n, s in schemas.items():
 check("proposed schemas do not depend on future schemas (except the reserved ResultSnapshot variant)", not bad, bad)
 
 # 4. Security / CSRF ----------------------------------------------------------------------------
+PRE_SESSION_UNSAFE = {
+    "exchangeTelegramLoginToken", "startTelegramLoginChallenge",
+    "registerEmail", "resendEmailVerification", "verifyEmailRegistration",
+    "loginWithEmail", "requestEmailPasswordReset", "resetEmailPassword",
+}
 bad = []
 for p, m, op in operations():
-    if m in UNSAFE and op["operationId"] not in ("exchangeTelegramLoginToken", "startTelegramLoginChallenge"):
+    if m in UNSAFE and op["operationId"] not in PRE_SESSION_UNSAFE:
         sec = op.get("security", spec["security"])
         if not any("csrfHeader" in req for req in sec):
             bad.append(op["operationId"])

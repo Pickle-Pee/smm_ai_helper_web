@@ -27,3 +27,8 @@
 .error {
   color: var(--danger, #a6273d);
 }
+
+.authForm {
+  display: grid;
+  gap: 14px;
+}

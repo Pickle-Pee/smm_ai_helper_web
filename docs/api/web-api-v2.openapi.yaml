@@ -192,6 +192,225 @@ x-error-catalog:
     meaning: 'The stored payload is intact (hash matches) but its frozen decoder or an upcaster failed. A server defect; data is untouched.'
 
 paths:
+  /v2/auth/email/register:
+    post:
+      tags: [auth]
+      operationId: registerEmail
+      summary: Start a browser-bound registration
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailRegistration'}
+      responses:
+        '202':
+          description: Accepted for processing. Delivery and account existence are not asserted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/EmailAttemptSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/resend-verification:
+    post:
+      tags: [auth]
+      operationId: resendEmailVerification
+      summary: Replace the browser proof and request a new message
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailRegistration'}
+      responses:
+        '202':
+          description: Accepted for processing. Delivery and account existence are not asserted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/EmailAttemptSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/verify:
+    post:
+      tags: [auth]
+      operationId: verifyEmailRegistration
+      summary: Confirm email control and create an email-only session
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - emailAttemptCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailProofCompletion'}
+      responses:
+        '200':
+          description: A new browser session was created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/login:
+    post:
+      tags: [auth]
+      operationId: loginWithEmail
+      summary: Start a session using a verified email and password
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailLogin'}
+      responses:
+        '200':
+          description: A new browser session was created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/forgot-password:
+    post:
+      tags: [auth]
+      operationId: requestEmailPasswordReset
+      summary: Request recovery without exposing whether an account exists
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailAddressRequest'}
+      responses:
+        '202':
+          description: Accepted for processing. Delivery and account existence are not asserted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/reset-password:
+    post:
+      tags: [auth]
+      operationId: resetEmailPassword
+      summary: Consume a recovery proof and revoke the account sessions
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailProofCompletion'}
+      responses:
+        '204':
+          description: Password updated. Existing sessions are revoked.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/change-password:
+    post:
+      tags: [auth]
+      operationId: changeEmailPassword
+      summary: Require the current password, change it and rotate the session
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailPasswordChange'}
+      responses:
+        '200':
+          description: A new browser session was created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/auth/telegram/challenge:
     post:
       tags: [auth]
@@ -1510,6 +1729,11 @@ paths:
 
 components:
   securitySchemes:
+    emailAttemptCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-brenvio_email_attempt
+      description: Browser-bound verification proof. Secure, HttpOnly, SameSite=Lax, Path=/ and no Domain.
     attemptCookie:
       type: apiKey
       in: cookie
@@ -1587,6 +1811,9 @@ components:
       schema: {type: string, format: uuid}
 
   headers:
+    EmailAttemptSetCookie:
+      description: Browser-bound verification attempt cookie.
+      schema: {type: string}
     AttemptSetCookie:
       description: Host-only __Host-brenvio_attempt, Secure, HttpOnly, SameSite=Lax, Path=/, Max-Age bounded by remaining login TTL.
       schema: {type: string}
@@ -1857,6 +2084,59 @@ components:
     # ------------------------------------------------------------------
     # Identity & authentication (proposed)
     # ------------------------------------------------------------------
+    EmailAddressRequest:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+
+    EmailRegistration:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+
+    EmailLogin:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+
+    EmailProofCompletion:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+
+    EmailPasswordChange:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+        new_password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+
+    EmailAuthAccepted:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+
     TelegramExchangeRequest:
       x-status: proposed
       type: object

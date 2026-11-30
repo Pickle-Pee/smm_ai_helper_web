@@ -28,7 +28,7 @@ check_cabinet_redirect() {
   local path="$1" headers location
   headers=$(curl -sS -D - -o /dev/null -m 10 "$BASE$path" | tr -d '\r') || true
   location=$(sed -n 's/^[Ll]ocation: //p' <<< "$headers")
-  if [[ "$headers" == *" 307"* && ( "$location" == "/auth/telegram" || "$location" == "$BASE/auth/telegram" ) ]]; then
+  if [[ "$headers" == *" 307"* && ( "$location" == "$LOGIN_PATH" || "$location" == "$BASE$LOGIN_PATH" ) ]]; then
     ok "$path requires a session"
   else
     bad "$path did not redirect to Telegram login"
@@ -48,7 +48,16 @@ fi
 check_page "/auth/telegram" "Вход через Telegram · Brenvio"
 ASSET_PAGE="/"
 if [[ "${CABINET_ENABLED:-false}" == true ]]; then
-  ASSET_PAGE="/auth/telegram"
+  LOGIN_PATH="/auth/telegram"
+  if [[ "${EMAIL_AUTH_UI_ENABLED:-false}" == true ]]; then
+    LOGIN_PATH="/login"
+    check_page "/login" "Вход в Brenvio · Brenvio"
+    check_page "/register" "Регистрация · Brenvio"
+    check_page "/verify-email" "Подтверждение почты · Brenvio"
+    check_page "/forgot-password" "Восстановление доступа · Brenvio"
+    check_page "/reset-password" "Новый пароль · Brenvio"
+  fi
+  ASSET_PAGE="$LOGIN_PATH"
   for path in / /workspace /projects /projects/p-little-feet /documents /settings; do
     check_cabinet_redirect "$path"
   done

@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { OrganizationSelector } from "@/features/projects/CabinetProjectsView";
+import { EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
 import { useCabinetSession } from "./CabinetSession";
+import { EmailPasswordSettings } from "./EmailPasswordSettings";
 
 export function CabinetSettings() {
   const { me, logout } = useCabinetSession();
@@ -37,6 +39,7 @@ export function CabinetSettings() {
         {failed && <p role="alert">Не удалось завершить сессию. Проверьте подключение и повторите.</p>}
       </Card>
       <section id="workspace" aria-label="Организация"><OrganizationSelector /></section>
+      {EMAIL_AUTH_UI_ENABLED && me.features.email_login && <EmailPasswordSettings />}
     </Page>
   );
 }
