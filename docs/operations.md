@@ -169,7 +169,7 @@ Workflow `deploy.yml` принимает только ручной запуск 
    Пользователь не входит в группу `docker`, не имеет пароля и интерактивной оболочки по ключу. Он может только вызвать `deploy <tag>`, `rollback [<tag>]` и `status`.
 2. GitHub → Settings → Secrets and variables → Actions:
    - Secrets: `DEPLOY_SSH_KEY` (приватный ключ), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan -p <port> <host>`).
-   - Variables: `DEPLOY_ENABLED=true`, `SITE_URL=https://<домен>`, при нестандартном порте — `DEPLOY_PORT`.
+   - Variables: `DEPLOY_ENABLED`, `SITE_URL=https://<домен>`, при нестандартном порте — `DEPLOY_PORT`. Для сборки после согласованной приёмки используйте `CABINET_ENABLED`, `EMAIL_AUTH_UI_ENABLED`, `ACCOUNT_LINK_UI_ENABLED` и `EMAIL_ATTACHMENT_UI_ENABLED`. Workflow включает каждый флаг только при явном значении `true`.
 3. Environment `production`: при необходимости добавить required reviewers для ручного подтверждения каждого деплоя.
 
 ## Безопасность

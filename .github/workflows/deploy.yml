@@ -27,6 +27,9 @@ env:
   SITE_URL: ${{ vars.SITE_URL || 'https://app.24rubridge.ru' }}
   DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
   CABINET_ENABLED: ${{ vars.CABINET_ENABLED == 'true' && 'true' || 'false' }}
+  EMAIL_AUTH_UI_ENABLED: ${{ vars.EMAIL_AUTH_UI_ENABLED == 'true' && 'true' || 'false' }}
+  ACCOUNT_LINK_UI_ENABLED: ${{ vars.ACCOUNT_LINK_UI_ENABLED == 'true' && 'true' || 'false' }}
+  EMAIL_ATTACHMENT_UI_ENABLED: ${{ vars.EMAIL_ATTACHMENT_UI_ENABLED == 'true' && 'true' || 'false' }}
 
 jobs:
   deploy:
@@ -75,7 +78,11 @@ jobs:
           TAG="${GITHUB_SHA::12}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           docker buildx build --load -t "brenvio-web:$TAG" \
-            --build-arg SITE_URL="$SITE_URL" --build-arg APP_VERSION="$TAG" --build-arg CABINET_ENABLED="$CABINET_ENABLED" .
+            --build-arg SITE_URL="$SITE_URL" --build-arg APP_VERSION="$TAG" \
+            --build-arg CABINET_ENABLED="$CABINET_ENABLED" \
+            --build-arg EMAIL_AUTH_UI_ENABLED="$EMAIL_AUTH_UI_ENABLED" \
+            --build-arg ACCOUNT_LINK_UI_ENABLED="$ACCOUNT_LINK_UI_ENABLED" \
+            --build-arg EMAIL_ATTACHMENT_UI_ENABLED="$EMAIL_ATTACHMENT_UI_ENABLED" .
       - name: Pre-deploy smoke test (local container)
         if: inputs.action == 'deploy'
         run: |
