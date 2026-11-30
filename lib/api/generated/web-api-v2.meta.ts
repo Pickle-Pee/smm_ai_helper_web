@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 b1c124e15934f72797ab3e820f7b24e0472d126e78539066d06f9949001fd024).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 042b7930cbf44a19b33eba9e8ff296aa1e8ea346d9733b63353945e9b15e02cd).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "b1c124e15934f72797ab3e820f7b24e0472d126e78539066d06f9949001fd024",
+  specSha256: "042b7930cbf44a19b33eba9e8ff296aa1e8ea346d9733b63353945e9b15e02cd",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -56,6 +56,9 @@ export const OPERATIONS = {
   requestEmailPasswordReset: { method: "POST", path: "/v2/auth/email/forgot-password", status: "proposed", unsafe: true },
   resetEmailPassword: { method: "POST", path: "/v2/auth/email/reset-password", status: "proposed", unsafe: true },
   changeEmailPassword: { method: "POST", path: "/v2/auth/email/change-password", status: "proposed", unsafe: true },
+  startEmailAttachment: { method: "POST", path: "/v2/auth/email/attachment/start", status: "proposed", unsafe: true },
+  confirmEmailAttachment: { method: "POST", path: "/v2/auth/email/attachment/confirm", status: "proposed", unsafe: true },
+  unlinkEmailAttachment: { method: "POST", path: "/v2/auth/email/attachment/unlink", status: "proposed", unsafe: true },
   getAccountLinkStatus: { method: "GET", path: "/v2/account-links/status", status: "proposed", unsafe: false },
   startAccountLink: { method: "POST", path: "/v2/account-links/start", status: "proposed", unsafe: true },
   proveAccountLinkEmail: { method: "POST", path: "/v2/account-links/prove-email", status: "proposed", unsafe: true },

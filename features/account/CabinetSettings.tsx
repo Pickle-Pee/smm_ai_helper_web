@@ -1,17 +1,19 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { OrganizationSelector } from "@/features/projects/CabinetProjectsView";
-import { ACCOUNT_LINK_UI_ENABLED, EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
+import { ACCOUNT_LINK_UI_ENABLED, EMAIL_ATTACHMENT_UI_ENABLED, EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
 import { useCabinetSession } from "./CabinetSession";
 import { ConnectedAccounts } from "./ConnectedAccounts";
 import { EmailPasswordSettings } from "./EmailPasswordSettings";
 
 export function CabinetSettings() {
   const { me, logout } = useCabinetSession();
+  const hasTelegram = me.identities.some(({ provider }) => provider === "telegram");
+  const hasEmail = me.identities.some(({ provider }) => provider === "email");
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -41,7 +43,13 @@ export function CabinetSettings() {
       </Card>
       <section id="workspace" aria-label="Организация"><OrganizationSelector /></section>
       {EMAIL_AUTH_UI_ENABLED && me.features.email_login && <EmailPasswordSettings />}
-      {ACCOUNT_LINK_UI_ENABLED && me.features.email_login && <ConnectedAccounts />}
+      {ACCOUNT_LINK_UI_ENABLED && me.features.email_login && hasEmail && <ConnectedAccounts />}
+      {EMAIL_ATTACHMENT_UI_ENABLED && me.features.email_login && hasTelegram && !hasEmail && (
+        <Card padded>
+          <CardHeader plain title="Подключённые аккаунты" description="Telegram" />
+          <ButtonLink href="/attach-email">Добавить email</ButtonLink>
+        </Card>
+      )}
     </Page>
   );
 }

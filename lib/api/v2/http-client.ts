@@ -176,6 +176,20 @@ export class WebApiV2Client implements WebApiV2 {
     return data;
   }
 
+  async startEmailAttachment(body: Schemas["EmailAddressRequest"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("startEmailAttachment", { body });
+  }
+
+  async confirmEmailAttachment(body: Schemas["EmailAttachmentConfirmation"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("confirmEmailAttachment", { body });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async unlinkEmailAttachment(body: Schemas["AccountLinkPassword"]): Promise<void> {
+    await this.call<void>("unlinkEmailAttachment", { body, expect: "empty" });
+  }
+
   async getAccountLinkStatus(options?: CallOptions): Promise<Schemas["AccountLinkState"]> {
     return (await this.call<Schemas["AccountLinkState"]>("getAccountLinkStatus", { signal: options?.signal })).data;
   }

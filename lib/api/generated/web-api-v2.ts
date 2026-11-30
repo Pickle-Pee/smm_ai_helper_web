@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 b1c124e15934f72797ab3e820f7b24e0472d126e78539066d06f9949001fd024).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 042b7930cbf44a19b33eba9e8ff296aa1e8ea346d9733b63353945e9b15e02cd).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -119,6 +119,57 @@ export interface paths {
         put?: never;
         /** Require the current password, change it and rotate the session */
         post: operations["changeEmailPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/attachment/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a mailbox proof for a fresh Telegram Web session */
+        post: operations["startEmailAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/attachment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach a proved mailbox and rotate the current session */
+        post: operations["confirmEmailAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/attachment/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the attached email method and revoke email sessions */
+        post: operations["unlinkEmailAttachment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1071,6 +1122,13 @@ export interface components {
         EmailAuthAccepted: {
             schema_version: components["schemas"]["SchemaVersion"];
         };
+        EmailAttachmentConfirmation: {
+            token: string;
+            /** Format: password */
+            password: string;
+            /** @constant */
+            confirm: true;
+        };
         AccountLinkPassword: {
             /** Format: password */
             password: string;
@@ -1097,6 +1155,8 @@ export interface components {
         AccountLinkState: {
             schema_version: components["schemas"]["SchemaVersion"];
             linked: boolean;
+            /** @enum {string|null} */
+            kind?: "two_owners" | "email_attachment" | "telegram_attachment" | null;
         };
         AccountLinkPreview: {
             schema_version: components["schemas"]["SchemaVersion"];
@@ -2512,6 +2572,95 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AuthSession"];
                 };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    startEmailAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description Send a mailbox proof for a fresh Telegram Web session */
+            202: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailAuthAccepted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmEmailAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailAttachmentConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Attach a proved mailbox and rotate the current session */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionSetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    unlinkEmailAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLinkPassword"];
+            };
+        };
+        responses: {
+            /** @description Remove the attached email method and revoke email sessions */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];

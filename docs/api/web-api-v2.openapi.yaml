@@ -411,6 +411,103 @@ paths:
         '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/auth/email/attachment/start:
+    post:
+      tags: [auth]
+      operationId: startEmailAttachment
+      summary: Send a mailbox proof for a fresh Telegram Web session
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED, WEB_TELEGRAM_LOGIN_ENABLED, WEB_EMAIL_ATTACHMENT_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailAddressRequest'}
+      responses:
+        '202':
+          description: Send a mailbox proof for a fresh Telegram Web session
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/attachment/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmEmailAttachment
+      summary: Attach a proved mailbox and rotate the current session
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED, WEB_TELEGRAM_LOGIN_ENABLED, WEB_EMAIL_ATTACHMENT_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailAttachmentConfirmation'}
+      responses:
+        '200':
+          description: Attach a proved mailbox and rotate the current session
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/attachment/unlink:
+    post:
+      tags: [auth]
+      operationId: unlinkEmailAttachment
+      summary: Remove the attached email method and revoke email sessions
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED, WEB_TELEGRAM_LOGIN_ENABLED, WEB_EMAIL_ATTACHMENT_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkPassword'}
+      responses:
+        '204':
+          description: Remove the attached email method and revoke email sessions
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/account-links/status:
     get:
       tags: [auth]
@@ -2353,6 +2450,16 @@ components:
       properties:
         schema_version: {$ref: '#/components/schemas/SchemaVersion'}
 
+    EmailAttachmentConfirmation:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, password, confirm]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+        confirm: {type: boolean, const: true}
+
     AccountLinkPassword:
       x-status: proposed
       type: object
@@ -2405,6 +2512,7 @@ components:
       properties:
         schema_version: {$ref: '#/components/schemas/SchemaVersion'}
         linked: {type: boolean}
+        kind: {type: [string, 'null'], enum: [two_owners, email_attachment, telegram_attachment, null]}
 
     AccountLinkPreview:
       x-status: proposed

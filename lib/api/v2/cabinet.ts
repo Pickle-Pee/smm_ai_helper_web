@@ -4,6 +4,7 @@ const OPERATIONS = [
   "startTelegramLoginChallenge", "exchangeTelegramLoginToken", "getMe", "getCsrfToken", "logout",
   "registerEmail", "resendEmailVerification", "verifyEmailRegistration", "loginWithEmail",
   "requestEmailPasswordReset", "resetEmailPassword", "changeEmailPassword",
+  "startEmailAttachment", "confirmEmailAttachment", "unlinkEmailAttachment",
   "getAccountLinkStatus", "startAccountLink", "proveAccountLinkEmail",
   "previewAccountLink", "confirmAccountLink", "unlinkAccounts",
   "listTelegramHistory", "getTelegramArchiveConversation",
