@@ -951,28 +951,50 @@ paths:
     get:
       tags: [legacy-telegram]
       operationId: getTelegramHistoryItem
-      summary: One legacy history item (DEFERRED - result shape not frozen)
-      description: |
-        The existing `ProjectHistoryService.get` returns a per-source result as untyped dictionaries (task
-        result, fixed-workflow artifacts, graph case, receipt, conversation turns). C0 deliberately does NOT
-        invent a typed schema for them. The typed projection is to be designed in B11; until then this
-        operation is not implemented and the UI shows the list only.
-      x-status: deferred
-      x-stage: B11
+      summary: Read an authorized saved result from Telegram
+      x-status: proposed
+      x-stage: LINK-03
       x-availability: internal-beta
       x-min-role: self
-      x-error-codes: {'401': [unauthenticated], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
       parameters:
         - $ref: '#/components/parameters/LegacyPublicId'
       responses:
         '200':
-          description: Item metadata plus an untyped, bounded result (shape to be defined in B11).
+          description: Read an authorized saved result from Telegram
           headers:
             Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/LegacyHistoryItemDetail'}
+              schema: {$ref: '#/components/schemas/ArchiveSavedResult'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/telegram-brand:
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveBrand
+      summary: Read the linked Telegram brand profile
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: Read the linked Telegram brand profile
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArchiveTelegramBrand'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -4208,17 +4230,35 @@ components:
               role: {type: string, enum: [user, assistant]}
               text: {type: string, maxLength: 4000}
 
-    LegacyHistoryItemDetail:
-      x-status: deferred
-      description: |
-        DEFERRED. `result` is an untyped dictionary in the backend today and differs per source type; its
-        typed projection is a B11 design task. Listed only so the gap is explicit.
+    ArchiveSavedResult:
+      x-status: proposed
       type: object
       additionalProperties: false
-      required: [schema_version, item, result]
+      required: [schema_version, sections]
       properties:
         schema_version: {$ref: '#/components/schemas/SchemaVersion'}
-        item: {$ref: '#/components/schemas/LegacyHistoryItem'}
-        result:
-          description: Not frozen. Do not build against this field.
-          type: [object, 'null']
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [heading, text]
+            properties:
+              heading: {type: string, minLength: 1, maxLength: 120}
+              text: {type: string, minLength: 1, maxLength: 4000}
+
+    ArchiveTelegramBrand:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, brand_name, product_description, audience, tone, goals, channels]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        brand_name: {type: [string, 'null'], maxLength: 255}
+        product_description: {type: [string, 'null'], maxLength: 4000}
+        audience: {type: [string, 'null'], maxLength: 4000}
+        tone: {type: [string, 'null'], maxLength: 4000}
+        goals: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}
+        channels: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}

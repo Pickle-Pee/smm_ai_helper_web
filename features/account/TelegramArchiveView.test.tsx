@@ -6,7 +6,8 @@ import { TelegramArchiveView } from "./TelegramArchiveView";
 
 const session = vi.hoisted(() => ({
   me: { user: { id: 1 } },
-  api: { listTelegramHistory: vi.fn(), getTelegramArchiveConversation: vi.fn() },
+  api: { listTelegramHistory: vi.fn(), getTelegramArchiveConversation: vi.fn(),
+    getTelegramArchiveBrand: vi.fn(), getTelegramHistoryItem: vi.fn() },
 }));
 vi.mock("./CabinetSession", () => ({ useCabinetSession: () => session }));
 
@@ -24,6 +25,9 @@ const page = { schema_version: "web_api.v2", next_offset: null, items: [item] };
 describe("Telegram archive", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    session.api.getTelegramArchiveBrand.mockRejectedValue(new WebApiError({
+      kind: "http", status: 404, operation: "getTelegramArchiveBrand", code: "not_found",
+    }));
   });
   afterEach(cleanup);
 
@@ -52,5 +56,23 @@ describe("Telegram archive", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Следующая страница" }));
     await waitFor(() => expect(session.api.listTelegramHistory).toHaveBeenCalledWith({ limit: 10, offset: 10 }, expect.anything()));
     expect(await screen.findByText(/Сохранённых записей/)).toBeTruthy();
+  });
+
+  it("opens only the requested result and presents the read-only Telegram brand", async () => {
+    session.api.listTelegramHistory.mockResolvedValue({
+      ...page, items: [{ ...item, source_type: "task", status: "done", public_id: "t:123", title: "Задача" }],
+    });
+    session.api.getTelegramArchiveBrand.mockResolvedValue({
+      schema_version: "web_api.v2", brand_name: "Бренд из Telegram", goals: ["Запуск"], channels: [],
+    });
+    session.api.getTelegramHistoryItem.mockResolvedValue({
+      schema_version: "web_api.v2", sections: [{ heading: "Результат задачи", text: "Сохранённый текст" }],
+    });
+    render(<TelegramArchiveView />);
+    expect(await screen.findByText("Бренд из Telegram")).toBeTruthy();
+    expect(session.api.getTelegramHistoryItem).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Открыть результат" }));
+    expect(await screen.findByText("Сохранённый текст")).toBeTruthy();
+    expect(session.api.getTelegramHistoryItem).toHaveBeenCalledWith("t:123", expect.anything());
   });
 });

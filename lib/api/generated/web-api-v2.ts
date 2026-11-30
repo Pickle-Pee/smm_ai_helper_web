@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 042b7930cbf44a19b33eba9e8ff296aa1e8ea346d9733b63353945e9b15e02cd).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 eed94ae9730028caeccfc1b08ffeeefafbf8848705c0dec6bf4bf6b8be05ac9d).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -452,14 +452,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * One legacy history item (DEFERRED - result shape not frozen)
-         * @description The existing `ProjectHistoryService.get` returns a per-source result as untyped dictionaries (task
-         *     result, fixed-workflow artifacts, graph case, receipt, conversation turns). C0 deliberately does NOT
-         *     invent a typed schema for them. The typed projection is to be designed in B11; until then this
-         *     operation is not implemented and the UI shows the list only.
-         */
+        /** Read an authorized saved result from Telegram */
         get: operations["getTelegramHistoryItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the linked Telegram brand profile */
+        get: operations["getTelegramArchiveBrand"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2208,15 +2219,21 @@ export interface components {
                 text: string;
             }[];
         };
-        /**
-         * @description DEFERRED. `result` is an untyped dictionary in the backend today and differs per source type; its
-         *     typed projection is a B11 design task. Listed only so the gap is explicit.
-         */
-        LegacyHistoryItemDetail: {
+        ArchiveSavedResult: {
             schema_version: components["schemas"]["SchemaVersion"];
-            item: components["schemas"]["LegacyHistoryItem"];
-            /** @description Not frozen. Do not build against this field. */
-            result: Record<string, never> | null;
+            sections: {
+                heading: string;
+                text: string;
+            }[];
+        };
+        ArchiveTelegramBrand: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            brand_name: string | null;
+            product_description: string | null;
+            audience: string | null;
+            tone: string | null;
+            goals: string[];
+            channels: string[];
         };
     };
     responses: {
@@ -3048,17 +3065,44 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Item metadata plus an untyped, bounded result (shape to be defined in B11). */
+            /** @description Read an authorized saved result from Telegram */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControlPrivate"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LegacyHistoryItemDetail"];
+                    "application/json": components["schemas"]["ArchiveSavedResult"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the linked Telegram brand profile */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveTelegramBrand"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
