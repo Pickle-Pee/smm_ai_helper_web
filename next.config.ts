@@ -36,6 +36,7 @@ const nextConfig: NextConfig = {
     CABINET_ENABLED: process.env.CABINET_ENABLED === "true" ? "true" : "false",
     EMAIL_AUTH_UI_ENABLED: process.env.EMAIL_AUTH_UI_ENABLED === "true" ? "true" : "false",
     ACCOUNT_LINK_UI_ENABLED: process.env.ACCOUNT_LINK_UI_ENABLED === "true" ? "true" : "false",
+    EMAIL_ATTACHMENT_UI_ENABLED: process.env.EMAIL_ATTACHMENT_UI_ENABLED === "true" ? "true" : "false",
   },
   skipMiddlewareUrlNormalize: true,
   output: "standalone",
@@ -45,6 +46,10 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       { source: "/link", headers: [
+        { key: "Cache-Control", value: "private, no-store" },
+        { key: "Referrer-Policy", value: "no-referrer" },
+      ] },
+      { source: "/attach-email/:path*", headers: [
         { key: "Cache-Control", value: "private, no-store" },
         { key: "Referrer-Policy", value: "no-referrer" },
       ] },

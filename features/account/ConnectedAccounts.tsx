@@ -5,13 +5,15 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Form";
 import { isWebApiError } from "@/lib/api/v2/errors";
+import type { Schemas } from "@/lib/api/v2/types";
+import { EMAIL_ATTACHMENT_UI_ENABLED } from "@/lib/cabinet-mode";
 import { accountLinkError } from "./AccountLinkPage";
 import { useCabinetSession } from "./CabinetSession";
 import styles from "./TelegramLogin.module.css";
 
 export function ConnectedAccounts() {
   const { api, me } = useCabinetSession();
-  const [linked, setLinked] = useState<boolean>();
+  const [status, setStatus] = useState<Schemas["AccountLinkState"]>();
   const [unavailable, setUnavailable] = useState(false);
   const [check, setCheck] = useState(0);
   const [confirm, setConfirm] = useState(false);
@@ -23,7 +25,7 @@ export function ConnectedAccounts() {
     const abort = new AbortController();
     void api.getAccountLinkStatus({ signal: abort.signal }).then(
       (state) => {
-        if (!abort.signal.aborted) setLinked(state.linked);
+        if (!abort.signal.aborted) setStatus(state);
       },
       (reason: unknown) => {
         if (abort.signal.aborted) return;
@@ -58,18 +60,20 @@ export function ConnectedAccounts() {
   }
 
   if (unavailable) return null;
+  const attachedEmail = status?.kind === "email_attachment"
+    || (status?.kind === undefined && me.identities.some(({ provider }) => provider === "telegram"));
   return (
     <Card padded>
       <CardHeader plain title="Подключённые аккаунты" description="Telegram" />
       {error && <p role="alert" className={styles.error}>{error}</p>}
-      {linked === undefined && (error
+      {status === undefined && (error
         ? <Button onClick={() => { setError(""); setCheck((value) => value + 1); }}>Повторить</Button>
         : <p role="status">Проверяем подключение…</p>)}
-      {linked === false && <ButtonLink href="/link">Подключить Telegram</ButtonLink>}
-      {linked && <>
+      {status?.linked === false && <ButtonLink href="/link">Подключить Telegram</ButtonLink>}
+      {status?.linked && <>
         <p>Telegram подключён.</p>
         <ButtonLink href="/telegram-archive">Открыть архив Telegram</ButtonLink>
-        {confirm ? (
+        {attachedEmail ? (EMAIL_ATTACHMENT_UI_ENABLED && <ButtonLink href="/attach-email/unlink">Отключить email</ButtonLink>) : confirm ? (
           <form className={styles.authForm} onSubmit={unlink}>
             <p>Доступ через связь будет закрыт, а действующие веб-сессии завершатся.</p>
             <Field label="Пароль" required>{(props) => (
