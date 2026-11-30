@@ -31,8 +31,21 @@ check_cabinet_redirect() {
   if [[ "$headers" == *" 307"* && ( "$location" == "$LOGIN_PATH" || "$location" == "$BASE$LOGIN_PATH" ) ]]; then
     ok "$path requires a session"
   else
-    bad "$path did not redirect to Telegram login"
+    bad "$path did not redirect to $LOGIN_PATH"
   fi
+}
+
+check_status() {
+  local path="$1" expected="$2" code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -m 10 "$BASE$path") || code=000
+  [[ "$code" == "$expected" ]] && ok "$path -> HTTP $expected" || bad "$path -> HTTP $code, expected $expected"
+}
+
+check_private_headers() {
+  local path="$1" headers
+  headers=$(curl -sS -D - -o /dev/null -m 10 "$BASE$path" | tr -d '\r' | tr 'A-Z' 'a-z') || true
+  [[ "$headers" == *"cache-control: private, no-store"* ]] && ok "$path disables caching" || bad "$path missing no-store"
+  [[ "$headers" == *"referrer-policy: no-referrer"* ]] && ok "$path suppresses referrers" || bad "$path missing no-referrer"
 }
 
 echo "Smoke test: $BASE"
@@ -72,6 +85,24 @@ else
   check_page "/projects/p-little-feet" "Проект · Brenvio" preview
   check_page "/documents" "Документы · Brenvio" preview
   check_page "/settings" "Настройки · Brenvio" preview
+fi
+
+if [[ "${CABINET_ENABLED:-false}" == true && "${EMAIL_AUTH_UI_ENABLED:-false}" == true && "${ACCOUNT_LINK_UI_ENABLED:-false}" == true ]]; then
+  check_page "/link" "Подключение Telegram · Brenvio"
+  check_private_headers "/link"
+  check_cabinet_redirect "/telegram-archive"
+  if [[ "${EMAIL_ATTACHMENT_UI_ENABLED:-false}" == true ]]; then
+    check_page "/attach-email" "Добавление почты · Brenvio"
+    check_page "/attach-email/confirm" "Управление почтой · Brenvio"
+    check_private_headers "/attach-email/confirm"
+  else
+    check_status "/attach-email" 404
+    check_status "/attach-email/confirm" 404
+  fi
+else
+  check_status "/link" 404
+  check_status "/attach-email" 404
+  check_status "/attach-email/confirm" 404
 fi
 
 code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$BASE/this-page-does-not-exist") || code=000

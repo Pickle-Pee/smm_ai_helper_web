@@ -66,12 +66,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mode: demo, cabinet: 'false', email: 'false' }
-          - { mode: telegram, cabinet: 'true', email: 'false' }
-          - { mode: email-first, cabinet: 'true', email: 'true' }
+          - { mode: demo, cabinet: 'false', email: 'false', linking: 'false', attachment: 'false' }
+          - { mode: telegram, cabinet: 'true', email: 'false', linking: 'false', attachment: 'false' }
+          - { mode: email-first, cabinet: 'true', email: 'true', linking: 'false', attachment: 'false' }
+          - { mode: connected-accounts, cabinet: 'true', email: 'true', linking: 'true', attachment: 'true' }
     env:
       CABINET_ENABLED: ${{ matrix.cabinet }}
       EMAIL_AUTH_UI_ENABLED: ${{ matrix.email }}
+      ACCOUNT_LINK_UI_ENABLED: ${{ matrix.linking }}
+      EMAIL_ATTACHMENT_UI_ENABLED: ${{ matrix.attachment }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -86,6 +89,8 @@ jobs:
             APP_VERSION=${{ github.sha }}
             CABINET_ENABLED=${{ matrix.cabinet }}
             EMAIL_AUTH_UI_ENABLED=${{ matrix.email }}
+            ACCOUNT_LINK_UI_ENABLED=${{ matrix.linking }}
+            EMAIL_ATTACHMENT_UI_ENABLED=${{ matrix.attachment }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Image runs as non-root
