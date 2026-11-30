@@ -7,7 +7,7 @@ import { TelegramArchiveView } from "./TelegramArchiveView";
 const session = vi.hoisted(() => ({
   me: { user: { id: 1 } },
   api: { listTelegramHistory: vi.fn(), getTelegramArchiveConversation: vi.fn(),
-    getTelegramArchiveBrand: vi.fn(), getTelegramHistoryItem: vi.fn() },
+    getTelegramArchiveBrand: vi.fn(), getTelegramHistoryItem: vi.fn(), getTelegramArchiveDiscussion: vi.fn() },
 }));
 vi.mock("./CabinetSession", () => ({ useCabinetSession: () => session }));
 
@@ -74,5 +74,20 @@ describe("Telegram archive", () => {
     fireEvent.click(screen.getByRole("button", { name: "Открыть результат" }));
     expect(await screen.findByText("Сохранённый текст")).toBeTruthy();
     expect(session.api.getTelegramHistoryItem).toHaveBeenCalledWith("t:123", expect.anything());
+  });
+
+  it("reads project discussion on demand without requesting a generation result", async () => {
+    session.api.listTelegramHistory.mockResolvedValue({
+      ...page, items: [{ ...item, source_type: "task", status: "done", public_id: "t:123" }],
+    });
+    session.api.getTelegramArchiveDiscussion.mockResolvedValue({
+      schema_version: "web_api.v2", next_offset: null,
+      turns: [{ question: "Исходный вопрос", reply: "Сохранённый ответ" }],
+    });
+    render(<TelegramArchiveView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть обсуждение" }));
+    expect(await screen.findByText("Сохранённый ответ")).toBeTruthy();
+    expect(session.api.getTelegramArchiveDiscussion).toHaveBeenCalledWith("t:123", { offset: 0, limit: 10 }, expect.anything());
+    expect(session.api.getTelegramHistoryItem).not.toHaveBeenCalled();
   });
 });
