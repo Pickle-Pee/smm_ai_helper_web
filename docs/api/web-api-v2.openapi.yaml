@@ -774,12 +774,11 @@ paths:
       operationId: listTelegramHistory
       summary: The caller's own Telegram history (read-only, private)
       description: |
-        Read-only list of what the caller created through the Telegram bot. Delegates to the existing
-        `ProjectHistoryService` through an owner-id variant (proposed backend change B11).
+        Read-only list of what the verified linked Telegram account created through the bot.
 
         Privacy invariants:
-        * Scoped to `principal.user_id` only. There is no organization or project parameter and no other
-          user's history is reachable through any `/v2` path.
+        * An email-authenticated session must have an active verified account link.
+        * The Telegram source is resolved by the server. There is no organization or owner parameter.
         * Nothing here is shared with organization members, ever, by default. Importing a single item into a
           project is an explicit, per-item, future action (not in C0).
         * Requires a linked Telegram identity (`409 telegram_identity_required` otherwise).
@@ -787,11 +786,12 @@ paths:
         Pagination keeps the existing bounded offset semantics (limit 1-50, offset 0-10000). The list can
         shift when new items arrive; it is a navigation aid, not a stable export cursor.
       x-status: proposed
-      x-stage: B11
+      x-stage: LINK-03
       x-availability: internal-beta
       x-min-role: self
-      x-delegates-to: ProjectHistoryService.recent (owner-id variant, proposed)
-      x-error-codes: {'401': [unauthenticated], '409': [telegram_identity_required], '422': [invalid_request], '503': [temporarily_unavailable]}
+      x-delegates-to: ProjectHistoryService.recent_in_session
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '409': [telegram_identity_required], '422': [invalid_request], '503': [temporarily_unavailable]}
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 10}}
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
@@ -817,8 +817,37 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/telegram-history.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/telegram-history/{public_id}/conversation:
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveConversation
+      summary: Read saved user and assistant turns from a verified Telegram source
+      description: Accepts l:chat and c:<epoch> IDs only. The latest 50 rows are considered and only user and assistant turns are returned.
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      parameters:
+        - $ref: '#/components/parameters/LegacyPublicId'
+      responses:
+        '200':
+          description: Saved conversation turns in chronological order.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramArchiveConversation'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v2/me/telegram-history/{public_id}:
@@ -4051,6 +4080,25 @@ components:
           maxItems: 50
           items: {$ref: '#/components/schemas/LegacyHistoryItem'}
         next_offset: {type: [integer, 'null'], minimum: 0, maximum: 10000}
+
+    TelegramArchiveConversation:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, messages, older_messages_omitted]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        older_messages_omitted: {type: boolean}
+        messages:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, text]
+            properties:
+              role: {type: string, enum: [user, assistant]}
+              text: {type: string, maxLength: 4000}
 
     LegacyHistoryItemDetail:
       x-status: deferred

@@ -1,0 +1,29 @@
+.items {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+
+.items h2 {
+  font-size: var(--text-lg, 1.125rem);
+}
+
+.items h2,
+.items p {
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.messages {
+  margin-top: 16px;
+}
+
+.messages p {
+  white-space: pre-wrap;
+}

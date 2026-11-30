@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 8f92481162b730cd6948b0f6d04d1d74f7c0a2a5745310c89c0e02a39beddfd3).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 b1c124e15934f72797ab3e820f7b24e0472d126e78539066d06f9949001fd024).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -353,12 +353,11 @@ export interface paths {
         };
         /**
          * The caller's own Telegram history (read-only, private)
-         * @description Read-only list of what the caller created through the Telegram bot. Delegates to the existing
-         *     `ProjectHistoryService` through an owner-id variant (proposed backend change B11).
+         * @description Read-only list of what the verified linked Telegram account created through the bot.
          *
          *     Privacy invariants:
-         *     * Scoped to `principal.user_id` only. There is no organization or project parameter and no other
-         *       user's history is reachable through any `/v2` path.
+         *     * An email-authenticated session must have an active verified account link.
+         *     * The Telegram source is resolved by the server. There is no organization or owner parameter.
          *     * Nothing here is shared with organization members, ever, by default. Importing a single item into a
          *       project is an explicit, per-item, future action (not in C0).
          *     * Requires a linked Telegram identity (`409 telegram_identity_required` otherwise).
@@ -367,6 +366,26 @@ export interface paths {
          *     shift when new items arrive; it is a navigation aid, not a stable export cursor.
          */
         get: operations["listTelegramHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-history/{public_id}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read saved user and assistant turns from a verified Telegram source
+         * @description Accepts l:chat and c:<epoch> IDs only. The latest 50 rows are considered and only user and assistant turns are returned.
+         */
+        get: operations["getTelegramArchiveConversation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2120,6 +2139,15 @@ export interface components {
             items: components["schemas"]["LegacyHistoryItem"][];
             next_offset: number | null;
         };
+        TelegramArchiveConversation: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            older_messages_omitted: boolean;
+            messages: {
+                /** @enum {string} */
+                role: "user" | "assistant";
+                text: string;
+            }[];
+        };
         /**
          * @description DEFERRED. `result` is an untyped dictionary in the backend today and differs per source type; its
          *     typed projection is a B11 design task. Listed only so the gap is explicit.
@@ -2824,8 +2852,38 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Existing legacy history identifier (`g:`/`w:`/`t:`/`r:`/`l:`/`c:` prefixes). */
+                public_id: components["parameters"]["LegacyPublicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved conversation turns in chronological order. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramArchiveConversation"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };

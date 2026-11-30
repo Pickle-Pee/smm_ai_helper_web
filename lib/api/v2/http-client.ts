@@ -201,6 +201,16 @@ export class WebApiV2Client implements WebApiV2 {
     this.csrfToken = null;
   }
 
+  async listTelegramHistory(query: QueryOf<"listTelegramHistory">, options?: CallOptions): Promise<Schemas["LegacyHistoryPage"]> {
+    return (await this.call<Schemas["LegacyHistoryPage"]>("listTelegramHistory", { query, signal: options?.signal })).data;
+  }
+
+  async getTelegramArchiveConversation(publicId: string, options?: CallOptions): Promise<Schemas["TelegramArchiveConversation"]> {
+    return (await this.call<Schemas["TelegramArchiveConversation"]>("getTelegramArchiveConversation", {
+      path: { public_id: publicId }, signal: options?.signal,
+    })).data;
+  }
+
   async getCsrfToken(options?: CallOptions): Promise<CsrfToken> {
     const { data } = await this.call<CsrfToken>("getCsrfToken", { signal: options?.signal });
     if (this.userId !== null) await this.getMe(options);
