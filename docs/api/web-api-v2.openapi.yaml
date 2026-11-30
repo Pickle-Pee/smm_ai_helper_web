@@ -947,6 +947,36 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/me/telegram-history/{public_id}/discussion:
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveDiscussion
+      summary: Read authorized saved project discussion
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - $ref: '#/components/parameters/LegacyPublicId'
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 10}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: A bounded page of saved questions and replies in chronological order.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArchiveDiscussion'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/me/telegram-history/{public_id}:
     get:
       tags: [legacy-telegram]
@@ -4229,6 +4259,25 @@ components:
             properties:
               role: {type: string, enum: [user, assistant]}
               text: {type: string, maxLength: 4000}
+
+    ArchiveDiscussion:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, turns, next_offset]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        next_offset: {type: [integer, 'null'], minimum: 0, maximum: 10000}
+        turns:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [question, reply]
+            properties:
+              question: {type: string, maxLength: 4000}
+              reply: {type: string, maxLength: 4000}
 
     ArchiveSavedResult:
       x-status: proposed

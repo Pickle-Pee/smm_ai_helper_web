@@ -8,6 +8,7 @@ const OPERATIONS = [
   "getAccountLinkStatus", "startAccountLink", "proveAccountLinkEmail",
   "previewAccountLink", "confirmAccountLink", "unlinkAccounts",
   "listTelegramHistory", "getTelegramArchiveConversation", "getTelegramHistoryItem", "getTelegramArchiveBrand",
+  "getTelegramArchiveDiscussion",
   "listOrganizations", "listProjects", "getProject", "getProjectBrand",
   "createProject", "updateProject", "updateProjectBrand", "importTelegramBrand",
 ] as const;

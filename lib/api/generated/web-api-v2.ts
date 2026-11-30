@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 eed94ae9730028caeccfc1b08ffeeefafbf8848705c0dec6bf4bf6b8be05ac9d).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f9ec346522d5c8b96ccd56e0f5388453fd0f4ae2c1a82db24c4d037b5737b6ef).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -437,6 +437,23 @@ export interface paths {
          * @description Accepts l:chat and c:<epoch> IDs only. The latest 50 rows are considered and only user and assistant turns are returned.
          */
         get: operations["getTelegramArchiveConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-history/{public_id}/discussion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read authorized saved project discussion */
+        get: operations["getTelegramArchiveDiscussion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2219,6 +2236,14 @@ export interface components {
                 text: string;
             }[];
         };
+        ArchiveDiscussion: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            next_offset: number | null;
+            turns: {
+                question: string;
+                reply: string;
+            }[];
+        };
         ArchiveSavedResult: {
             schema_version: components["schemas"]["SchemaVersion"];
             sections: {
@@ -3050,6 +3075,39 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveDiscussion: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Existing legacy history identifier (`g:`/`w:`/`t:`/`r:`/`l:`/`c:` prefixes). */
+                public_id: components["parameters"]["LegacyPublicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A bounded page of saved questions and replies in chronological order. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveDiscussion"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
             503: components["responses"]["Unavailable"];
         };
     };

@@ -10,6 +10,8 @@ import { useCabinetSession } from "./CabinetSession";
 import styles from "./TelegramArchiveView.module.css";
 
 const PAGE_SIZE = 10;
+const DISCUSSION_SOURCES = new Set<Schemas["LegacySourceType"]>(["graph", "workflow", "task", "conversation"]);
+const SAVED_STATES = new Set(["done", "completed", "completed_with_limitations", "awaiting_creative", "awaiting_mentor", "succeeded"]);
 const typeLabels: Record<Schemas["LegacySourceType"], string> = {
   graph: "Стратегия",
   workflow: "Маркетинговый проект",
@@ -35,7 +37,11 @@ export function TelegramArchiveView() {
   const [check, setCheck] = useState(0);
   const [page, setPage] = useState<Schemas["LegacyHistoryPage"]>();
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState<{ id: string; type: "main" | "discussion" }>();
+
+  function toggle(id: string, type: "main" | "discussion") {
+    setSelected((current) => current?.id === id && current.type === type ? undefined : { id, type });
+  }
 
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -73,23 +79,30 @@ export function TelegramArchiveView() {
         <ul className={styles.items}>
           {page.items.map((item) => {
             const isConversation = item.source_type === "legacy" || item.source_type === "conversation";
-            const isOpen = selected === item.public_id;
+            const isOpen = selected?.id === item.public_id && selected.type === "main";
+            const discussionOpen = selected?.id === item.public_id && selected.type === "discussion";
             return (
-            <li key={item.public_id}>
-              <Card padded>
-                <h2>{item.title}</h2>
-                <p>{typeLabels[item.source_type]} · <time dateTime={item.last_activity_at}>{dateFormat.format(new Date(item.last_activity_at))}</time></p>
-                {item.short_description && <p>{item.short_description}</p>}
-                {(isConversation || ["done", "completed", "completed_with_limitations", "awaiting_creative", "awaiting_mentor", "succeeded"].includes(item.status)) && (
-                  <Button aria-expanded={isOpen} onClick={() => {
-                    setSelected((current) => current === item.public_id ? undefined : item.public_id);
-                  }}>{isConversation
-                    ? isOpen ? "Закрыть диалог" : "Открыть диалог"
-                    : isOpen ? "Закрыть результат" : "Открыть результат"}</Button>
-                )}
-                {isOpen && (isConversation ? <Conversation publicId={item.public_id} /> : <SavedResult publicId={item.public_id} />)}
-              </Card>
-            </li>
+              <li key={item.public_id}>
+                <Card padded>
+                  <h2>{item.title}</h2>
+                  <p>{typeLabels[item.source_type]} · <time dateTime={item.last_activity_at}>{dateFormat.format(new Date(item.last_activity_at))}</time></p>
+                  {item.short_description && <p>{item.short_description}</p>}
+                  <div className={styles.pagination}>
+                    {(isConversation || SAVED_STATES.has(item.status)) && (
+                      <Button aria-expanded={isOpen} onClick={() => toggle(item.public_id, "main")}>
+                        {isOpen ? "Закрыть" : "Открыть"} {isConversation ? "диалог" : "результат"}
+                      </Button>
+                    )}
+                    {DISCUSSION_SOURCES.has(item.source_type) && (
+                      <Button aria-expanded={discussionOpen} onClick={() => toggle(item.public_id, "discussion")}>
+                        {discussionOpen ? "Закрыть" : "Открыть"} обсуждение
+                      </Button>
+                    )}
+                  </div>
+                  {isOpen && (isConversation ? <Conversation publicId={item.public_id} /> : <SavedResult publicId={item.public_id} />)}
+                  {discussionOpen && <Discussion publicId={item.public_id} />}
+                </Card>
+              </li>
             );
           })}
         </ul>
@@ -193,6 +206,42 @@ function Conversation({ publicId }: { publicId: string }) {
           ))}
         </ol>
       )}
+    </div>
+  );
+}
+
+function Discussion({ publicId }: { publicId: string }) {
+  const { api } = useCabinetSession();
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<Schemas["ArchiveDiscussion"]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const abort = new AbortController();
+    setPage(undefined);
+    setError("");
+    void api.getTelegramArchiveDiscussion(publicId, { offset, limit: PAGE_SIZE }, { signal: abort.signal }).then(
+      (value) => { if (!abort.signal.aborted) setPage(value); },
+      (reason: unknown) => { if (!abort.signal.aborted) setError(archiveError(reason)); },
+    );
+    return () => abort.abort();
+  }, [api, offset, publicId]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!page) return <p role="status">Загружаем обсуждение…</p>;
+  return (
+    <div className={styles.messages}>
+      {!page.turns.length && <p>В этом обсуждении нет сохранённых сообщений.</p>}
+      <ol className={styles.items}>
+        {page.turns.map(({ question, reply }, index) => (
+          <li key={index}>
+            {question && <><strong>Вы</strong><p>{question}</p></>}
+            {reply && <><strong>Brenvio</strong><p>{reply}</p></>}
+          </li>
+        ))}
+      </ol>
+      <div className={styles.pagination}>
+        {offset > 0 && <Button onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Более новые сообщения</Button>}
+        {page.next_offset !== null && <Button onClick={() => setOffset(page.next_offset ?? 0)}>Более ранние сообщения</Button>}
+      </div>
     </div>
   );
 }
