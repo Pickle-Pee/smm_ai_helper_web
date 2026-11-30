@@ -24,7 +24,7 @@ function archiveError(reason: unknown) {
   if (isWebApiError(reason)) {
     if (reason.code === "telegram_identity_required") return "Подключите Telegram в настройках, чтобы открыть личный архив.";
     if (reason.code === "feature_disabled") return "Архив Telegram сейчас недоступен.";
-    if (reason.status === 404) return "Диалог больше недоступен.";
+    if (reason.status === 404) return "Сохранённые данные недоступны.";
   }
   return "Не удалось загрузить архив. Попробуйте ещё раз.";
 }
@@ -68,23 +68,30 @@ export function TelegramArchiveView() {
         <p role="alert">{error}</p>
         <Button onClick={() => setCheck((value) => value + 1)}>Обновить архив</Button>
       </> : !page ? <p role="status">Загружаем архив…</p> : <>
+        <TelegramBrand />
         {page.items.length === 0 && <p>Сохранённых записей на этой странице нет.</p>}
         <ul className={styles.items}>
-          {page.items.map((item) => (
+          {page.items.map((item) => {
+            const isConversation = item.source_type === "legacy" || item.source_type === "conversation";
+            const isOpen = selected === item.public_id;
+            return (
             <li key={item.public_id}>
               <Card padded>
                 <h2>{item.title}</h2>
                 <p>{typeLabels[item.source_type]} · <time dateTime={item.last_activity_at}>{dateFormat.format(new Date(item.last_activity_at))}</time></p>
                 {item.short_description && <p>{item.short_description}</p>}
-                {(item.source_type === "legacy" || item.source_type === "conversation") && (
-                  <Button aria-expanded={selected === item.public_id} onClick={() => {
+                {(isConversation || ["done", "completed", "completed_with_limitations", "awaiting_creative", "awaiting_mentor", "succeeded"].includes(item.status)) && (
+                  <Button aria-expanded={isOpen} onClick={() => {
                     setSelected((current) => current === item.public_id ? undefined : item.public_id);
-                  }}>{selected === item.public_id ? "Закрыть диалог" : "Открыть диалог"}</Button>
+                  }}>{isConversation
+                    ? isOpen ? "Закрыть диалог" : "Открыть диалог"
+                    : isOpen ? "Закрыть результат" : "Открыть результат"}</Button>
                 )}
-                {selected === item.public_id && <Conversation publicId={item.public_id} />}
+                {isOpen && (isConversation ? <Conversation publicId={item.public_id} /> : <SavedResult publicId={item.public_id} />)}
               </Card>
             </li>
-          ))}
+            );
+          })}
         </ul>
         <div className={styles.pagination}>
           {offset > 0 && <Button onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Предыдущая страница</Button>}
@@ -92,6 +99,69 @@ export function TelegramArchiveView() {
         </div>
       </>}
     </Page>
+  );
+}
+
+function TelegramBrand() {
+  const { api } = useCabinetSession();
+  const [brand, setBrand] = useState<Schemas["ArchiveTelegramBrand"]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const abort = new AbortController();
+    void api.getTelegramArchiveBrand({ signal: abort.signal }).then(
+      (value) => { if (!abort.signal.aborted) setBrand(value); },
+      (reason: unknown) => {
+        if (!abort.signal.aborted && !(isWebApiError(reason) && reason.status === 404)) {
+          setError("Не удалось загрузить профиль бренда Telegram.");
+        }
+      },
+    );
+    return () => abort.abort();
+  }, [api]);
+
+  if (error) return <p role="status">{error}</p>;
+  if (!brand) return null;
+  const fields = [
+    ["Продукт", brand.product_description],
+    ["Аудитория", brand.audience],
+    ["Тон", brand.tone],
+    ["Цели", brand.goals.join("\n")],
+    ["Каналы", brand.channels.join("\n")],
+  ];
+  return (
+    <Card padded>
+      <h2>Бренд Telegram</h2>
+      {brand.brand_name && <p>{brand.brand_name}</p>}
+      <dl className={styles.brand}>
+        {fields.map(([label, value]) => value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </Card>
+  );
+}
+
+function SavedResult({ publicId }: { publicId: string }) {
+  const { api } = useCabinetSession();
+  const [result, setResult] = useState<Schemas["ArchiveSavedResult"]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const abort = new AbortController();
+    void api.getTelegramHistoryItem(publicId, { signal: abort.signal }).then(
+      (value) => { if (!abort.signal.aborted) setResult(value); },
+      (reason: unknown) => { if (!abort.signal.aborted) setError(archiveError(reason)); },
+    );
+    return () => abort.abort();
+  }, [api, publicId]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!result) return <p role="status">Загружаем результат…</p>;
+  return (
+    <div className={styles.messages}>
+      {result.sections.map(({ heading, text }, index) => (
+        <section key={index}>
+          <h3>{heading}</h3>
+          <p>{text}</p>
+        </section>
+      ))}
+    </div>
   );
 }
 

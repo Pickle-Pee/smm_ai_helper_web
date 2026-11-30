@@ -31,7 +31,7 @@
 	@cabinet path_regexp cabinet ^/api/v2/(auth/(csrf|logout)|me|orgs(/[0-9a-fA-F-]{36}/projects)?|projects/[0-9a-fA-F-]{36}(/brand(/import-telegram)?)?)$
 	@telegram_archive {
 		method GET
-		path_regexp telegram_archive ^/api/v2/me/telegram-history(/(l:chat|c:[0-9]{1,19})/conversation)?$
+		path_regexp telegram_archive ^/api/v2/me/(telegram-brand|telegram-history(/((l:chat|c:[0-9]{1,19})/conversation|[gr]:[0-9a-f]{64}|w:[0-9a-f]{32}|t:[1-9][0-9]{0,18}))?)$
 	}
 	@private path /api/v2 /api/v2/* /v2 /v2/* /internal /internal/* /api/internal /api/internal/*
 

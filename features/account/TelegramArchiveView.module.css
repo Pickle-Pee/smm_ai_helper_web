@@ -27,3 +27,13 @@
 .messages p {
   white-space: pre-wrap;
 }
+
+.brand dd {
+  margin-inline-start: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.brand dt {
+  font-weight: 600;
+}
