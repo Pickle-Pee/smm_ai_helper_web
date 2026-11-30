@@ -123,7 +123,7 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
             <p role="status">{notice}</p>
             {mode === "register" && <Button onClick={() => { setResend(true); setAccepted(false); }}>Запросить письмо ещё раз</Button>}
             {mode === "verify" && <>
-              <ButtonLink variant="primary" href="/projects">Добавить бренд</ButtonLink>
+              <ButtonLink variant="primary" href="/projects?create=brand">Добавить бренд</ButtonLink>
               <ButtonLink href="/">Настроить позже</ButtonLink>
             </>}
           </>
