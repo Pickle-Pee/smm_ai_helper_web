@@ -1,11 +1,9 @@
 name: Deploy preview
 
-# Production deploys run only from `main` (after review and merge) or manually.
+# Production operations require a manual dispatch from main.
 # Disabled until the repository variable DEPLOY_ENABLED is "true" and secrets are configured
 # (see docs/operations.md, "CI/CD setup").
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       action:
@@ -29,6 +27,9 @@ env:
   SITE_URL: ${{ vars.SITE_URL || 'https://app.24rubridge.ru' }}
   DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
   CABINET_ENABLED: ${{ vars.CABINET_ENABLED == 'true' && 'true' || 'false' }}
+  EMAIL_AUTH_UI_ENABLED: ${{ vars.EMAIL_AUTH_UI_ENABLED == 'true' && 'true' || 'false' }}
+  ACCOUNT_LINK_UI_ENABLED: ${{ vars.ACCOUNT_LINK_UI_ENABLED == 'true' && 'true' || 'false' }}
+  EMAIL_ATTACHMENT_UI_ENABLED: ${{ vars.EMAIL_ATTACHMENT_UI_ENABLED == 'true' && 'true' || 'false' }}
 
 jobs:
   deploy:
@@ -54,32 +55,36 @@ jobs:
           printf 'Host target\n  HostName %s\n  Port %s\n  User brenvio-deploy\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' "$HOST" "$DEPLOY_PORT" > ~/.ssh/config
 
       - name: Status / rollback
-        if: github.event_name == 'workflow_dispatch' && inputs.action != 'deploy'
+        if: inputs.action != 'deploy'
         run: |
           if [ "${{ inputs.action }}" = rollback ]; then ssh target "rollback ${{ inputs.rollback_tag }}"; fi
           ssh target status
 
       # ---- deploy path ----
       - uses: actions/setup-node@v4
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         with:
           node-version: '22'
           cache: npm
       - name: Checks
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         run: npm ci --no-audit --no-fund && npm run lint && npm test
       - uses: docker/setup-buildx-action@v3
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
       - name: Build image
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         id: build
         run: |
           TAG="${GITHUB_SHA::12}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           docker buildx build --load -t "brenvio-web:$TAG" \
-            --build-arg SITE_URL="$SITE_URL" --build-arg APP_VERSION="$TAG" --build-arg CABINET_ENABLED="$CABINET_ENABLED" .
+            --build-arg SITE_URL="$SITE_URL" --build-arg APP_VERSION="$TAG" \
+            --build-arg CABINET_ENABLED="$CABINET_ENABLED" \
+            --build-arg EMAIL_AUTH_UI_ENABLED="$EMAIL_AUTH_UI_ENABLED" \
+            --build-arg ACCOUNT_LINK_UI_ENABLED="$ACCOUNT_LINK_UI_ENABLED" \
+            --build-arg EMAIL_ATTACHMENT_UI_ENABLED="$EMAIL_ATTACHMENT_UI_ENABLED" .
       - name: Pre-deploy smoke test (local container)
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         run: |
           docker run -d --name web -p 127.0.0.1:3100:3000 --init --read-only --tmpfs /tmp \
             --tmpfs /app/.next/cache:uid=1001,gid=1001 --cap-drop ALL "brenvio-web:${{ steps.build.outputs.tag }}"
@@ -87,12 +92,12 @@ jobs:
           bash scripts/smoke.sh http://127.0.0.1:3100 "${{ steps.build.outputs.tag }}"
           docker rm -f web
       - name: Ship image and deploy
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         id: ship
         run: |
           docker save "brenvio-web:${{ steps.build.outputs.tag }}" | gzip -1 | ssh target "deploy ${{ steps.build.outputs.tag }}"
       - name: Public smoke test
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         run: |
           sleep 5
           bash scripts/smoke.sh "$SITE_URL" "${{ steps.build.outputs.tag }}"

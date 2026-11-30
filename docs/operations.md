@@ -64,7 +64,7 @@ systemctl daemon-reload && systemctl enable --now brenvio-healthcheck.timer
 
 ## Обновление
 
-**Через CI (основной путь).** Мерж в `main` → workflow «Deploy preview»: проверки → сборка образа → smoke-тест контейнера в CI → `docker save | ssh deploy` → health check на сервере → публичный smoke-тест. Повторить вручную: Actions → Deploy preview → Run workflow → `deploy`.
+**Через CI (основной путь).** Слияние в `main` запускает проверки. После отдельного разрешения владельца откройте Actions → Deploy preview → Run workflow, выберите `main` и действие `deploy`. Workflow проверяет сборку, запускает smoke-тест контейнера, передаёт образ через SSH и проверяет публичный HTTPS.
 
 **Вручную на сервере:**
 
@@ -154,7 +154,7 @@ docker run --rm caddy:2.10-alpine caddy hash-password --plaintext '<пароль
 
 ## CI/CD setup
 
-Workflow `deploy.yml` выключен, пока переменная репозитория `DEPLOY_ENABLED` не равна `true`.
+Workflow `deploy.yml` принимает только ручной запуск из `main` при `DEPLOY_ENABLED=true`. Пока текущий `main` содержит прежний триггер на push, держите `DEPLOY_ENABLED=false` при слиянии всего стека. После появления ручного workflow в `main` владелец может отдельно разрешить включение переменной и запуск выкладки.
 
 1. На сервере (root) — отдельный пользователь с минимальными правами:
    ```bash
@@ -169,7 +169,7 @@ Workflow `deploy.yml` выключен, пока переменная репоз
    Пользователь не входит в группу `docker`, не имеет пароля и интерактивной оболочки по ключу. Он может только вызвать `deploy <tag>`, `rollback [<tag>]` и `status`.
 2. GitHub → Settings → Secrets and variables → Actions:
    - Secrets: `DEPLOY_SSH_KEY` (приватный ключ), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan -p <port> <host>`).
-   - Variables: `DEPLOY_ENABLED=true`, `SITE_URL=https://<домен>`, при нестандартном порте — `DEPLOY_PORT`.
+   - Variables: `DEPLOY_ENABLED`, `SITE_URL=https://<домен>`, при нестандартном порте — `DEPLOY_PORT`. Для сборки после согласованной приёмки используйте `CABINET_ENABLED`, `EMAIL_AUTH_UI_ENABLED`, `ACCOUNT_LINK_UI_ENABLED` и `EMAIL_ATTACHMENT_UI_ENABLED`. Workflow включает каждый флаг только при явном значении `true`.
 3. Environment `production`: при необходимости добавить required reviewers для ручного подтверждения каждого деплоя.
 
 ## Безопасность
