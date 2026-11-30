@@ -28,6 +28,10 @@
 	@auth path /api/v2/auth/telegram/challenge /api/v2/auth/telegram/exchange
 	@email_auth path /api/v2/auth/email/register /api/v2/auth/email/resend-verification /api/v2/auth/email/verify /api/v2/auth/email/login /api/v2/auth/email/forgot-password /api/v2/auth/email/reset-password /api/v2/auth/email/change-password /api/v2/account-links/status /api/v2/account-links/start /api/v2/account-links/prove-email /api/v2/account-links/preview /api/v2/account-links/confirm /api/v2/account-links/unlink
 	@cabinet path_regexp cabinet ^/api/v2/(auth/(csrf|logout)|me|orgs(/[0-9a-fA-F-]{36}/projects)?|projects/[0-9a-fA-F-]{36}(/brand(/import-telegram)?)?)$
+	@telegram_archive {
+		method GET
+		path_regexp telegram_archive ^/api/v2/me/telegram-history(/(l:chat|c:[0-9]{1,19})/conversation)?$
+	}
 	@private path /api/v2 /api/v2/* /v2 /v2/* /internal /internal/* /api/internal /api/internal/*
 
 	log_skip @private
@@ -52,6 +56,11 @@
 			request_body {
 				max_size 64KB
 			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @telegram_archive {
+			uri strip_prefix /api
 			reverse_proxy 127.0.0.1:8000
 		}
 

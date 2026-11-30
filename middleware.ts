@@ -20,5 +20,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/projects/:path*", "/workspace", "/documents", "/settings"],
+  matcher: ["/", "/projects/:path*", "/workspace", "/documents", "/settings", "/telegram-archive"],
 };

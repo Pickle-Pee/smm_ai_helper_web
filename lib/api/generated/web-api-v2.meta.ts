@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 8f92481162b730cd6948b0f6d04d1d74f7c0a2a5745310c89c0e02a39beddfd3).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 b1c124e15934f72797ab3e820f7b24e0472d126e78539066d06f9949001fd024).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "8f92481162b730cd6948b0f6d04d1d74f7c0a2a5745310c89c0e02a39beddfd3",
+  specSha256: "b1c124e15934f72797ab3e820f7b24e0472d126e78539066d06f9949001fd024",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -68,6 +68,7 @@ export const OPERATIONS = {
   logout: { method: "POST", path: "/v2/auth/logout", status: "proposed", unsafe: true },
   getMe: { method: "GET", path: "/v2/me", status: "proposed", unsafe: false },
   listTelegramHistory: { method: "GET", path: "/v2/me/telegram-history", status: "proposed", unsafe: false },
+  getTelegramArchiveConversation: { method: "GET", path: "/v2/me/telegram-history/{public_id}/conversation", status: "proposed", unsafe: false },
   getTelegramHistoryItem: { method: "GET", path: "/v2/me/telegram-history/{public_id}", status: "deferred", unsafe: false },
   listOrganizations: { method: "GET", path: "/v2/orgs", status: "proposed", unsafe: false },
   listProjects: { method: "GET", path: "/v2/orgs/{org_id}/projects", status: "proposed", unsafe: false },

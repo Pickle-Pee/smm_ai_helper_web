@@ -1,0 +1,128 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { Page, PageHeader } from "@/components/ui/PageHeader";
+import { isWebApiError } from "@/lib/api/v2/errors";
+import type { Schemas } from "@/lib/api/v2/types";
+import { useCabinetSession } from "./CabinetSession";
+import styles from "./TelegramArchiveView.module.css";
+
+const PAGE_SIZE = 10;
+const typeLabels: Record<Schemas["LegacySourceType"], string> = {
+  graph: "Стратегия",
+  workflow: "Маркетинговый проект",
+  task: "Задача",
+  receipt: "Сохранённый запрос",
+  legacy: "Общий диалог",
+  conversation: "Диалог",
+};
+const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
+
+function archiveError(reason: unknown) {
+  if (isWebApiError(reason)) {
+    if (reason.code === "telegram_identity_required") return "Подключите Telegram в настройках, чтобы открыть личный архив.";
+    if (reason.code === "feature_disabled") return "Архив Telegram сейчас недоступен.";
+    if (reason.status === 404) return "Диалог больше недоступен.";
+  }
+  return "Не удалось загрузить архив. Попробуйте ещё раз.";
+}
+
+export function TelegramArchiveView() {
+  const { api, me } = useCabinetSession();
+  const [offset, setOffset] = useState(0);
+  const [check, setCheck] = useState(0);
+  const [page, setPage] = useState<Schemas["LegacyHistoryPage"]>();
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<string>();
+
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    function load() {
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      setSelected(undefined);
+      setPage(undefined);
+      setError("");
+      void api.listTelegramHistory({ offset, limit: PAGE_SIZE }, { signal: current.signal }).then(
+        (value) => { if (!current.signal.aborted) setPage(value); },
+        (reason: unknown) => { if (!current.signal.aborted) setError(archiveError(reason)); },
+      );
+    }
+    load();
+    window.addEventListener("focus", load);
+    window.addEventListener("pageshow", load);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("focus", load);
+      window.removeEventListener("pageshow", load);
+    };
+  }, [api, check, me.user.id, offset]);
+
+  return (
+    <Page>
+      <PageHeader title="Архив Telegram" actions={<ButtonLink href="/settings">Настройки подключения</ButtonLink>} />
+      {error ? <>
+        <p role="alert">{error}</p>
+        <Button onClick={() => setCheck((value) => value + 1)}>Обновить архив</Button>
+      </> : !page ? <p role="status">Загружаем архив…</p> : <>
+        {page.items.length === 0 && <p>Сохранённых записей на этой странице нет.</p>}
+        <ul className={styles.items}>
+          {page.items.map((item) => (
+            <li key={item.public_id}>
+              <Card padded>
+                <h2>{item.title}</h2>
+                <p>{typeLabels[item.source_type]} · <time dateTime={item.last_activity_at}>{dateFormat.format(new Date(item.last_activity_at))}</time></p>
+                {item.short_description && <p>{item.short_description}</p>}
+                {(item.source_type === "legacy" || item.source_type === "conversation") && (
+                  <Button aria-expanded={selected === item.public_id} onClick={() => {
+                    setSelected((current) => current === item.public_id ? undefined : item.public_id);
+                  }}>{selected === item.public_id ? "Закрыть диалог" : "Открыть диалог"}</Button>
+                )}
+                {selected === item.public_id && <Conversation publicId={item.public_id} />}
+              </Card>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.pagination}>
+          {offset > 0 && <Button onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Предыдущая страница</Button>}
+          {page.next_offset !== null && <Button onClick={() => setOffset(page.next_offset ?? 0)}>Следующая страница</Button>}
+        </div>
+      </>}
+    </Page>
+  );
+}
+
+function Conversation({ publicId }: { publicId: string }) {
+  const { api } = useCabinetSession();
+  const [result, setResult] = useState<Schemas["TelegramArchiveConversation"]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const abort = new AbortController();
+    void api.getTelegramArchiveConversation(publicId, { signal: abort.signal }).then(
+      (value) => { if (!abort.signal.aborted) setResult(value); },
+      (reason: unknown) => { if (!abort.signal.aborted) setError(archiveError(reason)); },
+    );
+    return () => abort.abort();
+  }, [api, publicId]);
+
+  if (error) return <p role="alert">{error}</p>;
+  if (!result) return <p role="status">Загружаем сообщения…</p>;
+  return (
+    <div className={styles.messages}>
+      {result.older_messages_omitted && <p>Показаны последние сообщения.</p>}
+      {result.messages.length === 0 ? <p>В диалоге нет сообщений.</p> : (
+        <ol className={styles.items}>
+          {result.messages.map((message, index) => (
+            <li key={index}>
+              <strong>{message.role === "user" ? "Вы" : "Brenvio"}</strong>
+              <p>{message.text}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
