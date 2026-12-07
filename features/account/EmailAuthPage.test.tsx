@@ -29,6 +29,11 @@ describe("email auth forms", () => {
     vi.unstubAllGlobals();
   });
 
+  it("uses POST for native registration submission before hydration", () => {
+    render(<EmailAuthPage mode="register" />);
+    expect(screen.getByLabelText(/^Пароль/).closest("form")?.method).toBe("post");
+  });
+
   it("signs in with email, validates the session cookie and keeps Telegram as an alternative", async () => {
     fetch.mockResolvedValueOnce(json(200, fixtures.responses.authExchange())).mockResolvedValueOnce(json(200, fixtures.responses.me()));
     render(<EmailAuthPage mode="login" />);

@@ -56,6 +56,7 @@ describe("Account link", () => {
     render(<StrictMode><AccountLinkPage /></StrictMode>);
     expect(window.location.hash).toBe("");
     await screen.findByRole("button", { name: "Войти" });
+    expect(screen.getByLabelText(/^Пароль/).closest("form")?.method).toBe("post");
     fireEvent.change(screen.getByRole("textbox", { name: "Email" }), { target: { value: "owner@example.test" } });
     enterPassword();
     click("Войти");

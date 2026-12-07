@@ -40,6 +40,7 @@ describe("Email attachment", () => {
     render(<StrictMode><EmailAttachmentPage mode="confirm" /></StrictMode>);
     expect(window.location.hash).toBe("");
     expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Новый пароль/).closest("form")?.method).toBe("post");
     fireEvent.change(screen.getByLabelText(/^Новый пароль/), { target: { value: password } });
     fireEvent.click(screen.getByRole("button", { name: "Подключить email" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/Почта подключена/);

@@ -48,7 +48,7 @@ export function EmailPasswordSettings() {
         { email: "Email и пароль", telegram: "Telegram", oidc: "Внешний аккаунт" }[provider]
       )).join(", ") || "—"}</p>
       {me.identities.some(({ provider }) => provider === "email") && (
-        <form className={styles.authForm} onSubmit={submit}>
+        <form method="post" className={styles.authForm} onSubmit={submit}>
           <Field label="Текущий пароль" required>{(props) => (
             <Input {...props} name="current_password" type="password" autoComplete="current-password" maxLength={256} required />
           )}</Field>

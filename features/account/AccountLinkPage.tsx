@@ -137,7 +137,7 @@ export function AccountLinkPage() {
         {step === "invalid" && <p>Откройте новую ссылку из команды /link в личном чате с ботом.</p>}
         {step === "unavailable" && <Button onClick={() => window.location.reload()}>Повторить</Button>}
         {(step === "login" || step === "start" || step === "prove") && (
-          <form className={styles.authForm} onSubmit={submit} key={step}>
+          <form method="post" className={styles.authForm} onSubmit={submit} key={step}>
             {step === "login" && <>
               <p>Войдите в существующий аккаунт Brenvio с подтверждённой почтой.</p>
               <Field label="Email" required>{(props) => (

@@ -130,7 +130,7 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
         ) : proof && !proofAvailable ? (
           <p>Откройте ссылку из последнего письма Brenvio.</p>
         ) : (
-          <form className={styles.authForm} onSubmit={submit}>
+          <form method="post" className={styles.authForm} onSubmit={submit}>
             {mode === "register" && <Field label="Имя" required>{(props) => (
               <Input {...props} name="name" autoComplete="name" maxLength={120} required />
             )}</Field>}

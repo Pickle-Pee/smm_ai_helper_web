@@ -74,7 +74,7 @@ export function ConnectedAccounts() {
         <p>Telegram подключён.</p>
         <ButtonLink href="/telegram-archive">Открыть архив Telegram</ButtonLink>
         {attachedEmail ? (EMAIL_ATTACHMENT_UI_ENABLED && <ButtonLink href="/attach-email/unlink">Отключить email</ButtonLink>) : confirm ? (
-          <form className={styles.authForm} onSubmit={unlink}>
+          <form method="post" className={styles.authForm} onSubmit={unlink}>
             <p>Доступ через связь будет закрыт, а действующие веб-сессии завершатся.</p>
             <Field label="Пароль" required>{(props) => (
               <Input {...props} name="password" type="password" autoComplete="current-password" maxLength={256} required />

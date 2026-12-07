@@ -84,7 +84,7 @@ export function EmailAttachmentPage({ mode }: { mode: keyof typeof actions }) {
         ) : mode === "confirm" && !proofAvailable ? (
           <p>Откройте ссылку из последнего письма Brenvio.</p>
         ) : (
-          <form className={styles.authForm} onSubmit={submit}>
+          <form method="post" className={styles.authForm} onSubmit={submit}>
             {mode === "start" ? (
               <Field label="Email" required>{(props) => (
                 <Input {...props} name="email" type="email" autoComplete="email" maxLength={254} required />
