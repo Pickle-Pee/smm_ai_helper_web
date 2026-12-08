@@ -10,6 +10,7 @@ import { selectPendingRequestStore, webLocksThreadLock } from "@/lib/api/v2/pend
 import { scopeOf } from "@/lib/api/v2/pending-store-idb";
 import { WORKSPACE_IMAGES_UI_ENABLED } from "@/lib/cabinet-mode";
 import { WorkspaceScreen } from "./WorkspaceView";
+import { WorkspaceMentor } from "./components/WorkspaceMentor";
 import { WorkspaceV2Controller } from "./v2/controller";
 import { CabinetWorkspaceControllerProvider } from "./v2/provider";
 
@@ -25,7 +26,7 @@ export function CabinetWorkspace() {
 }
 
 function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: string }) {
-  const { api } = useCabinetSession();
+  const { api, me } = useCabinetSession();
   const [controller, setController] = useState<WorkspaceV2Controller>();
   const [selectedProjectId, selectProject] = useState<string | null>(null);
 
@@ -53,7 +54,12 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
   return (
     <CabinetWorkspaceControllerProvider controller={controller}>
       <ToastProvider>
-        <WorkspaceScreen selectedProjectId={selectedProjectId} selectProject={selectProject} imagesEnabled={WORKSPACE_IMAGES_UI_ENABLED} />
+        <WorkspaceScreen
+          selectedProjectId={selectedProjectId}
+          selectProject={selectProject}
+          imagesEnabled={WORKSPACE_IMAGES_UI_ENABLED}
+          renderMentor={me.features.mentor ? (messageId) => <WorkspaceMentor api={api} messageId={messageId} /> : undefined}
+        />
       </ToastProvider>
     </CabinetWorkspaceControllerProvider>
   );

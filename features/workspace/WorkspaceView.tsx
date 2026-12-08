@@ -59,11 +59,12 @@ interface PreviewWorkspace {
   account: Pick<ReturnType<typeof useAccount>, "demoView" | "setDemoView">;
 }
 
-export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false }: {
+export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor }: {
   selectedProjectId: string | null;
   selectProject: (id: string | null) => void;
   preview?: PreviewWorkspace;
   imagesEnabled?: boolean;
+  renderMentor?: (messageId: string) => ReactNode;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -356,6 +357,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               latestNeedsInputKey={latestNeedsInput}
               canAct={projectView?.canSubmit ?? false}
               controller={controller}
+              renderMentor={renderMentor}
             />
           )}
           {viewStatus === "ready" && !notFound && threadId && !detail && <ChatSkeleton />}
@@ -523,6 +525,7 @@ function ThreadMessages({
   latestNeedsInputKey,
   canAct,
   controller,
+  renderMentor,
 }: {
   threadId: string;
   fixture: boolean;
@@ -530,6 +533,7 @@ function ThreadMessages({
   latestNeedsInputKey: string | null;
   canAct: boolean;
   controller: WorkspaceV2Controller | null;
+  renderMentor?: (messageId: string) => ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLLIElement>(null);
@@ -596,6 +600,7 @@ function ThreadMessages({
               message={m}
               fixture={fixture}
               onReopen={m.role === "assistant" ? () => void controller?.openResult(threadId, m.id) : undefined}
+              mentor={m.role === "assistant" && m.result.status === "available" && m.result.mentorAvailable ? renderMentor?.(m.id) : null}
               clarification={
                 m.role === "assistant" &&
                 m.id === lastAssistantId &&
@@ -618,7 +623,9 @@ function ThreadMessages({
   );
 }
 
-function MessageView({ message, fixture, onReopen, clarification }: { message: ThreadMessageView; fixture: boolean; onReopen?: () => void; clarification: ReactNode }) {
+function MessageView({ message, fixture, onReopen, clarification, mentor }: {
+  message: ThreadMessageView; fixture: boolean; onReopen?: () => void; clarification: ReactNode; mentor?: ReactNode;
+}) {
   if (message.role === "user") {
     return (
       <div className={styles.userMessage}>
@@ -658,6 +665,7 @@ function MessageView({ message, fixture, onReopen, clarification }: { message: T
       </div>
       <WorkspaceResultCard view={message.result} onReopen={onReopen} fixture={fixture}>
         {clarification}
+        {mentor}
       </WorkspaceResultCard>
     </div>
   );

@@ -259,6 +259,7 @@ export type ResultView =
       summary: string;
       blocks: ResultBlock[];
       clarification: ClarificationView | null;
+      mentorAvailable?: boolean;
       meta: ResultMeta;
     }
   | {
@@ -414,7 +415,12 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       };
     }
     case "RUN":
-      return { ...base, ...presentRun(snapshot.presentation.payload) };
+      return {
+        ...base,
+        ...presentRun(snapshot.presentation.payload),
+        mentorAvailable: !!snapshot.presentation.payload.strategy &&
+          ["COMPLETED", "COMPLETED_WITH_LIMITATIONS"].includes(snapshot.presentation.payload.status),
+      };
     case "IMAGE":
       return {
         ...base,

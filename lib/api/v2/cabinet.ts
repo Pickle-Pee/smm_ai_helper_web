@@ -17,9 +17,10 @@ const OPERATIONS = [
 
 const WORKSPACE_OPERATIONS = [
   "listThreads", "createThread", "getThread", "listThreadMessages", "submitMessage", "getRequestByKey", "getMessage", "getMessageResult",
+  "getMentorExplanation", "createMentorExplanation", "listMentorQuestions", "askMentorQuestion",
 ] as const;
 
-export type CabinetApi = Pick<WebApiV2Client, (typeof OPERATIONS)[number]> & WebApiV2;
+export type CabinetApi = Pick<WebApiV2Client, (typeof OPERATIONS | typeof WORKSPACE_OPERATIONS)[number]> & WebApiV2;
 
 export function createCabinetApi(onUnauthenticated?: WebApiV2ClientOptions["onUnauthenticated"]): CabinetApi {
   return new WebApiV2Client({

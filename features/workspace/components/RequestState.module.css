@@ -235,6 +235,20 @@
   margin-top: var(--space-2);
 }
 
+.mentor {
+  padding: var(--space-4);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.mentorForm {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  width: 100%;
+}
+
 @media (max-width: 767px) {
   .simBar {
     flex-wrap: nowrap;

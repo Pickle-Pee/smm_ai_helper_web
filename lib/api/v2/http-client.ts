@@ -354,6 +354,26 @@ export class WebApiV2Client implements WebApiV2 {
     return (await this.call<ResultSnapshot>("getMessageResult", { path: { message_id: messageId }, signal: options?.signal, envelope: "snapshot" })).data;
   }
 
+  async getMentorExplanation(messageId: string): Promise<Schemas["MentorExplanationResult"]> {
+    return (await this.call<Schemas["MentorExplanationResult"]>("getMentorExplanation", { path: { message_id: messageId } })).data;
+  }
+
+  async createMentorExplanation(messageId: string): Promise<Schemas["MentorExplanationResult"]> {
+    return (await this.call<Schemas["MentorExplanationResult"]>("createMentorExplanation", {
+      path: { message_id: messageId }, csrfRetry: true,
+    })).data;
+  }
+
+  async listMentorQuestions(messageId: string): Promise<Schemas["MentorHistoryResult"]> {
+    return (await this.call<Schemas["MentorHistoryResult"]>("listMentorQuestions", { path: { message_id: messageId } })).data;
+  }
+
+  async askMentorQuestion(messageId: string, body: Schemas["MentorQuestion"]): Promise<Schemas["MentorAnswerResult"]> {
+    return (await this.call<Schemas["MentorAnswerResult"]>("askMentorQuestion", {
+      path: { message_id: messageId }, body, csrfRetry: true, timeoutMs: this.submitTimeoutMs,
+    })).data;
+  }
+
   /* ---------------- transport ---------------- */
 
   private async ensureCsrfToken(signal?: AbortSignal): Promise<string> {
