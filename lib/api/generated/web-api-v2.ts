@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f88bee44b371dc60c34d0b4077d6b5699b7322f4a948ebcbf8f063344b325f3d).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 ad49eb4bd8fc6ddc111162696b52bc8d9ed3c940a86b7ae932a4d38abc593476).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -694,21 +694,22 @@ export interface paths {
         post?: never;
         /**
          * Remove a thread from the project (does NOT erase underlying AI data)
-         * @description "Remove from project": soft-deletes the web rows (thread, messages, snapshots); they disappear from
-         *     every `/v2` read immediately and are hard-purged after the retention window (proposed 30 days).
+         * @description Marks the thread removed and hides the thread, messages and snapshots from Web Workspace reads.
+         *     Records are retained for provenance and idempotency until a retention policy is implemented.
          *
          *     This is NOT "erase underlying AI data". Core records created by the author (graph runs, artifacts,
          *     mentor companions) are user-owned and are not deleted by this call; core receipts expire on their own
          *     after 30 days. A core erasure service (B12) is not approved, database backups have no agreed lifetime
          *     (D18), therefore neither this API nor the UI may promise complete deletion.
          *
-         *     Allowed for the thread author (role editor or higher) and the organization owner. A request in flight
-         *     is not cancelled; it finishes in the core but is no longer reachable through this thread.
+         *     Allowed for the thread author (role editor or higher) and the organization owner. A provider call
+         *     already in progress may finish. Later provider admission for the removed thread is denied.
          */
         delete: operations["removeThread"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename a thread in an active project */
+        patch: operations["renameThread"];
         trace?: never;
     };
     "/v2/threads/{thread_id}/messages": {
@@ -969,11 +970,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Saved mentor explanation of a completed strategy
+         * Saved mentor explanation of a completed strategy for its author
          * @description Delegated read of the existing `CaseMentorService.get` with `owner = message.created_by`, after
-         *     project authorization and with the same membership recheck as `getMessage`. Applies only to a
+         *     project and author authorization, with an authorization recheck before returning data. Applies only to a
          *     request whose result is a `RUN` snapshot in `completed` / `completed_with_limitations`.
-         *     `404 mentor_explanation_missing` is returned only to callers who may read the message.
+         *     `404 mentor_explanation_missing` is returned only to the authorized author.
          */
         get: operations["getMentorExplanation"];
         put?: never;
@@ -999,7 +1000,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** History of mentor questions and answers */
+        /** History of mentor questions and answers for the result author */
         get: operations["listMentorQuestions"];
         put?: never;
         /**
@@ -1517,6 +1518,7 @@ export interface components {
             /** @description Role allows it, the thread kind is enabled and no other request is in flight. */
             can_submit: boolean;
             can_remove: boolean;
+            can_rename?: boolean;
         };
         /**
          * @description A project-scoped container (`workspace_threads`). `org_id` / `project_id` never change. Threads,
@@ -1544,6 +1546,9 @@ export interface components {
             kind: components["schemas"]["ThreadKind"];
             /** @description Optional. Without it the server derives a bounded title from the first message. */
             title?: string;
+        };
+        ThreadRename: {
+            title: string;
         };
         ThreadList: {
             schema_version: components["schemas"]["SchemaVersion"];
@@ -3637,7 +3642,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Removed from the project (idempotent for the author/owner until purge). */
+            /** @description Removed from the project. Repeated removal by an authorized caller returns 204. */
             204: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControlPrivate"];
@@ -3648,6 +3653,38 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    renameThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadRename"];
+            };
+        };
+        responses: {
+            /** @description The updated thread. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -3912,6 +3949,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
@@ -3969,6 +4007,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["InvalidRequest"];

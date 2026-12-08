@@ -29,6 +29,7 @@ import { Composer, type ComposerHandle } from "./components/Composer";
 import { ContextPanel } from "./components/ContextPanel";
 import { RequestStatus, StartNewRequestDialog } from "./components/RequestStatus";
 import { ThreadList, type ThreadListItem } from "./components/ThreadList";
+import { ThreadActions } from "./components/ThreadActions";
 import { WorkspaceResultCard } from "./components/WorkspaceResultCard";
 import styles from "./Workspace.module.css";
 import stateStyles from "./components/RequestState.module.css";
@@ -106,6 +107,8 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   // Identity of the navigation context: a new conversation (with its explicit project, if any) or a thread link.
   const routeKey = isNew ? `new:${urlProjectId ?? ""}` : `thread:${requestedId ?? ""}`;
   const threadId: string | null = isNew ? null : (requestedId ?? threads[0]?.id ?? null);
+  const displayedThreadId = useRef(threadId);
+  displayedThreadId.current = threadId;
   const summary = threadId ? (state.threads.find((t) => t.id === threadId) ?? null) : null;
   const detail: ThreadDetailView | null = threadId ? (state.details[threadId] ?? null) : null;
   const legacyThread = requestedId ? legacy?.threads.find((t) => t.id === requestedId) ?? null : null;
@@ -321,6 +324,13 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
             </div>
           </div>
           <div className={styles.chatActions}>
+            {!fixture && controller && summary && (summary.canRename || summary.canRemove) && (
+              <ThreadActions key={summary.id} thread={summary} controller={controller} onRemoved={() => {
+                if (displayedThreadId.current === summary.id) {
+                  router.replace(`/workspace?new=1&project=${summary.projectId}`, { scroll: false });
+                }
+              }} />
+            )}
             <IconButton icon={PanelRight} label="Контекст бренда" className={styles.contextToggle} onClick={() => setContextOpen(true)} />
             <Button icon={MessageSquarePlus} size="sm" onClick={startNew} className={styles.newButton}>
               Новый диалог

@@ -43,6 +43,11 @@
 		method POST
 		path_regexp workspace_write ^/api/v2/(projects/[0-9a-fA-F-]{36}/threads|threads/[0-9a-fA-F-]{36}/messages|messages/[0-9a-fA-F-]{36}/mentor(/questions)?)$
 	}
+	@workspace_thread_manage {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
+		method PATCH DELETE
+		path_regexp workspace_thread_manage ^/api/v2/threads/[0-9a-fA-F-]{36}$
+	}
 	@private path /api/v2 /api/v2/* /v2 /v2/* /internal /internal/* /api/internal /api/internal/*
 
 	log_skip @private
@@ -97,6 +102,14 @@
 					response_header_timeout 330s
 				}
 			}
+		}
+
+		handle @workspace_thread_manage {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
 		}
 
 		handle @private {

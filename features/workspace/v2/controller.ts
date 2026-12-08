@@ -1,4 +1,5 @@
 import type { WebApiV2 } from "@/lib/api/v2/contract";
+import type { CabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError, WebApiError } from "@/lib/api/v2/errors";
 import type { SubmitScenario } from "@/lib/api/v2/fixture-client";
 import { selectPendingRequestStore, type PendingStoreSelection } from "@/lib/api/v2/pending-store";
@@ -137,6 +138,7 @@ export interface WorkspaceV2Simulation {
 
 export interface WorkspaceV2ControllerOptions {
   api: WebApiV2;
+  threadManagement?: Pick<CabinetApi, "renameThread" | "removeThread">;
   organizationId?: string;
   /** Defaults to the transient (memory) store: there is no verified principal before real sessions exist. */
   pendingStore?: PendingStoreSelection;
@@ -197,6 +199,7 @@ export class WorkspaceV2Controller {
   private state: WorkspaceV2State;
   private readonly listeners = new Set<() => void>();
   private readonly api: WebApiV2;
+  private readonly threadManagement: WorkspaceV2ControllerOptions["threadManagement"];
   private readonly organizationId?: string;
   private readonly simulation: WorkspaceV2Simulation | null;
   private readonly newId: () => string;
@@ -214,6 +217,7 @@ export class WorkspaceV2Controller {
 
   constructor(options: WorkspaceV2ControllerOptions) {
     this.api = options.api;
+    this.threadManagement = options.threadManagement;
     this.organizationId = options.organizationId;
     this.simulation = options.simulation ?? null;
     this.newId = options.newId ?? defaultNewId;
@@ -368,6 +372,25 @@ export class WorkspaceV2Controller {
     this.set((s) => ({
       threads: [view, ...s.threads.filter((t) => t.id !== dto.id)].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     }));
+  }
+
+  async renameThread(threadId: string, title: string) {
+    if (!this.threadManagement) throw new Error("Thread management unavailable");
+    const updated = await this.threadManagement.renameThread(threadId, { title });
+    if (!this.disposed) this.upsertSummary(updated);
+  }
+
+  async removeThread(threadId: string) {
+    if (!this.threadManagement) throw new Error("Thread management unavailable");
+    await this.threadManagement.removeThread(threadId);
+    if (this.disposed) return;
+    if (threadId === this.openThreadId) this.closeThread();
+    this.latest.delete(threadId);
+    this.threadDtos.delete(threadId);
+    this.set((state) => {
+      const { [threadId]: _removed, ...details } = state.details;
+      return { threads: state.threads.filter((thread) => thread.id !== threadId), details };
+    });
   }
 
   /**

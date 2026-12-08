@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f88bee44b371dc60c34d0b4077d6b5699b7322f4a948ebcbf8f063344b325f3d).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 ad49eb4bd8fc6ddc111162696b52bc8d9ed3c940a86b7ae932a4d38abc593476).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "f88bee44b371dc60c34d0b4077d6b5699b7322f4a948ebcbf8f063344b325f3d",
+  specSha256: "ad49eb4bd8fc6ddc111162696b52bc8d9ed3c940a86b7ae932a4d38abc593476",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -86,6 +86,7 @@ export const OPERATIONS = {
   listThreads: { method: "GET", path: "/v2/projects/{project_id}/threads", status: "proposed", unsafe: false },
   createThread: { method: "POST", path: "/v2/projects/{project_id}/threads", status: "proposed", unsafe: true },
   getThread: { method: "GET", path: "/v2/threads/{thread_id}", status: "proposed", unsafe: false },
+  renameThread: { method: "PATCH", path: "/v2/threads/{thread_id}", status: "proposed", unsafe: true },
   removeThread: { method: "DELETE", path: "/v2/threads/{thread_id}", status: "proposed", unsafe: true },
   listThreadMessages: { method: "GET", path: "/v2/threads/{thread_id}/messages", status: "proposed", unsafe: false },
   submitMessage: { method: "POST", path: "/v2/threads/{thread_id}/messages", status: "proposed", unsafe: true },

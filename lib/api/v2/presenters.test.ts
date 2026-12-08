@@ -62,6 +62,14 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     if (view.status === "available") expect(view.meta.presentation.upcasters).toEqual(["copilot_api.v0->copilot_api.v1/RUN"]);
   });
 
+  it("shows Mentor on a saved strategy only to its author", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    expect(presentSnapshot({ ...snapshot, author: { ...snapshot.author, is_self: true } }))
+      .toMatchObject({ status: "available", mentorAvailable: true });
+    expect(presentSnapshot({ ...snapshot, author: { ...snapshot.author, is_self: false } }))
+      .toMatchObject({ status: "available", mentorAvailable: false });
+  });
+
   it("presents a saved chat reply from the reserved typed snapshot format", () => {
     const snapshot = fixtures.responses.resultSnapshotRun();
     expect(presentSnapshot({

@@ -17,6 +17,7 @@ const OPERATIONS = [
 
 const WORKSPACE_OPERATIONS = [
   "listThreads", "createThread", "getThread", "listThreadMessages", "submitMessage", "getRequestByKey", "getMessage", "getMessageResult",
+  "renameThread", "removeThread",
   "getMentorExplanation", "createMentorExplanation", "listMentorQuestions", "askMentorQuestion",
 ] as const;
 

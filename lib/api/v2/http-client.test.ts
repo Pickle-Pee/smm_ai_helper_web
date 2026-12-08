@@ -96,6 +96,19 @@ describe("WebApiV2Client — transport policy", () => {
 });
 
 describe("WebApiV2Client — CSRF", () => {
+  it("renames and removes a thread through authenticated same-origin writes", async () => {
+    const updated = { ...fixtures.responses.threadCreated(), title: "Обновлённый диалог" };
+    const { fetch, calls } = fakeFetch(csrf, () => json(200, updated), () => new Response(null, { status: 204 }));
+    const client = new WebApiV2Client({ fetch });
+    await expect(client.renameThread(THREAD, { title: updated.title })).resolves.toEqual(updated);
+    await expect(client.removeThread(THREAD)).resolves.toBeUndefined();
+    expect(calls.slice(1).map(({ init, url, body }) => [init.method, url, body])).toEqual([
+      ["PATCH", `/api/v2/threads/${THREAD}`, { title: updated.title }],
+      ["DELETE", `/api/v2/threads/${THREAD}`, undefined],
+    ]);
+    expect(calls.slice(1).every((call) => call.headers["x-csrf-token"] === fixtures.responses.authCsrf().csrf_token)).toBe(true);
+  });
+
   it("blocks workspace operations in the real cabinet before they reach fetch", async () => {
     const { fetch, calls } = fakeFetch();
     const client = new WebApiV2Client({ fetch, allowedOperations: ["getMe"] });

@@ -320,6 +320,14 @@ export class WebApiV2Client implements WebApiV2 {
     return (await this.call<Thread>("getThread", { path: { thread_id: threadId }, signal: options?.signal })).data;
   }
 
+  async renameThread(threadId: string, body: Schemas["ThreadRename"]): Promise<Thread> {
+    return (await this.call<Thread>("renameThread", { path: { thread_id: threadId }, body })).data;
+  }
+
+  async removeThread(threadId: string): Promise<void> {
+    await this.call<void>("removeThread", { path: { thread_id: threadId }, expect: "empty" });
+  }
+
   async listThreadMessages(threadId: string, query?: QueryOf<"listThreadMessages">, options?: CallOptions): Promise<ThreadMessagesPage> {
     return (await this.call<ThreadMessagesPage>("listThreadMessages", { path: { thread_id: threadId }, query, signal: options?.signal })).data;
   }

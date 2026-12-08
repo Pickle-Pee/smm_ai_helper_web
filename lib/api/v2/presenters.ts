@@ -143,6 +143,8 @@ export interface ThreadSummaryView {
   updatedAt: string;
   canSubmit: boolean;
   inFlight: { state: "pending" | "running"; messageId: string } | null;
+  canRename: boolean;
+  canRemove: boolean;
 }
 
 export function presentThreadSummary(dto: Thread): ThreadSummaryView {
@@ -155,6 +157,8 @@ export function presentThreadSummary(dto: Thread): ThreadSummaryView {
     updatedAt: dto.updated_at,
     canSubmit: dto.permissions.can_submit,
     inFlight: dto.in_flight ? { state: dto.in_flight.state, messageId: dto.in_flight.message_id } : null,
+    canRename: dto.permissions.can_rename === true,
+    canRemove: dto.permissions.can_remove,
   };
 }
 
@@ -418,7 +422,7 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return {
         ...base,
         ...presentRun(snapshot.presentation.payload),
-        mentorAvailable: !!snapshot.presentation.payload.strategy &&
+        mentorAvailable: snapshot.author.is_self && !!snapshot.presentation.payload.strategy &&
           ["COMPLETED", "COMPLETED_WITH_LIMITATIONS"].includes(snapshot.presentation.payload.status),
       };
     case "IMAGE":

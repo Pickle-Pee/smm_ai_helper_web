@@ -1462,21 +1462,51 @@ paths:
               examples:
                 foreignThread: {externalValue: fixtures/errors/not-found-foreign-thread.404.json}
         '503': {$ref: '#/components/responses/Unavailable'}
+    patch:
+      tags: [workspace]
+      operationId: renameThread
+      summary: Rename a thread in an active project
+      x-status: proposed
+      x-stage: B6
+      x-availability: internal-beta
+      x-min-role: author-or-owner
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ThreadRename'}
+      responses:
+        '200':
+          description: The updated thread.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Thread'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     delete:
       tags: [workspace]
       operationId: removeThread
       summary: Remove a thread from the project (does NOT erase underlying AI data)
       description: |
-        "Remove from project": soft-deletes the web rows (thread, messages, snapshots); they disappear from
-        every `/v2` read immediately and are hard-purged after the retention window (proposed 30 days).
+        Marks the thread removed and hides the thread, messages and snapshots from Web Workspace reads.
+        Records are retained for provenance and idempotency until a retention policy is implemented.
 
         This is NOT "erase underlying AI data". Core records created by the author (graph runs, artifacts,
         mentor companions) are user-owned and are not deleted by this call; core receipts expire on their own
         after 30 days. A core erasure service (B12) is not approved, database backups have no agreed lifetime
         (D18), therefore neither this API nor the UI may promise complete deletion.
 
-        Allowed for the thread author (role editor or higher) and the organization owner. A request in flight
-        is not cancelled; it finishes in the core but is no longer reachable through this thread.
+        Allowed for the thread author (role editor or higher) and the organization owner. A provider call
+        already in progress may finish. Later provider admission for the removed thread is denied.
       x-status: proposed
       x-stage: B6
       x-availability: internal-beta
@@ -1487,7 +1517,7 @@ paths:
           csrfHeader: []
       responses:
         '204':
-          description: Removed from the project (idempotent for the author/owner until purge).
+          description: Removed from the project. Repeated removal by an authorized caller returns 204.
           headers:
             Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
@@ -1917,18 +1947,18 @@ paths:
     get:
       tags: [mentor]
       operationId: getMentorExplanation
-      summary: Saved mentor explanation of a completed strategy
+      summary: Saved mentor explanation of a completed strategy for its author
       description: |
         Delegated read of the existing `CaseMentorService.get` with `owner = message.created_by`, after
-        project authorization and with the same membership recheck as `getMessage`. Applies only to a
+        project and author authorization, with an authorization recheck before returning data. Applies only to a
         request whose result is a `RUN` snapshot in `completed` / `completed_with_limitations`.
-        `404 mentor_explanation_missing` is returned only to callers who may read the message.
+        `404 mentor_explanation_missing` is returned only to the authorized author.
       x-status: proposed
       x-stage: B8
       x-availability: internal-beta
-      x-min-role: viewer
+      x-min-role: author
       x-delegates-to: CaseMentorService.get (proposed owner-id variant B3b)
-      x-error-codes: {'401': [unauthenticated], '404': [not_found, mentor_explanation_missing], '409': [mentor_not_applicable], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found, mentor_explanation_missing], '409': [mentor_not_applicable], '503': [temporarily_unavailable]}
       responses:
         '200':
           description: The saved explanation.
@@ -1940,6 +1970,7 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/mentor-explanation.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -1980,13 +2011,13 @@ paths:
     get:
       tags: [mentor]
       operationId: listMentorQuestions
-      summary: History of mentor questions and answers
+      summary: History of mentor questions and answers for the result author
       x-status: proposed
       x-stage: B8
       x-availability: internal-beta
-      x-min-role: viewer
+      x-min-role: author
       x-delegates-to: CaseMentorService.history (proposed owner-id variant B3b)
-      x-error-codes: {'401': [unauthenticated], '404': [not_found], '409': [mentor_not_applicable], '422': [invalid_request], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '409': [mentor_not_applicable], '422': [invalid_request], '503': [temporarily_unavailable]}
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}}
       responses:
@@ -2000,6 +2031,7 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/mentor-history.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/InvalidRequest'}
@@ -3071,6 +3103,7 @@ components:
       properties:
         can_submit: {type: boolean, description: 'Role allows it, the thread kind is enabled and no other request is in flight.'}
         can_remove: {type: boolean}
+        can_rename: {type: boolean}
 
     Thread:
       x-status: proposed
@@ -3109,6 +3142,14 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+
+    ThreadRename:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200, pattern: '\S'}
 
     ThreadList:
       x-status: proposed

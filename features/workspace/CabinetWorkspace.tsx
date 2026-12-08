@@ -39,7 +39,7 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
         if (pendingStore.kind === "durable") pendingStore.store.close();
         return;
       }
-      const workspace = new WorkspaceV2Controller({ api, organizationId: orgId, pendingStore,
+      const workspace = new WorkspaceV2Controller({ api, threadManagement: api, organizationId: orgId, pendingStore,
         threadLock: webLocksThreadLock(scopeOf(principal)) });
       dispose = () => {
         workspace.dispose();
