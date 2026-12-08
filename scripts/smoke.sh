@@ -41,6 +41,13 @@ check_status() {
   [[ "$code" == "$expected" ]] && ok "$path -> HTTP $expected" || bad "$path -> HTTP $code, expected $expected"
 }
 
+check_requires_session() {
+  local path="$1" code
+  code=$(curl -sS -o "$tmp/session.json" -w '%{http_code}' -m 10 "$BASE$path") || code=000
+  [[ "$code" == "401" ]] && grep -q '"code":"unauthenticated"' "$tmp/session.json" &&
+    ok "$path requires a session" || bad "$path -> HTTP $code, expected unauthenticated"
+}
+
 check_private_headers() {
   local path="$1" headers
   headers=$(curl -sS -D - -o /dev/null -m 10 "$BASE$path" | tr -d '\r' | tr 'A-Z' 'a-z') || true
@@ -75,8 +82,13 @@ if [[ "${CABINET_ENABLED:-false}" == true ]]; then
     check_cabinet_redirect "$path"
   done
   if [[ "$BASE" == https://* ]]; then
-    code=$(curl -sS -o "$tmp/me.json" -w '%{http_code}' -m 10 "$BASE/api/v2/me") || code=000
-    [[ "$code" == "401" ]] && grep -q '"code":"unauthenticated"' "$tmp/me.json" && ok "/api/v2/me requires a session" || bad "/api/v2/me -> HTTP $code"
+    check_requires_session "/api/v2/me"
+    if [[ "${WORKSPACE_UI_ENABLED:-false}" == true ]]; then
+      check_requires_session "/api/v2/projects/00000000-0000-4000-8000-000000000000/threads"
+      if [[ "${WORKSPACE_IMAGES_UI_ENABLED:-false}" == true ]]; then
+        check_requires_session "/api/v2/messages/00000000-0000-4000-8000-000000000000/artifacts/00000000000000000000000000000000"
+      fi
+    fi
   fi
 else
   check_page "/" "Рабочий стол · Brenvio" preview

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, MessagesSquare } from "lucide-react";
+import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { ToastProvider } from "@/components/ui/Toast";
 import { useCabinetSession } from "@/features/account/CabinetSession";
@@ -17,6 +18,11 @@ import { CabinetWorkspaceControllerProvider } from "./v2/provider";
 export function CabinetWorkspace() {
   const { me } = useCabinetSession();
   const { memberships, organization, reloadOrganizations } = useCabinetProjects();
+  if (!me.features.copilot_requests) return (
+    <EmptyState icon={MessagesSquare} title="AI Workspace недоступен"
+      description="AI-запросы пока не включены для этой сессии."
+      action={<ButtonLink href="/projects">К проектам</ButtonLink>} />
+  );
   if (memberships.status === "loading") return <p role="status">Загружаем рабочее пространство…</p>;
   if (memberships.status === "error") return <ErrorState title="Не удалось загрузить рабочее пространство" onRetry={reloadOrganizations} />;
   const orgId = organization?.organization.id;

@@ -40,9 +40,10 @@ export interface SidebarFrameProps {
   status: ResourceStatus;
   selectedProjectId?: string | null;
   workspaceName?: string;
+  navItems?: NavItem[];
 }
 
-export function SidebarFrame({ demo, projects, status, selectedProjectId, workspaceName }: SidebarFrameProps) {
+export function SidebarFrame({ demo, projects, status, selectedProjectId, workspaceName, navItems = primaryNav }: SidebarFrameProps) {
   const pathname = usePathname();
   const pinned = projects.filter((p) => p.status !== "archived").slice(0, 5);
   return (
@@ -64,7 +65,7 @@ export function SidebarFrame({ demo, projects, status, selectedProjectId, worksp
 
       <nav className={styles.nav} aria-label="Разделы">
         <ul className={styles.navList}>
-          {primaryNav.map((item) => (
+          {navItems.map((item) => (
             <li key={item.href}>
               <NavLink item={item} pathname={pathname} />
             </li>

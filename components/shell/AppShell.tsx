@@ -19,7 +19,7 @@ export function AppShell({ children, cabinet }: { children: ReactNode; cabinet?:
           {children}
         </main>
       </div>
-      <MobileTabBar />
+      <MobileTabBar navItems={cabinet?.navItems} />
     </div>
   );
 }

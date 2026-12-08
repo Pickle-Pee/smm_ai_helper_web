@@ -82,5 +82,5 @@ export function CabinetSession({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  return <SessionContext.Provider value={{ api, me, logout }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider key={String(me.user.id)} value={{ api, me, logout }}>{children}</SessionContext.Provider>;
 }

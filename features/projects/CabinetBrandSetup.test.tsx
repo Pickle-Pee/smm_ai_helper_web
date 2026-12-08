@@ -32,6 +32,11 @@ describe("optional B4 brand setup", () => {
   });
   afterEach(cleanup);
 
+  it("keeps optional business context out of the URL on native form submission", () => {
+    render(<CabinetProjectsView initialBrandSetup />);
+    expect(screen.getByLabelText("Продукт").closest("form")?.method).toBe("post");
+  });
+
   it("creates the project and its initial brand with a single idempotent request", async () => {
     const orgId = fixtures.responses.orgs().items[0].organization.id;
     render(<CabinetProjectsView initialBrandSetup />);

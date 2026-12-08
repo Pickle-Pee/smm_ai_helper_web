@@ -133,7 +133,7 @@ function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void 
 
   return (
     <Card padded>
-      <form className={cabinetStyles.form} onSubmit={create}>
+      <form method="post" className={cabinetStyles.form} onSubmit={create}>
         <h2>Новый проект</h2>
         <Field label="Название проекта" required>
           {(control) => <Input {...control} value={name} required maxLength={120} readOnly={busy || uncertain} onChange={(event) => setName(event.target.value)} />}

@@ -16,7 +16,14 @@ describe("production workflow", () => {
 
   it("passes the same opt-in UI settings to the image and smoke tests", () => {
     const build = deploy.jobs.deploy.steps.find((step: { id?: string }) => step.id === "build").run;
-    for (const flag of ["CABINET_ENABLED", "EMAIL_AUTH_UI_ENABLED", "ACCOUNT_LINK_UI_ENABLED", "EMAIL_ATTACHMENT_UI_ENABLED"]) {
+    for (const flag of [
+      "CABINET_ENABLED",
+      "EMAIL_AUTH_UI_ENABLED",
+      "ACCOUNT_LINK_UI_ENABLED",
+      "EMAIL_ATTACHMENT_UI_ENABLED",
+      "WORKSPACE_UI_ENABLED",
+      "WORKSPACE_IMAGES_UI_ENABLED",
+    ]) {
       expect(deploy.env[flag]).toContain(`vars.${flag} == 'true' && 'true' || 'false'`);
       expect(build).toContain(`--build-arg ${flag}="$${flag}"`);
     }

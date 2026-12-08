@@ -71,8 +71,11 @@ jobs:
           - { mode: telegram, cabinet: 'true', email: 'false', linking: 'false', attachment: 'false' }
           - { mode: email-first, cabinet: 'true', email: 'true', linking: 'false', attachment: 'false' }
           - { mode: connected-accounts, cabinet: 'true', email: 'true', linking: 'true', attachment: 'true' }
+          - { mode: workspace, cabinet: 'true', email: 'true', linking: 'true', attachment: 'true', workspace: 'true', images: 'true' }
     env:
       CABINET_ENABLED: ${{ matrix.cabinet }}
+      WORKSPACE_UI_ENABLED: ${{ matrix.workspace || 'false' }}
+      WORKSPACE_IMAGES_UI_ENABLED: ${{ matrix.images || 'false' }}
       EMAIL_AUTH_UI_ENABLED: ${{ matrix.email }}
       ACCOUNT_LINK_UI_ENABLED: ${{ matrix.linking }}
       EMAIL_ATTACHMENT_UI_ENABLED: ${{ matrix.attachment }}
@@ -89,6 +92,8 @@ jobs:
             SITE_URL=https://app.24rubridge.ru
             APP_VERSION=${{ github.sha }}
             CABINET_ENABLED=${{ matrix.cabinet }}
+            WORKSPACE_UI_ENABLED=${{ env.WORKSPACE_UI_ENABLED }}
+            WORKSPACE_IMAGES_UI_ENABLED=${{ env.WORKSPACE_IMAGES_UI_ENABLED }}
             EMAIL_AUTH_UI_ENABLED=${{ matrix.email }}
             ACCOUNT_LINK_UI_ENABLED=${{ matrix.linking }}
             EMAIL_ATTACHMENT_UI_ENABLED=${{ matrix.attachment }}
