@@ -114,6 +114,24 @@ const sendButton = () => screen.getByRole("button", { name: "Отправить"
 const answerSelect = () => screen.getByLabelText("Тестовый ответ сервера:") as HTMLSelectElement;
 const projectSelect = () => screen.getByLabelText("Проект для запроса") as HTMLSelectElement;
 
+it("loads the previous messages without starting a request", async () => {
+  const threadId = FIXTURE_IDS.strategyThreadId;
+  const fixture = new FixtureWebApiV2Client();
+  const latest = await fixture.listThreadMessages(threadId, { limit: 1 });
+  const history = vi.spyOn(FixtureWebApiV2Client.prototype, "listThreadMessages").mockResolvedValueOnce(latest);
+  try {
+    const { submit } = renderWorkspace(`/workspace?thread=${threadId}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Загрузить предыдущие сообщения" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Загрузить предыдущие сообщения" })).toBeNull();
+      expect(within(screen.getByRole("log", { name: "Сообщения" })).getAllByRole("listitem").length).toBeGreaterThan(1);
+    });
+    expect(submit).not.toHaveBeenCalled();
+  } finally {
+    history.mockRestore();
+  }
+});
+
 async function ready() {
   await screen.findByRole("heading", { name: /С чего начнём|Новый диалог/ }, { timeout: 3000 }).catch(() => undefined);
   await waitFor(() => expect(screen.queryAllByLabelText("Загрузка диалогов")).toHaveLength(0));

@@ -239,6 +239,13 @@
   scroll-padding-top: var(--space-4);
 }
 
+.olderMessages {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
 .messageList {
   display: grid;
   gap: var(--space-6);

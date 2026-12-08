@@ -128,6 +128,18 @@ describe("threads, history and snapshots", () => {
     expect(api.stats).toEqual({ submitCalls: 0, simulatedCoreAdmissions: 0, recoveryReads: 0, pollReads: 0 });
   });
 
+  it("returns the latest page by default and supports exclusive sequence cursors", async () => {
+    const api = new FixtureWebApiV2Client();
+    const id = FIXTURE_IDS.strategyThreadId;
+    const all = await api.listThreadMessages(id);
+    const [first, last] = all.items;
+    const latest = await api.listThreadMessages(id, { limit: 1 });
+    expect(latest).toMatchObject({ items: [last], prev_before_seq: last.seq });
+    expect(await api.listThreadMessages(id, { before_seq: last.seq })).toMatchObject({ items: [first], prev_before_seq: null });
+    expect(await api.listThreadMessages(id, { after_seq: first.seq })).toMatchObject({ items: [last] });
+    await expect(api.listThreadMessages(id, { before_seq: last.seq, after_seq: first.seq })).rejects.toMatchObject({ status: 422 });
+  });
+
   it("snapshot read failures map to distinct codes", async () => {
     const api = new FixtureWebApiV2Client();
     const formatPage = await api.listThreadMessages(FIXTURE_IDS.formatUnsupportedThreadId);

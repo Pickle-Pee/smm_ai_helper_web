@@ -91,6 +91,8 @@ export interface ThreadRequestView {
 export interface ThreadDetailView {
   status: "loading" | "ready" | "error" | "not_found";
   messages: ThreadMessageView[];
+  previousBeforeSeq: number | null;
+  olderStatus: "idle" | "loading" | "error";
   request: ThreadRequestView;
   /**
    * Set on a thread created by an explicit restart while the earlier request was still pending/running in another
@@ -201,6 +203,7 @@ export class WorkspaceV2Controller {
   private readonly threadDtos = new Map<string, Thread>();
   private readonly polls = new Map<string, AbortController>();
   private readonly loads = new Map<string, AbortController>();
+  private readonly olderLoads = new Map<string, AbortController>();
   private readonly projectLoads = new Map<string, Promise<void>>();
   private openThreadId: string | null = null;
   private startPromise: Promise<void> | null = null;
@@ -246,7 +249,9 @@ export class WorkspaceV2Controller {
 
   private setDetail(threadId: string, fn: (d: ThreadDetailView) => Partial<ThreadDetailView>) {
     this.set((s) => {
-      const current = s.details[threadId] ?? { status: "loading" as const, messages: [], request: EMPTY_REQUEST };
+      const current = s.details[threadId] ?? {
+        status: "loading" as const, messages: [], previousBeforeSeq: null, olderStatus: "idle" as const, request: EMPTY_REQUEST,
+      };
       return { details: { ...s.details, [threadId]: { ...current, ...fn(current) } } };
     });
   }
@@ -365,8 +370,9 @@ export class WorkspaceV2Controller {
    * (`in_flight`, latest request, local unresolved records). Only the open thread polls.
    */
   async openThread(threadId: string): Promise<void> {
-    if (this.openThreadId && this.openThreadId !== threadId) this.stopPolling(this.openThreadId);
+    if (this.openThreadId !== threadId) this.closeThread();
     this.openThreadId = threadId;
+    this.stopOlderLoad(threadId);
     this.loads.get(threadId)?.abort();
     const ctrl = new AbortController();
     this.loads.set(threadId, ctrl);
@@ -375,10 +381,21 @@ export class WorkspaceV2Controller {
     if (!known || known.status !== "ready") this.setDetail(threadId, () => ({ status: "loading" }));
     try {
       const thread = await this.api.getThread(threadId, { signal });
+      if (signal.aborted) return;
       this.upsertSummary(thread);
       const page = await this.api.listThreadMessages(threadId, undefined, { signal });
+      if (signal.aborted) return;
       const messages = page.items.map(presentThreadMessage);
-      this.setDetail(threadId, (d) => ({ status: "ready", messages: mergeMessages(d.messages, messages) }));
+      this.setDetail(threadId, (d) => {
+        const firstSeq = messages[0]?.seq;
+        const overlaps = firstSeq !== undefined && d.messages.some((m) => m.seq === firstSeq);
+        const newer = d.messages.filter((m) => m.seq > (messages.at(-1)?.seq ?? 0));
+        return {
+          status: "ready",
+          messages: mergeMessages(overlaps ? d.messages : newer, messages),
+          previousBeforeSeq: overlaps ? d.previousBeforeSeq : page.prev_before_seq,
+        };
+      });
       const latestUser = [...page.items].reverse().find((m) => m.role === "user");
       const report = await this.coordinator.reconcileThread(thread, { latestMessageId: latestUser?.id ?? null, signal });
       if (signal.aborted) return;
@@ -400,11 +417,51 @@ export class WorkspaceV2Controller {
     }
   }
 
+  async loadOlderMessages(threadId: string): Promise<void> {
+    const detail = this.state.details[threadId];
+    if (this.openThreadId !== threadId || detail?.status !== "ready" || this.olderLoads.has(threadId)) return;
+    const before = detail.previousBeforeSeq;
+    if (before === null) return;
+
+    const ctrl = new AbortController();
+    const { signal } = ctrl;
+    this.olderLoads.set(threadId, ctrl);
+    this.setDetail(threadId, () => ({ olderStatus: "loading" }));
+    try {
+      const page = await this.api.listThreadMessages(threadId, { before_seq: before }, { signal });
+      if (signal.aborted) return;
+      this.setDetail(threadId, (d) => ({
+        messages: mergeMessages(page.items.map(presentThreadMessage), d.messages),
+        previousBeforeSeq: page.prev_before_seq !== null && page.prev_before_seq < before ? page.prev_before_seq : null,
+        olderStatus: "idle",
+      }));
+    } catch (error) {
+      if (signal.aborted) return;
+      const status = toWebApiError(error)?.status;
+      if (status === 404 || status === 401 || status === 403) {
+        this.setDetail(threadId, () => ({ status: status === 404 ? "not_found" : "error", messages: [], previousBeforeSeq: null, olderStatus: "idle" }));
+      } else {
+        this.setDetail(threadId, () => ({ olderStatus: "error" }));
+      }
+    } finally {
+      if (this.olderLoads.get(threadId) === ctrl) this.olderLoads.delete(threadId);
+    }
+  }
+
+  private stopOlderLoad(threadId: string) {
+    const load = this.olderLoads.get(threadId);
+    if (!load) return;
+    load.abort();
+    this.olderLoads.delete(threadId);
+    this.setDetail(threadId, () => ({ olderStatus: "idle" }));
+  }
+
   /** Leaving a thread (or the page): stop waiting. The server request is NOT cancelled. */
   closeThread() {
     if (this.openThreadId) {
       this.stopPolling(this.openThreadId);
       this.loads.get(this.openThreadId)?.abort();
+      this.stopOlderLoad(this.openThreadId);
     }
     this.openThreadId = null;
   }
@@ -574,6 +631,7 @@ export class WorkspaceV2Controller {
     for (const id of [...this.polls.keys()]) this.stopPolling(id);
     for (const ctrl of this.loads.values()) ctrl.abort();
     this.loads.clear();
+    for (const id of this.olderLoads.keys()) this.stopOlderLoad(id);
     this.openThreadId = null;
   }
 
