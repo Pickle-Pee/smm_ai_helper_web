@@ -30,6 +30,7 @@ jobs:
         run: |
           for f in deploy/bin/*.sh scripts/*.sh; do bash -n "$f"; done
           shellcheck -S warning deploy/bin/*.sh scripts/*.sh
+      - run: bash scripts/test-remote-deploy.sh
       - run: npm run build
 
   contract:

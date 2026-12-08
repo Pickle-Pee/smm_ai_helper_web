@@ -21,4 +21,32 @@ describe("production workflow", () => {
       expect(build).toContain(`--build-arg ${flag}="$${flag}"`);
     }
   });
+
+  it("requires successful CI on the accepted main commit and checks that revision at release time", () => {
+    const steps = deploy.jobs.deploy.steps;
+    const gate = steps.find((step: { name?: string }) => step.name === "Verify the accepted revision and its CI");
+    expect(gate.if).toBe("inputs.action == 'deploy'");
+    expect(gate.env.RELEASE_SHA).toBe("${{ inputs.release_sha }}");
+    expect(gate.run).toContain('"$RELEASE_SHA" != "$GITHUB_SHA"');
+    expect(gate.run).toContain('--branch main --event push --commit "$RELEASE_SHA"');
+    expect(gate.run).toContain('.conclusion == "success"');
+    expect(gate.run).toContain('"$result" != "$RELEASE_SHA"');
+    expect(steps.find((step: { id?: string }) => step.id === "ship").run)
+      .toContain('"$current_main" != "$GITHUB_SHA"');
+    expect(steps.find((step: { id?: string }) => step.id === "build").run)
+      .toContain('--build-arg APP_VERSION="$GITHUB_SHA"');
+    for (const name of ["Pre-deploy smoke test (local container)", "Public smoke test"]) {
+      expect(steps.find((step: { name?: string }) => step.name === name).run).toContain('"$GITHUB_SHA"');
+    }
+  });
+
+  it("passes manual rollback input through an environment variable and guards automatic rollback", () => {
+    const steps = deploy.jobs.deploy.steps;
+    const manual = steps.find((step: { name?: string }) => step.name === "Status / rollback");
+    expect(manual.env.ROLLBACK_TAG).toBe("${{ inputs.rollback_tag }}");
+    expect(manual.run).not.toContain("${{");
+    expect(manual.run).toContain('ssh target "rollback $ROLLBACK_TAG"');
+    const automatic = steps.find((step: { name?: string }) => step.name === "Roll back on failed public smoke test");
+    expect(automatic.run).toBe('ssh target "rollback-current ${{ steps.build.outputs.tag }}"');
+  });
 });

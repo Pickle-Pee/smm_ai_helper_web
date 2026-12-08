@@ -64,7 +64,7 @@ systemctl daemon-reload && systemctl enable --now brenvio-healthcheck.timer
 
 ## Обновление
 
-**Через CI (основной путь).** Слияние в `main` запускает проверки. После отдельного разрешения владельца откройте Actions → Deploy preview → Run workflow, выберите `main` и действие `deploy`. Workflow проверяет сборку, запускает smoke-тест контейнера, передаёт образ через SSH и проверяет публичный HTTPS.
+**Через CI (основной путь).** Слияние в `main` запускает проверки. После разрешения на выпуск откройте Actions → Deploy preview → Run workflow, выберите `main` и действие `deploy`, укажите полный `release_sha` принятого коммита. Workflow требует успешный запуск Frontend checks на этом SHA в `main` и повторно сверяет вершину `main` перед передачей образа. Smoke-тесты контейнера и публичного HTTPS проверяют полный SHA в `/api/health`.
 
 **Вручную на сервере:**
 
@@ -75,7 +75,7 @@ nice -n 10 docker build --build-arg SITE_URL=https://$(sed -n 's/^BRENVIO_DOMAIN
 /opt/brenvio-web/bin/remote.sh deploy $TAG
 ```
 
-`remote.sh deploy` переключает тег в `.env`, пересоздаёт только контейнер `brenvio-web`, ждёт `healthy` и ответ `/api/health`. Если проверка не прошла, **автоматически возвращает предыдущий тег**. Хранятся последние 5 образов `brenvio-web:*`, другие образы не трогаются.
+`remote.sh deploy` переключает тег в `.env`, пересоздаёт контейнер `brenvio-web` и проверяет ID запущенного образа, состояние `healthy` и ответ `/api/health`. При сбое скрипт восстанавливает предыдущий образ. Если публичный smoke-тест не прошёл, CI запрашивает `rollback-current` с тегом своей выкладки. Сервер проверяет активный тег под тем же `flock`, который защищает выкладку и ручной откат. Если активный тег уже сменился, сервер пропускает откат. Очистка оставляет пять самых новых образов `brenvio-web:*` и сохраняет текущий и предыдущий образы.
 
 ## Включение кабинета F4
 
@@ -166,7 +166,7 @@ Workflow `deploy.yml` принимает только ручной запуск 
    echo 'brenvio-deploy ALL=(root) NOPASSWD: /opt/brenvio-web/bin/remote.sh' > /etc/sudoers.d/brenvio-deploy
    chmod 440 /etc/sudoers.d/brenvio-deploy && visudo -cf /etc/sudoers.d/brenvio-deploy
    ```
-   Пользователь не входит в группу `docker`, не имеет пароля и интерактивной оболочки по ключу. Он может только вызвать `deploy <tag>`, `rollback [<tag>]` и `status`.
+   Пользователь не входит в группу `docker`, не имеет пароля и интерактивной оболочки по ключу. Ключ поддерживает `deploy <tag>`, `rollback [<tag>]`, `rollback-current <tag>` и `status`. Перед первым выпуском с проверкой SHA обновите на сервере оба скрипта, `remote.sh` и `ssh-entry.sh`, из принятого коммита. Действие `status` должно показать `rollback-current: forwarded` и `rollback-current: supported`.
 2. GitHub → Settings → Secrets and variables → Actions:
    - Secrets: `DEPLOY_SSH_KEY` (приватный ключ), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan -p <port> <host>`).
    - Variables: `DEPLOY_ENABLED`, `SITE_URL=https://<домен>`, при нестандартном порте — `DEPLOY_PORT`. Для сборки после согласованной приёмки используйте `CABINET_ENABLED`, `EMAIL_AUTH_UI_ENABLED`, `ACCOUNT_LINK_UI_ENABLED` и `EMAIL_ATTACHMENT_UI_ENABLED`. Workflow включает каждый флаг только при явном значении `true`.

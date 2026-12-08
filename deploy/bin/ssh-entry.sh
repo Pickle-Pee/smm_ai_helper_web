@@ -3,6 +3,7 @@
 # The deploy user can run exactly these operations and nothing else:
 #   ssh brenvio-deploy@host "deploy <tag>" < image.tar.gz
 #   ssh brenvio-deploy@host "rollback [<tag>]"
+#   ssh brenvio-deploy@host "rollback-current <tag>"
 #   ssh brenvio-deploy@host "status"
 set -euo pipefail
 
@@ -19,11 +20,17 @@ case "${args[0]:-}" in
     [[ ${#args[@]} -eq 2 && "${args[1]}" =~ $tag_re ]] || { echo "usage: rollback [<tag>]" >&2; exit 64; }
     exec sudo -n /opt/brenvio-web/bin/remote.sh rollback "${args[1]}"
     ;;
+  rollback-current)
+    [[ ${#args[@]} -eq 2 && "${args[1]}" =~ $tag_re ]] || { echo "usage: rollback-current <tag>" >&2; exit 64; }
+    exec sudo -n /opt/brenvio-web/bin/remote.sh rollback-current "${args[1]}"
+    ;;
   status)
+    [[ ${#args[@]} -eq 1 ]] || { echo "usage: status" >&2; exit 64; }
+    echo 'rollback-current: forwarded'
     exec sudo -n /opt/brenvio-web/bin/remote.sh status
     ;;
   *)
-    echo "allowed commands: deploy <tag> | rollback [<tag>] | status" >&2
+    echo "allowed commands: deploy <tag> | rollback [<tag>] | rollback-current <tag> | status" >&2
     exit 64
     ;;
 esac
