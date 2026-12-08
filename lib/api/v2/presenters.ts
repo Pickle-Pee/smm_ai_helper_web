@@ -415,6 +415,16 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
     }
     case "RUN":
       return { ...base, ...presentRun(snapshot.presentation.payload) };
+    case "CHAT_REPLY": {
+      const { reply, follow_up_question: followUp } = snapshot.presentation.payload;
+      return {
+        ...base,
+        scenarioId: null,
+        title: "Ответ",
+        summary: "",
+        blocks: [{ type: "markdown", text: reply }, ...(followUp ? [{ type: "paragraph" as const, text: followUp }] : [])],
+      };
+    }
     case "UNSUPPORTED":
       return {
         ...base,
@@ -427,7 +437,7 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return {
         status: "not_presentable",
         title: "Этот тип результата пока не отображается",
-        description: "Веб-чат — будущий этап (B9/F7). Результат сохранён и будет доступен позже.",
+        description: "Результат сохранён, но для его формата нет поддерживаемого представления.",
       };
   }
 }
@@ -497,7 +507,7 @@ function presentFindings(findings: Schemas["Findings"]): Content {
     });
   }
   if (findings.sources?.length) {
-    blocks.push({ type: "heading", text: "Источники" }, { type: "list", items: findings.sources.map((s) => (s.url ? `${s.label} — ${s.url}` : s.label)) });
+    blocks.push({ type: "heading", text: "Источники" }, { type: "sources", items: findings.sources.map((s) => ({ label: s.label, url: s.url ?? null })) });
   }
   blocks.push(...limitationsBlock(findings.limitations));
   return { scenarioId: meta.scenarioId, title: meta.title, summary: findings.findings[0]?.text ?? "Выводов нет.", blocks };
@@ -511,7 +521,7 @@ function presentModule(result: Schemas["ModuleResponse"]["result"]): Content {
       summary: result.headline,
       blocks: [
         { type: "heading", text: result.headline },
-        { type: "paragraph", text: result.body },
+        { type: "markdown", text: result.body },
         { type: "callout", tone: "info", text: `Призыв к действию: ${result.cta}` },
         ...limitationsBlock(result.limitations),
       ],
@@ -556,7 +566,12 @@ function presentRun(run: Schemas["RunResponse"]): Content {
       rows: run.experiments.designs.map((e) => [e.hypothesis, e.target_metric, e.intervention, e.expected_signal, e.failure_condition]),
     });
   }
-  blocks.push(...limitationsBlock(run.limitations));
+  for (const findings of run.details ?? []) blocks.push(...presentFindings(findings).blocks);
+  const coverage = run.evidence_coverage;
+  if (coverage && coverage.competitors_supplied > 0) {
+    blocks.push({ type: "paragraph", text: `Материалы приняты по ${coverage.competitors_accepted} из ${coverage.competitors_supplied} указанных конкурентов.` });
+  }
+  blocks.push(...limitationsBlock([...new Set([...(run.limitations ?? []), ...(coverage?.limitations ?? [])])]));
   const ok = run.status === "COMPLETED" || run.status === "COMPLETED_WITH_LIMITATIONS";
   return {
     scenarioId: "strategy",

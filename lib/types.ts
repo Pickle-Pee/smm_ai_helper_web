@@ -42,8 +42,10 @@ export type ResultStatus = "review" | "approved" | "draft";
 
 export type ResultBlock =
   | { type: "paragraph"; text: string }
+  | { type: "markdown"; text: string }
   | { type: "heading"; text: string }
   | { type: "list"; items: string[]; ordered?: boolean }
+  | { type: "sources"; items: { label: string; url: string | null }[] }
   | { type: "metrics"; items: { label: string; value: string; hint?: string }[] }
   | { type: "stages"; items: { title: string; period: string; points: string[] }[] }
   | { type: "table"; caption?: string; columns: string[]; rows: string[][] }

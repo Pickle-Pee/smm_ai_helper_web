@@ -60,7 +60,7 @@ export function ContractResultCard({ view }: { view: ResultView }) {
       <h4 id={titleId} className={styles.resultTitle}>
         {view.title}
       </h4>
-      <p className={styles.resultSummary}>{view.summary}</p>
+      {view.summary && <p className={styles.resultSummary}>{view.summary}</p>}
       <div className={cx(resultStyles.blocks, styles.blocks)}>
         {view.blocks.map((block, index) => (
           <ResultBlockView key={index} block={block} />

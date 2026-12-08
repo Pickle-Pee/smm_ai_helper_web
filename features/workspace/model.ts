@@ -172,6 +172,7 @@ export function resultToPlainText(result: Pick<StructuredResult, "title" | "summ
     lines.push("");
     switch (block.type) {
       case "paragraph":
+      case "markdown":
       case "heading":
         lines.push(block.text);
         break;
@@ -180,6 +181,9 @@ export function resultToPlainText(result: Pick<StructuredResult, "title" | "summ
         break;
       case "list":
         block.items.forEach((item, i) => lines.push(`${block.ordered ? `${i + 1}.` : "•"} ${item}`));
+        break;
+      case "sources":
+        block.items.forEach(({ label, url }) => lines.push(url ? `${label} — ${url}` : label));
         break;
       case "metrics":
         block.items.forEach((m) => lines.push(`${m.label}: ${m.value}${m.hint ? ` (${m.hint})` : ""}`));

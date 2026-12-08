@@ -62,6 +62,41 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     if (view.status === "available") expect(view.meta.presentation.upcasters).toEqual(["copilot_api.v0->copilot_api.v1/RUN"]);
   });
 
+  it("presents a saved chat reply from the reserved typed snapshot format", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    expect(presentSnapshot({
+      ...snapshot,
+      result_kind: "CHAT_REPLY",
+      presentation: {
+        schema_version: "web_chat.v1", decoder: "web_chat.v1/CHAT_REPLY", upcasters: [],
+        payload: { schema_version: "web_chat.v1", kind: "CHAT_REPLY", reply: "**Ответ**", follow_up_question: "Есть уточнения?" },
+      },
+    })).toMatchObject({
+      status: "available", kind: "CHAT_REPLY",
+      blocks: [{ type: "markdown", text: "**Ответ**" }, { type: "paragraph", text: "Есть уточнения?" }],
+    });
+  });
+
+  it("includes accepted run findings, structured sources and evidence limitations in the result", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    snapshot.presentation.payload.details = [{
+      kind: "competitor_analysis",
+      findings: [{ topic: "brand", text: "Подтверждённое наблюдение", kind: "OBSERVATION", confidence: "HIGH" }],
+      sources: [{ label: "Обзор", url: "https://example.test/review" }],
+    }];
+    snapshot.presentation.payload.evidence_coverage = {
+      competitors_supplied: 2, competitors_accepted: 1, limitations: ["Второй источник недоступен."],
+    };
+
+    expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
+      expect.objectContaining({ type: "table", rows: [["Brand", "Подтверждённое наблюдение", "Наблюдение", "высокая"]] }),
+      { type: "sources", items: [{ label: "Обзор", url: "https://example.test/review" }] },
+      { type: "paragraph", text: "Материалы приняты по 1 из 2 указанных конкурентов." },
+      { type: "callout", tone: "warning", text: expect.stringContaining("Второй источник недоступен.") },
+    ]) });
+  });
+
   it.each([
     ["messageDirect", "DIRECT_RESULT", "Расчёт"],
     ["messageModule", "MODULE_RESULT", "Публикация"],

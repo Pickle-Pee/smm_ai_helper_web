@@ -10,6 +10,7 @@ import { cx } from "@/lib/cx";
 import { resultToPlainText } from "../model";
 import { useWorkspace } from "../store";
 import { ResultStatusBadge, scenarioTitle } from "./ResultBadges";
+import { ResultMarkdown, ResultSourceLink } from "./ResultMarkdown";
 import { scenarioById } from "../scenarios";
 import styles from "./ResultCard.module.css";
 
@@ -88,6 +89,16 @@ export function ResultBlockView({ block, onToggle }: { block: ResultBlock; onTog
       return <h4 className={styles.heading}>{block.text}</h4>;
     case "paragraph":
       return <p className={styles.paragraph}>{block.text}</p>;
+    case "markdown":
+      return <ResultMarkdown text={block.text} />;
+    case "sources":
+      return (
+        <ul className={styles.list}>
+          {block.items.map(({ label, url }, index) => (
+            <li key={index}><ResultSourceLink url={url}>{label}</ResultSourceLink></li>
+          ))}
+        </ul>
+      );
     case "list": {
       const List = block.ordered ? "ol" : "ul";
       return (

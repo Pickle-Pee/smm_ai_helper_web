@@ -20,6 +20,7 @@ const KIND_LABEL: Record<string, string> = {
   RUN: "Процесс",
   NEEDS_INPUT: "Уточнение",
   UNSUPPORTED: "Не поддерживается",
+  CHAT_REPLY: "Диалог",
 };
 
 /**
@@ -87,7 +88,7 @@ export function WorkspaceResultCard({ view, onReopen, children }: { view: Result
         <h3 id={titleId} className={resultStyles.title}>
           {view.title}
         </h3>
-        <p className={resultStyles.summary}>{view.summary}</p>
+        {view.summary && <p className={resultStyles.summary}>{view.summary}</p>}
       </header>
       <div className={cx(resultStyles.blocks, styles.fixtureBlocks)}>
         {view.blocks.map((block, index) => (
