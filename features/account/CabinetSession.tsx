@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { Button } from "@/components/ui/Button";
 import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
 import type { Me } from "@/lib/api/v2/types";
-import { clearPrincipalRecords } from "@/lib/api/v2/pending-store-idb";
+import { clearPendingRequestsForUser } from "@/lib/api/v2/pending-store";
 import { LOGIN_PATH } from "@/lib/cabinet-mode";
 import styles from "./TelegramLogin.module.css";
 
@@ -66,7 +66,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   async function logout() {
     await api.getCsrfToken();
     await api.logout();
-    if (me && typeof indexedDB !== "undefined") await clearPrincipalRecords(indexedDB, String(me.user.id)).catch(() => undefined);
+    if (me) await clearPendingRequestsForUser(String(me.user.id)).catch(() => undefined);
     endSession();
   }
 
