@@ -70,7 +70,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
       .toMatchObject({ status: "available", mentorAvailable: false });
   });
 
-  it("presents a saved chat reply from the reserved typed snapshot format", () => {
+  it("presents a saved Workspace chat reply with its follow-up question", () => {
     const snapshot = fixtures.responses.resultSnapshotRun();
     expect(presentSnapshot({
       ...snapshot,

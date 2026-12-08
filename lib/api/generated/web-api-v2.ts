@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 ad49eb4bd8fc6ddc111162696b52bc8d9ed3c940a86b7ae932a4d38abc593476).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 118cca0aaa304ea6b2454178a8952b8d5c3fc6ea4beabcd91992980385e3146d).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -738,9 +738,15 @@ export interface paths {
         get: operations["listThreadMessages"];
         put?: never;
         /**
-         * Submit an AI request (or a clarification revision) to a Copilot thread
+         * Submit a task, conversation turn, or clarification to a Copilot thread
          * @description The only operation that can start AI work. The core is always invoked with
          *     `owner = principal.user_id` and the brand of the thread's project; the DTO has no owner field.
+         *
+         *     In the isolated synthetic conversation environment, the same endpoint returns a saved
+         *     `CHAT_REPLY` for conversation turns and edits to earlier answers. The server selects a
+         *     bounded set of accepted exchanges from the same thread, author, brand version and membership
+         *     version. Previous assistant content supplies conversational reference material. Reopening or
+         *     replaying a saved reply uses the existing result and request endpoints.
          *
          *     **Idempotency.** `(principal, request_key, revision)` identifies the request.
          *     * Same key, same revision, same payload: replay of a known receipt/snapshot. If the core receipt
@@ -767,7 +773,8 @@ export interface paths {
          *     * Rate limits and quotas (`429`) are evaluated before the core is asked to admit anything.
          *
          *     **Long requests.** DIRECT and single-module results are computed inside this HTTP request by the
-         *     existing core, bounded by `GRAPH_TIMEOUT_SECONDS` (300 s today). The edge route timeout must exceed
+         *     existing core, along with conversation replies when enabled, bounded by `GRAPH_TIMEOUT_SECONDS`
+         *     (300 s today). The edge route timeout must exceed
          *     it. A client disconnect does not cancel the work; recover with `getRequestByKey`.
          *
          *     **No exactly-once.** The core commits its claim before any provider call and never re-executes a
@@ -776,7 +783,8 @@ export interface paths {
          *
          *     **Authorization recheck.** Membership is checked before the core is called and again immediately
          *     before the response is built. If it was revoked in between, the response is `404` and the started
-         *     work continues as the author's own core record; it is not cancelled.
+         *     workflow continues as the author's own core record. For a synchronous chat reply, a change in
+         *     authorization or frozen scope also prevents saving the reply.
          */
         post: operations["submitMessage"];
         delete?: never;
@@ -1464,13 +1472,13 @@ export interface components {
          *     | `pending` | Stored web request with no core receipt (verified absent) within the 7-day safe retry window. | no |
          *     | `running` | The core reports the receipt or graph run as running. Stays `running` however long it takes; age is surfaced only as the hint `MessageResult.running_overdue`. | no |
          *     | `needs_input` | Core asked for clarification. Terminal for THIS revision; answer with revision + 1 and the same key. | `NEEDS_INPUT` |
-         *     | `completed` | Finished. | `DIRECT_RESULT`, `MODULE_RESULT` or `RUN` |
+         *     | `completed` | Finished. | `DIRECT_RESULT`, `MODULE_RESULT`, `RUN`, `IMAGE` or `CHAT_REPLY` |
          *     | `completed_with_limitations` | Workflow finished with optional parts missing. | `RUN` |
          *     | `blocked` | Workflow needs context or an accessible source. | `RUN` with `failure` |
          *     | `failed` | Workflow failed. | `RUN` with `failure` |
          *     | `ambiguous` | The core receipt itself recorded an unknown outcome (core status `ambiguous`, read through the read-only `ExecutionStore.peek`). NEVER inferred from elapsed time. Never re-executed automatically. | none |
          *     | `expired` | No retrievable result under this key (receipt absent, no snapshot, retry window closed); prior model execution cannot be ruled out. Never regenerated. | none |
-         *     | `unsupported` | The core classified the request as free conversation and web chat is disabled. | `UNSUPPORTED` |
+         *     | `unsupported` | Conversation capability was unavailable at admission. | `UNSUPPORTED` |
          *
          *     "Temporarily unavailable" is deliberately NOT a state: when the server cannot read the core status
          *     reliably (`peek` unavailable, database or core outage) it answers `503 temporarily_unavailable` and
@@ -1970,7 +1978,10 @@ export interface components {
             upcasters: components["schemas"]["Upcasters"];
             payload: components["schemas"]["UnsupportedResult"];
         };
-        /** @description FUTURE (B9). Reserved so that adding web chat does not change the envelope. */
+        /**
+         * @description Saved reply for an ordinary turn in a Copilot thread when the synthetic conversation
+         *     capability is enabled. Uses the same projection envelope as other Workspace results.
+         */
         ChatReplySnapshot: {
             /** Format: uuid */
             id: string;
@@ -2022,7 +2033,7 @@ export interface components {
             expected_last_seq: number;
         };
         /**
-         * @description Draft of `web_chat.v1`. An allowlisted projection of the existing `ChatMessageResponse`: `reply` and
+         * @description An allowlisted `web_chat.v1` projection of the shared chat response: `reply` and
          *     `follow_up_question` only. `debug` and `image` are never exposed. The legacy untyped `actions` list
          *     is intentionally not mapped until B9 defines a typed shape.
          */

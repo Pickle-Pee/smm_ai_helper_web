@@ -423,7 +423,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               onSubmit={() => void send()}
               disabled={!!disabledReason || (imageRequest && draft.trim().length > 4000)}
               disabledReason={disabledReason ?? (imageRequest && draft.trim().length > 4000 ? "Описание изображения должно быть не длиннее 4 000 символов." : undefined)}
-              placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для Copilot-сценария…"}
+              placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для AI…"}
               note={fixture ? PREVIEW_NOTE : null}
               toolbar={imagesEnabled ? (
                 <label className={stateStyles.simBar}>
