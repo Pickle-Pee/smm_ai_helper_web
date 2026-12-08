@@ -128,7 +128,7 @@ function ProjectForm({ project, disabled, onSave }: { project: Project; disabled
   const changed = (name.trim() && name.trim() !== project.name) || status !== project.status;
 
   return (
-    <form className={styles.form} onSubmit={(event) => {
+    <form method="post" className={styles.form} onSubmit={(event) => {
       event.preventDefault();
       if (disabled || !name.trim() || !changed) return;
       const body: ProjectPatch = { expected_version: project.version };
@@ -198,7 +198,7 @@ function BrandForm({ brand, disabled, onSave }: { brand: ProjectBrand; disabled:
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} onChange={() => { setDirty(true); setValidation(""); }}>
+    <form method="post" className={styles.form} onSubmit={submit} onChange={() => { setDirty(true); setValidation(""); }}>
       {BRAND_TEXT.map(({ key, label, max }) => (
         <Field key={key} label={label}>
           {(control) => key === "brand_name"
