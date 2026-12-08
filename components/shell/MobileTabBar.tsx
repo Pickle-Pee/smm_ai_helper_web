@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/lib/cx";
-import { isActive, primaryNav, settingsNav } from "./nav";
+import { isActive, primaryNav, settingsNav, type NavItem } from "./nav";
 import styles from "./Shell.module.css";
 
-export function MobileTabBar() {
+export function MobileTabBar({ navItems = primaryNav }: { navItems?: NavItem[] }) {
   const pathname = usePathname();
-  const items = [...primaryNav, settingsNav];
+  const items = [...navItems, settingsNav];
   return (
     <nav className={styles.tabbar} aria-label="Разделы">
       <ul>
