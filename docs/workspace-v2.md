@@ -61,6 +61,8 @@ allowed (viewer, in flight, unknown, `ambiguous`, `expired`).
 Only the open thread polls, at most one loop per thread, with the server's `poll_after_ms`. Switching threads,
 leaving the page (unmount → `stopAll`) or «Перестать ждать» aborts the loop: waiting stops, the server request is
 not cancelled, repeated or reclassified. `running_overdue` is shown as a hint, never turned into `ambiguous`.
+Automatic polling pauses after 60 status reads, including temporary failures. «Продолжить ожидание» starts
+another read window for the same message. The last server state and the submission guard remain in effect.
 
 ## 3. Request recovery (no duplicate generation)
 

@@ -21,7 +21,7 @@ import type { BusinessContext, MessageResult, RequestKey, SubmitMessageRequest, 
  * 6. Resending under the same key happens only through `resubmitSameKey`, only after the server itself returned
  *    `next_action: "resubmit_same_key"` for exactly this key and revision, and with the identical stored payload.
  * 7. A clarification keeps the key, increments the revision, keeps `message` and extends the accepted input.
- * 8. Polling follows `poll_after_ms`, re-reads after `503`, stops on any non-`poll` action, and is cancellable.
+ * 8. Polling follows `poll_after_ms`, re-reads after `503`, stops after a bounded number of reads or any non-`poll` action, and is cancellable.
  *
  * 9. A durable store (`flush`) must commit the record before the POST; if it cannot, nothing is sent (fail closed).
  * 10. `reconcileThread` restores fences after a reload / in another tab from the store and `Thread.in_flight`, read-only.
@@ -122,6 +122,15 @@ const GUARD_TEXT: Record<LocalSubmitGuardReason, string> = {
   request_in_flight: "The thread already has a request in flight",
   unresolved_request: "The outcome of an earlier request in this thread is not resolved; recover it or explicitly start a new request",
 };
+
+export const MAX_STATUS_READS = 60;
+
+export class PollLimitReachedError extends Error {
+  constructor() {
+    super("Automatic status checks paused");
+    this.name = "PollLimitReachedError";
+  }
+}
 
 export class LocalSubmitGuardError extends Error {
   constructor(
@@ -439,26 +448,31 @@ export class RequestCoordinator {
 
   /**
    * Polls `getMessage` while the server says `poll`. Read-only. Re-reads after `503` (honouring `Retry-After`).
-   * Never stops on its own because of elapsed time: only the server ends polling, or the caller via `signal`.
+   * After the read limit the caller can start a new poll of the same ID. The last observed state stays intact.
    */
   async poll(messageId: string, options: { signal?: AbortSignal; onUpdate?: (result: MessageResult) => void } = {}): Promise<MessageResult> {
     const { signal, onUpdate } = options;
-    for (;;) {
-      let result: MessageResult;
+    for (let reads = 1; reads <= MAX_STATUS_READS; reads++) {
+      let result: MessageResult | null = null;
+      let delay = this.defaultRetryAfterMs;
       try {
         result = await this.api.getMessage(messageId, { signal });
       } catch (error) {
         const err = toWebApiError(error);
         if (err.kind === "aborted" || signal?.aborted) throw err;
         if (!err.outcomeUnknown) throw err;
-        await this.sleep(err.retryAfterSeconds ? err.retryAfterSeconds * 1000 : this.defaultRetryAfterMs, signal);
-        continue;
+        if (err.retryAfterSeconds) delay = err.retryAfterSeconds * 1000;
       }
-      this.observe(result);
-      onUpdate?.(result);
-      if (result.next_action !== "poll") return result;
-      await this.sleep(result.poll_after_ms ?? this.defaultRetryAfterMs, signal);
+      if (result) {
+        signal?.throwIfAborted();
+        this.observe(result);
+        onUpdate?.(result);
+        if (result.next_action !== "poll") return result;
+        if (result.poll_after_ms !== null) delay = result.poll_after_ms;
+      }
+      if (reads < MAX_STATUS_READS) await this.sleep(delay, signal);
     }
+    throw new PollLimitReachedError();
   }
 
   /** Last state observed for a thread (UI hint for the local guard). */
