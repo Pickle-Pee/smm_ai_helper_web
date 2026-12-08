@@ -412,7 +412,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               disabled={!!disabledReason || (imageRequest && draft.trim().length > 4000)}
               disabledReason={disabledReason ?? (imageRequest && draft.trim().length > 4000 ? "Описание изображения должно быть не длиннее 4 000 символов." : undefined)}
               placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для Copilot-сценария…"}
-              note={fixture ? PREVIEW_NOTE : undefined}
+              note={fixture ? PREVIEW_NOTE : null}
               toolbar={imagesEnabled ? (
                 <label className={stateStyles.simBar}>
                   <input type="checkbox" checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />

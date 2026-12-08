@@ -145,6 +145,7 @@ it("opens and rereads a saved cabinet result through the typed HTTP transport", 
   const result = await screen.findByRole("article", { name: "Стратегия продвижения" });
   expect(result.textContent).not.toContain(FIXTURE_LABEL);
   expect(screen.queryByLabelText("Тестовый ответ сервера:")).toBeNull();
+  expect(screen.queryByText(/AI не подключён/i)).toBeNull();
   fireEvent.click(within(result).getByRole("button", { name: "Открыть сохранённый результат" }));
   await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === resultPath)).toBe(true));
 });
@@ -165,6 +166,31 @@ it("loads the previous messages without starting a request", async () => {
   } finally {
     history.mockRestore();
   }
+});
+
+it("sends a cabinet image request through the existing coordinator", async () => {
+  const threadId = FIXTURE_IDS.strategyThreadId;
+  nav.set(`thread=${threadId}`);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const controller = new WorkspaceV2Controller({
+    api,
+    organizationId: fixtures.responses.orgs().items[0].organization.id,
+  });
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} imagesEnabled /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Создать изображение" }));
+  const input = composer();
+  fireEvent.change(input, { target: { value: "А".repeat(4001) } });
+  expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "Баннер о графике записи" } });
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit.mock.calls[0][0]).toBe(threadId);
+  expect(submit.mock.calls[0][1]).toMatchObject({
+    message: "Баннер о графике записи", image: { variants: 1 }, revision: 1,
+  });
 });
 
 async function ready() {
