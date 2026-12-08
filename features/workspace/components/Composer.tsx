@@ -20,7 +20,7 @@ interface ComposerProps {
   disabledReason?: ReactNode;
   /** Extra controls above the input (e.g. the test-answer picker of the preview). */
   toolbar?: ReactNode;
-  /** Footnote under the composer; defaults to the local-only demo note. */
+  /** Footnote under the composer. Pass null to hide it. */
   note?: ReactNode;
 }
 
@@ -69,7 +69,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           value={value}
           placeholder={placeholder}
           className={styles.composerInput}
-          aria-describedby={disabled && disabledReason ? "workspace-composer-reason workspace-composer-note" : "workspace-composer-note"}
+          aria-describedby={[
+            disabled && disabledReason ? "workspace-composer-reason" : null,
+            note === null ? null : "workspace-composer-note",
+          ].filter(Boolean).join(" ") || undefined}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -93,10 +96,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           {disabledReason}
         </p>
       )}
-      <p className={styles.composerNote} id="workspace-composer-note">
+      {note !== null && <p className={styles.composerNote} id="workspace-composer-note">
         <CloudOff size={13} aria-hidden />
         {note ?? "Демо-версия: AI не подключён. Сообщения сохраняются только в этой вкладке и никуда не отправляются."}
-      </p>
+      </p>}
     </form>
   );
 });
