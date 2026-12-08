@@ -498,23 +498,24 @@ function ThreadMessages({
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLLIElement>(null);
   const prevThread = useRef<string | null>(null);
-  const prevCount = useRef(0);
+  const prevLastSeq = useRef(0);
   const count = detail.messages.length;
+  const lastSeq = detail.messages.at(-1)?.seq ?? 0;
 
   useEffect(() => {
     const switched = prevThread.current !== threadId;
-    const grew = count > prevCount.current;
+    const appended = lastSeq > prevLastSeq.current;
     prevThread.current = threadId;
-    prevCount.current = count;
+    prevLastSeq.current = lastSeq;
     const container = scrollRef.current;
     const last = lastRef.current;
     if (switched && container && last) {
       // Scroll only the message list (scrollIntoView would also scroll the page).
       container.scrollTop += last.getBoundingClientRect().top - container.getBoundingClientRect().top - 16;
-    } else if (grew && container) {
+    } else if (appended && container) {
       container.scrollTo?.({ top: container.scrollHeight, behavior: "smooth" });
     }
-  }, [threadId, count]);
+  }, [threadId, lastSeq]);
 
   if (detail.status === "loading" && count === 0) return <ChatSkeleton />;
   if (detail.status === "error") {
@@ -544,6 +545,14 @@ function ThreadMessages({
 
   return (
     <div className={styles.messages} ref={scrollRef}>
+      {detail.previousBeforeSeq !== null && (
+        <div className={styles.olderMessages}>
+          <Button size="sm" disabled={detail.olderStatus === "loading"} onClick={() => void controller?.loadOlderMessages(threadId)}>
+            {detail.olderStatus === "loading" ? "Загружаем историю…" : "Загрузить предыдущие сообщения"}
+          </Button>
+          {detail.olderStatus === "error" && <p role="alert">Предыдущие сообщения не загрузились. Попробуйте ещё раз.</p>}
+        </div>
+      )}
       <ol className={styles.messageList} role="log" aria-label="Сообщения">
         {detail.messages.map((m, i) => (
           <li key={m.id} ref={i === count - 1 ? lastRef : undefined} className={styles.messageItem}>

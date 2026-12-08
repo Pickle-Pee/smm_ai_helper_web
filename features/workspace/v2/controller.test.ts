@@ -64,6 +64,47 @@ describe("projects and threads", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it("loads older pages by sequence, keeps order, and retries a failed read without submitting", async () => {
+    const { api, controller, messages, submit } = setup();
+    const id = FIXTURE_IDS.strategyThreadId;
+    const latest = await api.listThreadMessages(id, { limit: 1 });
+    const before = latest.prev_before_seq;
+    expect(before).not.toBeNull();
+    messages.mockResolvedValueOnce(latest);
+    await controller.openThread(id);
+    expect(detail(controller, id).messages.map((m) => m.seq)).toEqual([before]);
+
+    messages.mockRejectedValueOnce(new Error("Offline"));
+    await Promise.all([controller.loadOlderMessages(id), controller.loadOlderMessages(id)]);
+    expect(detail(controller, id)).toMatchObject({ olderStatus: "error", previousBeforeSeq: before });
+    expect(messages).toHaveBeenCalledTimes(3);
+
+    await controller.loadOlderMessages(id);
+    const complete = await api.listThreadMessages(id);
+    expect(messages).toHaveBeenCalledWith(id, { before_seq: before }, { signal: expect.any(AbortSignal) });
+    expect(detail(controller, id).messages.map((m) => m.id)).toEqual(complete.items.map((m) => m.id));
+    expect(detail(controller, id)).toMatchObject({ olderStatus: "idle", previousBeforeSeq: null });
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("ignores an older page that finishes after switching threads", async () => {
+    const { api, controller, messages } = setup();
+    const id = FIXTURE_IDS.strategyThreadId;
+    const latest = await api.listThreadMessages(id, { limit: 1 });
+    const complete = await api.listThreadMessages(id);
+    messages.mockResolvedValueOnce(latest);
+    await controller.openThread(id);
+    let finishPage!: () => void;
+    messages.mockImplementationOnce(() => new Promise((resolve) => { finishPage = () => resolve(complete); }));
+    const older = controller.loadOlderMessages(id);
+    const signal = messages.mock.calls.at(-1)?.[2]?.signal;
+    await controller.openThread(FIXTURE_IDS.formatUnsupportedThreadId);
+    expect(signal?.aborted).toBe(true);
+    finishPage();
+    await older;
+    expect(detail(controller, id)).toMatchObject({ olderStatus: "idle", messages: [{ id: latest.items[0].id }] });
+  });
+
   it("unknown thread ids are 'not found' (no request is sent anywhere)", async () => {
     const { controller, submit } = setup();
     await controller.start();
