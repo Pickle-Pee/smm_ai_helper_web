@@ -152,6 +152,10 @@ docker run --rm caddy:2.10-alpine caddy hash-password --plaintext '<пароль
 
 Добавить в `.env` `BRENVIO_BASIC_AUTH_USER=<логин>` и `BRENVIO_BASIC_AUTH_HASH=<хэш>`. Раскомментировать блок `basic_auth` в `edge/Caddyfile` и пересоздать Caddy. Пароль в открытом виде нигде не хранить.
 
+## Активация AI Workspace
+
+Согласуйте совместимые версии бэкенда и фронтенда. Перед публикацией сборки с `WORKSPACE_UI_ENABLED=true` включите `WEB_WORKSPACE_ENABLED` на бэкенде и `WORKSPACE_EDGE_ENABLED` в окружении Caddy. Публичный smoke проверяет, что маршруты принимают запросы только с сессией. Для изображений дополнительно проверьте `WEB_WORKSPACE_IMAGES_ENABLED` на бэкенде, доступность воркера и хранилища и только затем включите `WORKSPACE_IMAGES_UI_ENABLED`. Все флаги по умолчанию выключены.
+
 ## CI/CD setup
 
 Workflow `deploy.yml` принимает только ручной запуск из `main` при `DEPLOY_ENABLED=true`. Пока текущий `main` содержит прежний триггер на push, держите `DEPLOY_ENABLED=false` при слиянии всего стека. После появления ручного workflow в `main` владелец может отдельно разрешить включение переменной и запуск выкладки.
@@ -169,7 +173,7 @@ Workflow `deploy.yml` принимает только ручной запуск 
    Пользователь не входит в группу `docker`, не имеет пароля и интерактивной оболочки по ключу. Он может только вызвать `deploy <tag>`, `rollback [<tag>]` и `status`.
 2. GitHub → Settings → Secrets and variables → Actions:
    - Secrets: `DEPLOY_SSH_KEY` (приватный ключ), `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan -p <port> <host>`).
-   - Variables: `DEPLOY_ENABLED`, `SITE_URL=https://<домен>`, при нестандартном порте — `DEPLOY_PORT`. Для сборки после согласованной приёмки используйте `CABINET_ENABLED`, `EMAIL_AUTH_UI_ENABLED`, `ACCOUNT_LINK_UI_ENABLED` и `EMAIL_ATTACHMENT_UI_ENABLED`. Workflow включает каждый флаг только при явном значении `true`.
+   - Variables: `DEPLOY_ENABLED`, `SITE_URL=https://<домен>`, при нестандартном порте — `DEPLOY_PORT`. Для сборки после согласованной приёмки используйте `CABINET_ENABLED`, `EMAIL_AUTH_UI_ENABLED`, `ACCOUNT_LINK_UI_ENABLED` и `EMAIL_ATTACHMENT_UI_ENABLED`. Для Workspace в той же сборке задаются `WORKSPACE_UI_ENABLED` и, после отдельной приёмки изображений, `WORKSPACE_IMAGES_UI_ENABLED`. Workflow включает каждый флаг только при явном значении `true`.
 3. Environment `production`: при необходимости добавить required reviewers для ручного подтверждения каждого деплоя.
 
 ## Безопасность

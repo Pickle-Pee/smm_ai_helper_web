@@ -28,6 +28,8 @@ env:
   DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
   CABINET_ENABLED: ${{ vars.CABINET_ENABLED == 'true' && 'true' || 'false' }}
   EMAIL_AUTH_UI_ENABLED: ${{ vars.EMAIL_AUTH_UI_ENABLED == 'true' && 'true' || 'false' }}
+  WORKSPACE_UI_ENABLED: ${{ vars.WORKSPACE_UI_ENABLED == 'true' && 'true' || 'false' }}
+  WORKSPACE_IMAGES_UI_ENABLED: ${{ vars.WORKSPACE_IMAGES_UI_ENABLED == 'true' && 'true' || 'false' }}
   ACCOUNT_LINK_UI_ENABLED: ${{ vars.ACCOUNT_LINK_UI_ENABLED == 'true' && 'true' || 'false' }}
   EMAIL_ATTACHMENT_UI_ENABLED: ${{ vars.EMAIL_ATTACHMENT_UI_ENABLED == 'true' && 'true' || 'false' }}
 
@@ -56,8 +58,20 @@ jobs:
 
       - name: Status / rollback
         if: inputs.action != 'deploy'
+        env:
+          ACTION: ${{ inputs.action }}
+          ROLLBACK_TAG: ${{ inputs.rollback_tag }}
         run: |
-          if [ "${{ inputs.action }}" = rollback ]; then ssh target "rollback ${{ inputs.rollback_tag }}"; fi
+          if [[ "$ACTION" == rollback ]]; then
+            if [[ -z "$ROLLBACK_TAG" ]]; then
+              ssh target rollback
+            elif [[ "$ROLLBACK_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+              ssh target "rollback $ROLLBACK_TAG"
+            else
+              echo "Invalid rollback tag" >&2
+              exit 1
+            fi
+          fi
           ssh target status
 
       # ---- deploy path ----
@@ -80,6 +94,8 @@ jobs:
           docker buildx build --load -t "brenvio-web:$TAG" \
             --build-arg SITE_URL="$SITE_URL" --build-arg APP_VERSION="$TAG" \
             --build-arg CABINET_ENABLED="$CABINET_ENABLED" \
+            --build-arg WORKSPACE_UI_ENABLED="$WORKSPACE_UI_ENABLED" \
+            --build-arg WORKSPACE_IMAGES_UI_ENABLED="$WORKSPACE_IMAGES_UI_ENABLED" \
             --build-arg EMAIL_AUTH_UI_ENABLED="$EMAIL_AUTH_UI_ENABLED" \
             --build-arg ACCOUNT_LINK_UI_ENABLED="$ACCOUNT_LINK_UI_ENABLED" \
             --build-arg EMAIL_ATTACHMENT_UI_ENABLED="$EMAIL_ATTACHMENT_UI_ENABLED" .
