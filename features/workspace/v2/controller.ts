@@ -137,6 +137,7 @@ export interface WorkspaceV2Simulation {
 
 export interface WorkspaceV2ControllerOptions {
   api: WebApiV2;
+  organizationId?: string;
   /** Defaults to the transient (memory) store: there is no verified principal before real sessions exist. */
   pendingStore?: PendingStoreSelection;
   simulation?: WorkspaceV2Simulation | null;
@@ -196,6 +197,7 @@ export class WorkspaceV2Controller {
   private state: WorkspaceV2State;
   private readonly listeners = new Set<() => void>();
   private readonly api: WebApiV2;
+  private readonly organizationId?: string;
   private readonly simulation: WorkspaceV2Simulation | null;
   private readonly newId: () => string;
   /** Latest server answer per thread (DTO, private): needed to clarify / resubmit / start over. */
@@ -212,6 +214,7 @@ export class WorkspaceV2Controller {
 
   constructor(options: WorkspaceV2ControllerOptions) {
     this.api = options.api;
+    this.organizationId = options.organizationId;
     this.simulation = options.simulation ?? null;
     this.newId = options.newId ?? defaultNewId;
     this.coordinator = new RequestCoordinator(options.api, {
@@ -293,14 +296,15 @@ export class WorkspaceV2Controller {
     this.set({ status: "loading" });
     try {
       const orgs = await this.api.listOrganizations();
-      const orgId = orgs.items[0]?.organization.id ?? null;
+      const orgId = this.organizationId ?? orgs.items[0]?.organization.id ?? null;
       if (!orgId) {
         this.set({ status: "ready", orgId: null, projects: [], threads: [] });
         return;
       }
-      const projects = (await this.api.listProjects(orgId)).items;
-      const lists = await Promise.all(projects.map((p) => this.api.listThreads(p.id)));
-      const threads = lists.flatMap((l) => l.items);
+      if (!orgs.items.some(({ organization }) => organization.id === orgId)) throw new Error("Organization unavailable");
+      const projects = await collectPages((cursor) => this.api.listProjects(orgId, cursor ? { cursor } : undefined));
+      const lists = await Promise.all(projects.map((p) => collectPages((cursor) => this.api.listThreads(p.id, cursor ? { cursor } : undefined))));
+      const threads = lists.flat();
       threads.forEach((t) => this.threadDtos.set(t.id, t));
       this.set({
         status: "ready",
@@ -476,7 +480,7 @@ export class WorkspaceV2Controller {
   async createThreadAndSubmit(options: { projectId: string; text: string; scenario?: SubmitScenario }): Promise<{ threadId: string } | { error: RequestErrorView }> {
     const text = options.text.trim();
     const project = this.projectById(options.projectId);
-    if (!text || !project) return { error: { text: "Выберите проект из тестовых данных.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
+    if (!text || !project) return { error: { text: "Выберите проект для запроса.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     if (!project.canSubmit) return { error: { text: "Недостаточно прав: роль наблюдателя не может отправлять запросы.", code: "forbidden", status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     if (this.state.creating) return { error: { text: GUARD_TEXT.submission_in_progress, code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     // Synchronous check-and-set first: a second click in the same tick must not pass the guard.
@@ -816,6 +820,20 @@ export function titleFromText(text: string, max = 56): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
   return `${clean.slice(0, max).replace(/\s+\S*$/, "")}…`;
+}
+
+async function collectPages<T extends { id: string }>(read: (cursor?: string) => Promise<{ items: T[]; next_cursor: string | null }>): Promise<T[]> {
+  let cursor: string | undefined;
+  const seen = new Set<string>();
+  const items = new Map<string, T>();
+  do {
+    const page = await read(cursor);
+    for (const item of page.items) items.set(item.id, item);
+    cursor = page.next_cursor ?? undefined;
+    if (cursor && seen.has(cursor)) throw new Error("Repeated cursor");
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return [...items.values()];
 }
 
 /** App wiring: the fixture transport (only mode in F2) with the transient pending store of the public preview. */

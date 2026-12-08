@@ -1,4 +1,6 @@
 import { WebApiV2Client, type WebApiV2ClientOptions } from "./http-client";
+import { WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
+import type { WebApiV2 } from "./contract";
 
 const OPERATIONS = [
   "startTelegramLoginChallenge", "exchangeTelegramLoginToken", "getMe", "getCsrfToken", "logout",
@@ -13,12 +15,16 @@ const OPERATIONS = [
   "createProject", "updateProject", "updateProjectBrand", "importTelegramBrand",
 ] as const;
 
-export type CabinetApi = Pick<WebApiV2Client, (typeof OPERATIONS)[number]>;
+const WORKSPACE_OPERATIONS = [
+  "listThreads", "createThread", "getThread", "listThreadMessages", "submitMessage", "getRequestByKey", "getMessage", "getMessageResult",
+] as const;
+
+export type CabinetApi = Pick<WebApiV2Client, (typeof OPERATIONS)[number]> & WebApiV2;
 
 export function createCabinetApi(onUnauthenticated?: WebApiV2ClientOptions["onUnauthenticated"]): CabinetApi {
   return new WebApiV2Client({
     fetch: (url, init) => window.fetch(url, init),
     onUnauthenticated,
-    allowedOperations: OPERATIONS,
+    allowedOperations: WORKSPACE_UI_ENABLED ? [...OPERATIONS, ...WORKSPACE_OPERATIONS] : OPERATIONS,
   });
 }

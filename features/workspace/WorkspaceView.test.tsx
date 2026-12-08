@@ -2,14 +2,17 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { FIXTURE_IDS } from "@/lib/api/v2/fixtures";
+import { FIXTURE_IDS, fixtures } from "@/lib/api/v2/fixtures";
+import { WebApiV2Client } from "@/lib/api/v2/http-client";
+import { ToastProvider } from "@/components/ui/Toast";
 import { FixtureWebApiV2Client, type FixtureClientOptions } from "@/lib/api/v2/fixture-client";
 import { MemoryPendingRequestStore, type Sleep } from "@/lib/api/v2/requests";
 import { AppTestProviders } from "@/features/testing/AppTestProviders";
 import { useWorkspace } from "./store";
 import { WorkspaceV2Controller } from "./v2/controller";
 import { FIXTURE_LABEL } from "./v2/simulation";
-import { WorkspaceView } from "./WorkspaceView";
+import { WorkspaceScreen, WorkspaceView } from "./WorkspaceView";
+import { CabinetWorkspaceControllerProvider } from "./v2/provider";
 
 /* ---------- next/navigation: a tiny in-memory router ---------- */
 const nav = vi.hoisted(() => {
@@ -113,6 +116,38 @@ const composer = () => screen.getByLabelText("Сообщение для AI") as 
 const sendButton = () => screen.getByRole("button", { name: "Отправить" });
 const answerSelect = () => screen.getByLabelText("Тестовый ответ сервера:") as HTMLSelectElement;
 const projectSelect = () => screen.getByLabelText("Проект для запроса") as HTMLSelectElement;
+
+it("opens and rereads a saved cabinet result through the typed HTTP transport", async () => {
+  const threadId = FIXTURE_IDS.strategyThreadId;
+  nav.set(`thread=${threadId}`);
+  const page = fixtures.responses.threadMessagesReopen();
+  const { id: assistantId } = page.items.find((item) => item.role === "assistant")!;
+  const resultPath = `/api/v2/messages/${assistantId}/result`;
+  const threads = fixtures.responses.threadsList();
+  const fetch = vi.fn(async (url: string, init: RequestInit) => {
+    expect(init.method).toBe("GET");
+    expect(init.credentials).toBe("same-origin");
+    const body = url === "/api/v2/orgs" ? fixtures.responses.orgs()
+      : /\/orgs\/.*\/projects$/.test(url) ? fixtures.responses.projectsList()
+      : /\/projects\/.*\/threads$/.test(url) ? { ...threads, items: threads.items.filter((item) => url === `/api/v2/projects/${item.project_id}/threads`) }
+      : url === `/api/v2/threads/${threadId}` ? page.thread
+      : url === `/api/v2/threads/${threadId}/messages` ? page
+      : url === resultPath ? fixtures.responses.resultSnapshotRun()
+      : fixtures.responses.messageStrategyCompleted();
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  });
+  const organizationId = fixtures.responses.orgs().items[0].organization.id;
+  const controller = new WorkspaceV2Controller({ api: new WebApiV2Client({ fetch }), organizationId });
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+
+  const result = await screen.findByRole("article", { name: "Стратегия продвижения" });
+  expect(result.textContent).not.toContain(FIXTURE_LABEL);
+  expect(screen.queryByLabelText("Тестовый ответ сервера:")).toBeNull();
+  fireEvent.click(within(result).getByRole("button", { name: "Открыть сохранённый результат" }));
+  await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === resultPath)).toBe(true));
+});
 
 it("loads the previous messages without starting a request", async () => {
   const threadId = FIXTURE_IDS.strategyThreadId;

@@ -38,7 +38,7 @@ export interface RequestStatusActions {
  * Shows the server-reported state of the thread's latest request and ONLY the actions the server/state allows.
  * Announced politely to assistive tech. Never offers an automatic retry.
  */
-export function RequestStatus({ request, canAct, actions }: { request: ThreadRequestView; canAct: boolean; actions: RequestStatusActions }) {
+export function RequestStatus({ request, canAct, actions, fixture = true }: { request: ThreadRequestView; canAct: boolean; actions: RequestStatusActions; fixture?: boolean }) {
   const { phase, execution, unknown, error, refusal, polling, stoppedWaiting } = request;
   const show = phase !== "idle" || !!execution || !!refusal;
   if (!show) return null;
@@ -52,7 +52,7 @@ export function RequestStatus({ request, canAct, actions }: { request: ThreadReq
   if (phase === "submitting") {
     label = "Отправляем запрос";
     tone = "info";
-    text = "Ожидаем ответ тестового сервера. Повторное нажатие ничего не отправит.";
+    text = fixture ? "Ожидаем ответ тестового сервера. Повторное нажатие ничего не отправит." : "Ожидаем подтверждение сервера.";
   } else if (phase === "unknown" && unknown) {
     label = "Исход не подтверждён";
     tone = "warning";

@@ -1,0 +1,59 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { FolderOpen } from "lucide-react";
+import { EmptyState, ErrorState } from "@/components/ui/States";
+import { ToastProvider } from "@/components/ui/Toast";
+import { useCabinetSession } from "@/features/account/CabinetSession";
+import { useCabinetProjects } from "@/features/projects/cabinet";
+import { selectPendingRequestStore, webLocksThreadLock } from "@/lib/api/v2/pending-store";
+import { scopeOf } from "@/lib/api/v2/pending-store-idb";
+import { WorkspaceScreen } from "./WorkspaceView";
+import { WorkspaceV2Controller } from "./v2/controller";
+import { CabinetWorkspaceControllerProvider } from "./v2/provider";
+
+export function CabinetWorkspace() {
+  const { me } = useCabinetSession();
+  const { memberships, organization, reloadOrganizations } = useCabinetProjects();
+  if (memberships.status === "loading") return <p role="status">Загружаем рабочее пространство…</p>;
+  if (memberships.status === "error") return <ErrorState title="Не удалось загрузить рабочее пространство" onRetry={reloadOrganizations} />;
+  const orgId = organization?.organization.id;
+  if (!orgId) return <EmptyState icon={FolderOpen} title="Нет доступных рабочих пространств" />;
+  const userId = String(me.user.id);
+  return <OrganizationWorkspace key={`${userId}:${orgId}`} userId={userId} orgId={orgId} />;
+}
+
+function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: string }) {
+  const { api } = useCabinetSession();
+  const [controller, setController] = useState<WorkspaceV2Controller>();
+  const [selectedProjectId, selectProject] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let dispose: (() => void) | undefined;
+    const principal = { userId, orgId };
+    void selectPendingRequestStore({ principal }).then((pendingStore) => {
+      if (!active) {
+        if (pendingStore.kind === "durable") pendingStore.store.close();
+        return;
+      }
+      const workspace = new WorkspaceV2Controller({ api, organizationId: orgId, pendingStore,
+        threadLock: webLocksThreadLock(scopeOf(principal)) });
+      dispose = () => {
+        workspace.dispose();
+        if (pendingStore.kind === "durable") pendingStore.store.close();
+      };
+      setController(workspace);
+    });
+    return () => { active = false; dispose?.(); };
+  }, [api, orgId, userId]);
+
+  if (!controller) return <p role="status">Загружаем диалоги…</p>;
+  return (
+    <CabinetWorkspaceControllerProvider controller={controller}>
+      <ToastProvider>
+        <WorkspaceScreen selectedProjectId={selectedProjectId} selectProject={selectProject} />
+      </ToastProvider>
+    </CabinetWorkspaceControllerProvider>
+  );
+}

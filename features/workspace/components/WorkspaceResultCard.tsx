@@ -28,7 +28,7 @@ const KIND_LABEL: Record<string, string> = {
  * data / provenance stay out of the content and only a human summary of them is offered under «О результате».
  * Always labelled as test data: in F2 no AI model produced it.
  */
-export function WorkspaceResultCard({ view, onReopen, children }: { view: ResultView; onReopen?: () => void; children?: ReactNode }) {
+export function WorkspaceResultCard({ view, onReopen, children, fixture = true }: { view: ResultView; onReopen?: () => void; children?: ReactNode; fixture?: boolean }) {
   const titleId = useId();
   const { notify } = useToast();
 
@@ -37,13 +37,13 @@ export function WorkspaceResultCard({ view, onReopen, children }: { view: Result
     const canReopen = onReopen && (view.status === "unreadable" || view.status === "not_ready");
     return (
       <article className={styles.fixtureCard} aria-labelledby={titleId} data-result-status={view.status}>
-        <header>
+        {fixture && <header>
           <div className={resultStyles.badges}>
             <Badge tone="outline" size="sm" icon={FlaskConical}>
               {FIXTURE_LABEL}
             </Badge>
           </div>
-        </header>
+        </header>}
         <div className={styles.unavailableBody}>
           <Icon size={20} aria-hidden />
           <div>
@@ -65,8 +65,9 @@ export function WorkspaceResultCard({ view, onReopen, children }: { view: Result
   async function copy() {
     if (view.status !== "available") return;
     try {
-      await navigator.clipboard.writeText(`${resultToPlainText(view)}\n\n${FIXTURE_LABEL}`);
-      notify({ title: "Скопировано", description: "Текст тестового примера в буфере обмена." });
+      const text = resultToPlainText(view);
+      await navigator.clipboard.writeText(fixture ? `${text}\n\n${FIXTURE_LABEL}` : text);
+      notify({ title: "Скопировано", description: fixture ? "Текст тестового примера в буфере обмена." : "Результат в буфере обмена." });
     } catch {
       notify({ tone: "info", title: "Не удалось скопировать", description: "Браузер запретил доступ к буферу обмена." });
     }
@@ -78,9 +79,9 @@ export function WorkspaceResultCard({ view, onReopen, children }: { view: Result
     <article className={styles.fixtureCard} aria-labelledby={titleId} data-result-status="available">
       <header>
         <div className={resultStyles.badges}>
-          <Badge tone="outline" size="sm" icon={FlaskConical}>
+          {fixture && <Badge tone="outline" size="sm" icon={FlaskConical}>
             {FIXTURE_LABEL}
-          </Badge>
+          </Badge>}
           <Badge tone="ai" size="sm">
             {KIND_LABEL[view.kind] ?? "Результат"}
           </Badge>
@@ -118,8 +119,7 @@ export function WorkspaceResultCard({ view, onReopen, children }: { view: Result
             </dd>
             <dt>Версия запроса</dt>
             <dd>{meta.provenance.revision}</dd>
-            <dt>Данные</dt>
-            <dd>тестовый набор Web API v2, без вызова AI</dd>
+            {fixture && <><dt>Данные</dt><dd>тестовый набор Web API v2, без вызова AI</dd></>}
           </dl>
         </details>
       </footer>

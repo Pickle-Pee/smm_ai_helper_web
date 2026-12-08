@@ -1,8 +1,21 @@
-# AI Workspace on Web API v2 (F2, fixture-only)
+# AI Workspace on Web API v2
 
-> **Status: F2, mock-only.** `/workspace` now runs on the typed Web API v2 layer from F1, but the only transport is
-> still the in-browser fixture server (`lib/api/v2/mode.ts` → `FixtureWebApiV2Client`). No request leaves the
-> browser, no AI model is called, nothing is stored on a server. Every simulated answer is labelled
+## Authenticated Workspace candidate
+
+The cabinet can use the existing typed HTTP transport when built with `CABINET_ENABLED=true` and
+`WORKSPACE_UI_ENABLED=true`. Pair it with the backend Workspace candidate (`WEB_API_ENABLED=true`,
+`WEB_WORKSPACE_ENABLED=true`) and an isolated edge with `WORKSPACE_EDGE_ENABLED=true`. The Caddy rules
+forward only the approved GET/POST Workspace paths while preserving same-origin cookies and CSRF.
+All Workspace gates default to false. No production settings change with this candidate.
+
+The cabinet uses the authenticated organization and project, renders actual history and results, and
+keeps pending request keys in an IndexedDB partition scoped to the verified user and organization.
+Changing organization replaces the controller. Signing out clears that account's pending records.
+If the store is unavailable the composer refuses new submissions; read-only history still works.
+The preview continues to use its explicitly labelled fixture transport.
+
+> **Public preview (F2).** The preview runs on the in-browser fixture server
+> (`lib/api/v2/mode.ts` → `FixtureWebApiV2Client`). Every simulated answer is labelled
 > «Пример из тестовых данных — AI не подключён». Task: [#12](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/12) ·
 > F1 [#9](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/9) · architecture
 > [#6](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/6) · contract `docs/api/web-api-v2.openapi.yaml`.
@@ -135,9 +148,8 @@ thread (`setThreadScenario`): direct, module, workflow, needs-input, failed, blo
 503 after/before admission, quota. Scenario cards preselect a matching answer. Seeded threads demonstrate reopen,
 `expired`, a fresh `pending` (same-key resubmit), `running_overdue` and `format_unsupported`.
 
-## 7. Limits until HTTP mode
+## 7. Preview limits
 
 No real sessions, so no durable pending store in the app; fixture data and unconfirmed requests reset on reload; no
 thread deletion (not in `WebApiV2`); no web chat (`kind: "chat"` disabled); Documents, teams and plans stay mock;
-Documents still show the legacy dataset; the HTTP switch remains a separate reviewed change
-(`docs/api-client.md` §9).
+Documents still show the legacy dataset. The authenticated Workspace uses the flag described above.
