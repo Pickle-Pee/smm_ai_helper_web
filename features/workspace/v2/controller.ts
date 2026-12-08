@@ -20,6 +20,7 @@ import {
 import {
   LocalSubmitGuardError,
   PendingStoreError,
+  PollLimitReachedError,
   RecoveryNotPermittedError,
   RequestCoordinator,
   isLateReply,
@@ -695,11 +696,17 @@ export class WorkspaceV2Controller {
           if (!ctrl.signal.aborted) this.applyResultWithoutPolling(threadId, r);
         },
       });
-      if (this.polls.get(threadId) === ctrl) this.polls.delete(threadId);
+      if (this.polls.get(threadId) !== ctrl) return;
+      this.polls.delete(threadId);
       this.setRequest(threadId, { polling: false });
       this.applyResult(threadId, final);
     } catch (error) {
-      if (this.polls.get(threadId) === ctrl) this.polls.delete(threadId);
+      if (this.polls.get(threadId) !== ctrl) return;
+      this.polls.delete(threadId);
+      if (error instanceof PollLimitReachedError) {
+        this.setRequest(threadId, { polling: false, stoppedWaiting: true });
+        return;
+      }
       this.setRequest(threadId, { polling: false });
       const err = toWebApiError(error);
       if (!ctrl.signal.aborted && err && err.kind !== "aborted") this.setRequest(threadId, { error: errorView(err) });
