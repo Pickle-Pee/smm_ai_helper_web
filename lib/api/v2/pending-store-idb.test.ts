@@ -248,6 +248,53 @@ describe("IndexedDbPendingRequestStore", () => {
     expect(s2.list().map((r) => r.status)).toEqual(["unresolved"]);
   });
 
+  it.each([
+    { status: "rejected", damage: "unknown schema" },
+    { status: "superseded", damage: "invalid payload" },
+  ])("retention preserves an old row claiming $status with $damage and blocks a new POST", async ({ status, damage }) => {
+    const factory = new IDBFactory();
+    const { api, submit } = server({ scenario: "direct_result" });
+    const thread = await api.createThread(FIXTURE_IDS.projectId, { kind: "copilot" });
+    const request = record({ threadId: thread.id });
+    const db = await openPendingDb(factory);
+    const tx = db.transaction("records", "readwrite");
+    tx.objectStore("records").put({
+      ...request,
+      scope: scopeOf(MARIA),
+      userId: MARIA.userId,
+      status,
+      schemaVersion: damage === "unknown schema" ? RECORD_SCHEMA_VERSION + 1 : RECORD_SCHEMA_VERSION,
+      payload: damage === "invalid payload" ? { ...request.payload, message: null } : request.payload,
+      updatedAt: "2026-10-23T09:05:00Z",
+    });
+    await new Promise((resolve) => (tx.oncomplete = resolve));
+    db.close();
+
+    const { store, coordinator } = await tab(factory, api);
+    expect(store.get(request.requestKey)).toMatchObject({ status: "unresolved", payloadUnavailable: true });
+    await expect(coordinator.submitNew(thread.id, calc)).rejects.toMatchObject({ reason: "unresolved_request" });
+    expect(submit).not.toHaveBeenCalled();
+    store.close();
+  });
+
+  it("retains an explicitly superseded placeholder without making its payload resendable", async () => {
+    const factory = new IDBFactory();
+    const principal = { indexedDB: factory, principal: MARIA, channel: null };
+    const original = await IndexedDbPendingRequestStore.open({ ...principal, now: () => new Date("2026-10-23T09:05:00Z") });
+    const placeholder = record({ status: "superseded", payloadUnavailable: true });
+    original.put(placeholder);
+    await original.flush();
+    original.close();
+
+    const reloaded = await IndexedDbPendingRequestStore.open({ ...principal, now: () => NOW });
+    expect(reloaded.get(placeholder.requestKey)).toMatchObject({
+      status: "superseded",
+      payloadUnavailable: true,
+      payload: { message: "" },
+    });
+    reloaded.close();
+  });
+
   it("broadcasts commits so other tabs refresh", async () => {
     const factory = new IDBFactory();
     const listeners: (() => void)[] = [];

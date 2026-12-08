@@ -19,8 +19,8 @@ import type { SubmitMessageRequest } from "./types";
  *   `schemaVersion` (`RECORD_SCHEMA_VERSION`). A row that cannot be decoded (unknown schema version, damaged
  *   payload) ALWAYS fences its thread as `unresolved` whatever status it claims — that status cannot be trusted
  *   either — and its payload is never resent (`payloadUnavailable`). It is never silently dropped.
- * - Retention: `rejected` and `superseded` records are deleted after `retentionDays` (default 30). Fencing records
- *   (`sending`, `accepted`, `unresolved`) are kept until a recovery read resolves them or the user supersedes them.
+ * - Retention: verified `rejected` and `superseded` records with an intact payload expire after `retentionDays`
+ *   (default 30). Fencing records and placeholders for unavailable payloads are kept.
  *
  * Not a server history: rows hold the user's own unsent/unknown request payloads only, so they can be recovered by
  * key. Payloads are stored in plaintext inside the browser profile's origin storage; encryption at rest is a
@@ -320,13 +320,19 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
 
   private async applyRetention() {
     const cutoff = this.now().getTime() - this.retentionMs;
+    const scope = scopeOf(this.principal);
     const tx = this.db.transaction(STORE, "readwrite");
     const store = tx.objectStore(STORE);
-    const rows = (await req(store.index(BY_SCOPE).getAll(scopeOf(this.principal)))) as Partial<StoredRow>[];
+    const rows = (await req(store.index(BY_SCOPE).getAll(scope))) as Partial<StoredRow>[];
     for (const row of rows) {
-      const resolved = row.status === "rejected" || row.status === "superseded";
-      const at = Date.parse(row.updatedAt ?? "");
-      if (resolved && Number.isFinite(at) && at < cutoff) store.delete([row.scope as string, row.requestKey as string]);
+      const updatedAt = typeof row.updatedAt === "string" ? Date.parse(row.updatedAt) : NaN;
+      const expired = updatedAt < cutoff;
+      if (!expired) continue;
+
+      const record = decodeRow(row);
+      if (record && !record.payloadUnavailable && (record.status === "rejected" || record.status === "superseded")) {
+        store.delete([scope, record.requestKey]);
+      }
     }
     await done(tx);
   }
