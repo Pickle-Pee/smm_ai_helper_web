@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f9ec346522d5c8b96ccd56e0f5388453fd0f4ae2c1a82db24c4d037b5737b6ef).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f88bee44b371dc60c34d0b4077d6b5699b7322f4a948ebcbf8f063344b325f3d).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "f9ec346522d5c8b96ccd56e0f5388453fd0f4ae2c1a82db24c4d037b5737b6ef",
+  specSha256: "f88bee44b371dc60c34d0b4077d6b5699b7322f4a948ebcbf8f063344b325f3d",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -92,6 +92,7 @@ export const OPERATIONS = {
   getRequestByKey: { method: "GET", path: "/v2/threads/{thread_id}/requests/{request_key}", status: "proposed", unsafe: false },
   getMessage: { method: "GET", path: "/v2/messages/{message_id}", status: "proposed", unsafe: false },
   getMessageResult: { method: "GET", path: "/v2/messages/{message_id}/result", status: "proposed", unsafe: false },
+  getMessageImageArtifact: { method: "GET", path: "/v2/messages/{message_id}/artifacts/{artifact_id}", status: "proposed", unsafe: false },
   getMentorExplanation: { method: "GET", path: "/v2/messages/{message_id}/mentor", status: "proposed", unsafe: false },
   createMentorExplanation: { method: "POST", path: "/v2/messages/{message_id}/mentor", status: "proposed", unsafe: true },
   listMentorQuestions: { method: "GET", path: "/v2/messages/{message_id}/mentor/questions", status: "proposed", unsafe: false },

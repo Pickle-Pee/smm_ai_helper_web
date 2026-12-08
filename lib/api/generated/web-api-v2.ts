@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f9ec346522d5c8b96ccd56e0f5388453fd0f4ae2c1a82db24c4d037b5737b6ef).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f88bee44b371dc60c34d0b4077d6b5699b7322f4a948ebcbf8f063344b325f3d).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -936,6 +936,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/messages/{message_id}/artifacts/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+                artifact_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a saved image artifact
+         * @description Requires current project read access and an artifact identifier listed in the message's saved image result.
+         */
+        get: operations["getMessageImageArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/messages/{message_id}/mentor": {
         parameters: {
             query?: never;
@@ -1531,7 +1554,9 @@ export interface components {
          * @description `request_key` + `revision` plus the fields of the existing `ExecuteRequest` (same names, types and
          *     bounds). Differences from `copilot_api.v1`: there is no `context_version` (a Telegram chat concept;
          *     the web layer always passes `None`), `request_key` is restricted to the web format, and `revision`
-         *     is new. Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
+         *     is new. With `image`, send only `message`, `image`, `request_key` and `revision: 1`. The image
+         *     prompt allows 4000 characters and follows the same key recovery and message polling paths.
+         *     Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
          */
         SubmitMessageRequest: {
             request_key: components["schemas"]["RequestKey"];
@@ -1539,6 +1564,7 @@ export interface components {
             revision: number;
             /** @description Must contain a non-blank character. Unchanged across revisions. */
             message: string;
+            image?: components["schemas"]["WorkspaceImageOptions"];
             context?: components["schemas"]["BusinessContext"];
             owned_site_url?: string | null;
             competitor_urls?: string[];
@@ -1556,12 +1582,21 @@ export interface components {
          */
         SubmittedInput: {
             message: string;
+            image?: components["schemas"]["WorkspaceImageOptions"];
             context?: components["schemas"]["BusinessContext"];
             owned_site_url?: string | null;
             competitor_urls?: string[];
             market_source_urls?: string[];
             market_sources?: components["schemas"]["MarketSource"][];
             confirmation?: components["schemas"]["Confirmation"] | null;
+        };
+        WorkspaceImageOptions: {
+            /** @description Defaults to auto. */
+            platform?: string;
+            /** @description Defaults to auto. */
+            use_case?: string;
+            /** @description Defaults to one. */
+            variants?: number;
         };
         /** @description One request revision (`thread_messages`, role `user`). Unique per `(created_by, request_key, revision)`. */
         UserMessage: {
@@ -1671,14 +1706,14 @@ export interface components {
          *
          *     Provenance is protected by the INSERT-only rule, not by `stored.payload_sha256`, which covers the
          *     stored payload only. The core receipt id is internal and not exposed. `run_id` is present for graph
-         *     runs only; it is an identifier for support, never an address in this API.
+         *     and image workflow runs and is a support identifier.
          */
         SnapshotProvenance: {
             /**
-             * @description `receipt` - synchronous core receipt. `graph_run` - core workflow run. `web_chat_receipt` - FUTURE.
+             * @description `receipt` is a synchronous core receipt, `graph_run` is a Copilot graph, and `workflow_run` is a fixed image workflow.
              * @enum {string}
              */
-            source_kind: "receipt" | "graph_run" | "web_chat_receipt";
+            source_kind: "receipt" | "graph_run" | "workflow_run" | "web_chat_receipt";
             run_id: components["schemas"]["Sha256Hex"] | null;
             request_key: components["schemas"]["RequestKey"];
             revision: number;
@@ -1744,7 +1779,7 @@ export interface components {
          *     every Copilot kind). Introducing a newer presentation version is a change of THIS document (new
          *     presentation schema + regenerated client types); stored rows are never migrated.
          */
-        ResultSnapshot: components["schemas"]["DirectResultSnapshot"] | components["schemas"]["ModuleResultSnapshot"] | components["schemas"]["NeedsInputSnapshot"] | components["schemas"]["RunSnapshot"] | components["schemas"]["UnsupportedSnapshot"] | components["schemas"]["ChatReplySnapshot"];
+        ResultSnapshot: components["schemas"]["DirectResultSnapshot"] | components["schemas"]["ModuleResultSnapshot"] | components["schemas"]["NeedsInputSnapshot"] | components["schemas"]["RunSnapshot"] | components["schemas"]["WorkspaceImageSnapshot"] | components["schemas"]["UnsupportedSnapshot"] | components["schemas"]["ChatReplySnapshot"];
         DirectResultSnapshot: {
             /** Format: uuid */
             id: string;
@@ -1865,6 +1900,41 @@ export interface components {
             decoder: string;
             upcasters: components["schemas"]["Upcasters"];
             payload: components["schemas"]["RunResponse"];
+        };
+        ImageArtifactId: string;
+        WorkspaceImageResult: {
+            /** @constant */
+            schema_version: "web_api.v2";
+            /** @constant */
+            kind: "IMAGE";
+            artifact_ids: components["schemas"]["ImageArtifactId"][];
+            preset_id: string;
+            size: string;
+        };
+        WorkspaceImagePresentation: {
+            /** @constant */
+            schema_version: "web_api.v2";
+            /** @constant */
+            decoder: "web_api.v2/IMAGE";
+            upcasters: components["schemas"]["Upcasters"];
+            payload: components["schemas"]["WorkspaceImageResult"];
+        };
+        WorkspaceImageSnapshot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            message_id: string;
+            /** @constant */
+            envelope_version: 1;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result_kind: "IMAGE";
+            stored: components["schemas"]["StoredResult"];
+            provenance: components["schemas"]["SnapshotProvenance"];
+            author: components["schemas"]["UserRef"];
+            presentation: components["schemas"]["WorkspaceImagePresentation"];
         };
         UnsupportedSnapshot: {
             /** Format: uuid */
@@ -3791,6 +3861,33 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+        };
+    };
+    getMessageImageArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+                artifact_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved PNG. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getMentorExplanation: {

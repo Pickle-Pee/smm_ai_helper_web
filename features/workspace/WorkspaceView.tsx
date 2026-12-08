@@ -59,10 +59,11 @@ interface PreviewWorkspace {
   account: Pick<ReturnType<typeof useAccount>, "demoView" | "setDemoView">;
 }
 
-export function WorkspaceScreen({ selectedProjectId, selectProject, preview }: {
+export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false }: {
   selectedProjectId: string | null;
   selectProject: (id: string | null) => void;
   preview?: PreviewWorkspace;
+  imagesEnabled?: boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -75,6 +76,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview }: {
   const composerRef = useRef<ComposerHandle>(null);
 
   const [draft, setDraft] = useState("");
+  const [imageRequest, setImageRequest] = useState(false);
   const [draftProjectId, setDraftProjectId] = useState<ID | null>(null);
   const [draftScenario, setDraftScenario] = useState<ScenarioId | null>(null);
   const [fixtureAnswer, setFixtureAnswer] = useState<SubmitScenario>("direct_result");
@@ -229,6 +231,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview }: {
     const scenario = scenarioById.get(id);
     if (!scenario) return;
     setDraft(scenarioPrompt(scenario, project?.name));
+    setImageRequest(false);
     setFixtureAnswer(defaultFixtureAnswer(id));
     if (!summary) setDraftScenario(id);
     setContextOpen(false);
@@ -238,13 +241,15 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview }: {
   async function send() {
     const text = draft.trim();
     if (!text || !controller) return;
+    const image = imagesEnabled && imageRequest ? { variants: 1 } : undefined;
+    if (image && text.length > 4000) return;
     if (summary) {
       setDraft("");
-      await controller.submit(summary.id, text, fixture ? fixtureAnswer : undefined);
+      await controller.submit(summary.id, text, fixture ? fixtureAnswer : undefined, image);
       return;
     }
     if (!draftProjectId) return;
-    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text, scenario: fixture ? fixtureAnswer : undefined });
+    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
       setDraft("");
       setDraftScenario(null);
@@ -404,11 +409,16 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview }: {
               value={draft}
               onChange={setDraft}
               onSubmit={() => void send()}
-              disabled={!!disabledReason}
-              disabledReason={disabledReason}
-              placeholder="Опишите задачу для Copilot-сценария…"
+              disabled={!!disabledReason || (imageRequest && draft.trim().length > 4000)}
+              disabledReason={disabledReason ?? (imageRequest && draft.trim().length > 4000 ? "Описание изображения должно быть не длиннее 4 000 символов." : undefined)}
+              placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для Copilot-сценария…"}
               note={fixture ? PREVIEW_NOTE : undefined}
-              toolbar={fixture &&
+              toolbar={imagesEnabled ? (
+                <label className={stateStyles.simBar}>
+                  <input type="checkbox" checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
+                  Создать изображение
+                </label>
+              ) : fixture &&
                 <div className={stateStyles.simBar}>
                   <FlaskConical size={14} aria-hidden />
                   <label htmlFor="workspace-fixture-answer" className={stateStyles.simLabel}>Тестовый ответ сервера:</label>

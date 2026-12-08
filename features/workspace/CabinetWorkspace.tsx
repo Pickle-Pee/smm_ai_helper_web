@@ -8,6 +8,7 @@ import { useCabinetSession } from "@/features/account/CabinetSession";
 import { useCabinetProjects } from "@/features/projects/cabinet";
 import { selectPendingRequestStore, webLocksThreadLock } from "@/lib/api/v2/pending-store";
 import { scopeOf } from "@/lib/api/v2/pending-store-idb";
+import { WORKSPACE_IMAGES_UI_ENABLED } from "@/lib/cabinet-mode";
 import { WorkspaceScreen } from "./WorkspaceView";
 import { WorkspaceV2Controller } from "./v2/controller";
 import { CabinetWorkspaceControllerProvider } from "./v2/provider";
@@ -52,7 +53,7 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
   return (
     <CabinetWorkspaceControllerProvider controller={controller}>
       <ToastProvider>
-        <WorkspaceScreen selectedProjectId={selectedProjectId} selectProject={selectProject} />
+        <WorkspaceScreen selectedProjectId={selectedProjectId} selectProject={selectProject} imagesEnabled={WORKSPACE_IMAGES_UI_ENABLED} />
       </ToastProvider>
     </CabinetWorkspaceControllerProvider>
   );

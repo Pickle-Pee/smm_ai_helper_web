@@ -31,7 +31,7 @@ METHODS = ("get", "put", "post", "patch", "delete")
 UNSAFE = ("post", "put", "patch", "delete")
 # (stored schema_version, result_kind) pairs this contract registers a frozen decoder for.
 DECODERS = {("copilot_api.v1", k) for k in ("DIRECT_RESULT", "MODULE_RESULT", "NEEDS_INPUT", "RUN")} | {
-    ("web_api.v2", "UNSUPPORTED"), ("web_chat.v1", "CHAT_REPLY")}
+    ("web_api.v2", "UNSUPPORTED"), ("web_api.v2", "IMAGE"), ("web_chat.v1", "CHAT_REPLY")}
 
 failures = []
 passed = []

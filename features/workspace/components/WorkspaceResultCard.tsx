@@ -18,6 +18,7 @@ const KIND_LABEL: Record<string, string> = {
   DIRECT_RESULT: "Расчёт",
   MODULE_RESULT: "Модуль",
   RUN: "Процесс",
+  IMAGE: "Изображения",
   NEEDS_INPUT: "Уточнение",
   UNSUPPORTED: "Не поддерживается",
   CHAT_REPLY: "Диалог",
@@ -26,7 +27,7 @@ const KIND_LABEL: Record<string, string> = {
 /**
  * A Web API v2 result in the AI Workspace. Content comes from `presentation.payload` (via presenters); stored
  * data / provenance stay out of the content and only a human summary of them is offered under «О результате».
- * Always labelled as test data: in F2 no AI model produced it.
+ * The public preview labels simulated results.
  */
 export function WorkspaceResultCard({ view, onReopen, children, fixture = true }: { view: ResultView; onReopen?: () => void; children?: ReactNode; fixture?: boolean }) {
   const titleId = useId();

@@ -477,7 +477,7 @@ export class WorkspaceV2Controller {
    * Creates a Copilot thread in `projectId` (fixture project ids only) and submits the first request in it.
    * Returns the new thread id immediately after creation so the UI can navigate; the request continues.
    */
-  async createThreadAndSubmit(options: { projectId: string; text: string; scenario?: SubmitScenario }): Promise<{ threadId: string } | { error: RequestErrorView }> {
+  async createThreadAndSubmit(options: { projectId: string; text: string; scenario?: SubmitScenario; image?: SubmittedInput["image"] }): Promise<{ threadId: string } | { error: RequestErrorView }> {
     const text = options.text.trim();
     const project = this.projectById(options.projectId);
     if (!text || !project) return { error: { text: "Выберите проект для запроса.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
@@ -503,12 +503,12 @@ export class WorkspaceV2Controller {
     this.upsertSummary(thread);
     this.setDetail(thread.id, () => ({ status: "ready", messages: [] }));
     this.set({ creating: false });
-    void this.submit(thread.id, text, options.scenario);
+    void this.submit(thread.id, text, options.scenario, options.image);
     return { threadId: thread.id };
   }
 
   /** A normal new request (new key). Refused while the thread is fenced. */
-  async submit(threadId: string, text: string, scenario?: SubmitScenario): Promise<void> {
+  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"]): Promise<void> {
     const message = text.trim();
     if (!message) return;
     const projectId = this.threadDtos.get(threadId)?.project_id;
@@ -517,7 +517,7 @@ export class WorkspaceV2Controller {
       return;
     }
     if (scenario) this.simulation?.setThreadScenario(threadId, scenario);
-    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message }, { projectId }));
+    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId }));
   }
 
   /** Answers `NEEDS_INPUT`: same key, next revision, same message (coordinator enforces it). */
@@ -561,7 +561,8 @@ export class WorkspaceV2Controller {
     const original: SubmittedInput | null = this.latestFencedInput(threadId) ?? latest?.user_message.input ?? null;
     const message = (input.text ?? original?.message ?? "").trim();
     if (!message) return null;
-    const payload: SubmittedInput = input.text ? { message } : { ...(original ? structuredClone(original) : {}), message };
+    const payload: SubmittedInput = input.text ? { message, ...(original?.image ? { image: original.image } : {}) }
+      : { ...(original ? structuredClone(original) : {}), message };
     const projectId = this.threadDtos.get(threadId)?.project_id;
     if (!this.canSubmitInProject(projectId) || !projectId) return null;
     let target = threadId;

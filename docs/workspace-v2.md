@@ -14,6 +14,10 @@ Changing organization replaces the controller. Signing out clears that account's
 If the store is unavailable the composer refuses new submissions; read-only history still works.
 The preview continues to use its explicitly labelled fixture transport.
 
+The image composer uses `WORKSPACE_IMAGES_UI_ENABLED=true` with the backend gate
+`WEB_WORKSPACE_IMAGES_ENABLED=true`. Image requests use the same request key, polling and recovery
+as Copilot. Saved PNG links open through the authenticated edge route and are checked by the backend on each read.
+
 > **Public preview (F2).** The preview runs on the in-browser fixture server
 > (`lib/api/v2/mode.ts` → `FixtureWebApiV2Client`). Every simulated answer is labelled
 > «Пример из тестовых данных — AI не подключён». Task: [#12](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/12) ·

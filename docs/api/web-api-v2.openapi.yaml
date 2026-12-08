@@ -1882,6 +1882,35 @@ paths:
               examples:
                 corrupted: {externalValue: fixtures/errors/result-corrupted.503.json}
 
+  /v2/messages/{message_id}/artifacts/{artifact_id}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+      - name: artifact_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ImageArtifactId'}
+    get:
+      tags: [results]
+      operationId: getMessageImageArtifact
+      summary: Read a saved image artifact
+      description: Requires current project read access and an artifact identifier listed in the message's saved image result.
+      x-status: proposed
+      x-stage: B6
+      x-availability: internal-beta
+      x-min-role: viewer
+      x-error-codes: {'401': [unauthenticated], '404': [not_found], '503': [result_corrupted, result_unreadable, temporarily_unavailable]}
+      responses:
+        '200':
+          description: The saved PNG.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/messages/{message_id}/mentor:
     parameters:
       - $ref: '#/components/parameters/MessageId'
@@ -3100,7 +3129,9 @@ components:
         `request_key` + `revision` plus the fields of the existing `ExecuteRequest` (same names, types and
         bounds). Differences from `copilot_api.v1`: there is no `context_version` (a Telegram chat concept;
         the web layer always passes `None`), `request_key` is restricted to the web format, and `revision`
-        is new. Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
+        is new. With `image`, send only `message`, `image`, `request_key` and `revision: 1`. The image
+        prompt allows 4000 characters and follows the same key recovery and message polling paths.
+        Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
       type: object
       additionalProperties: false
       required: [request_key, revision, message]
@@ -3112,6 +3143,7 @@ components:
           minimum: 1
           maximum: 20
         message: {type: string, minLength: 1, maxLength: 12000, description: Must contain a non-blank character. Unchanged across revisions.}
+        image: {$ref: '#/components/schemas/WorkspaceImageOptions'}
         context: {$ref: '#/components/schemas/BusinessContext'}
         owned_site_url: {type: [string, 'null'], minLength: 1, maxLength: 2048}
         competitor_urls:
@@ -3145,6 +3177,7 @@ components:
       required: [message]
       properties:
         message: {type: string, minLength: 1, maxLength: 12000}
+        image: {$ref: '#/components/schemas/WorkspaceImageOptions'}
         context: {$ref: '#/components/schemas/BusinessContext'}
         owned_site_url: {type: [string, 'null'], minLength: 1, maxLength: 2048}
         competitor_urls:
@@ -3163,6 +3196,15 @@ components:
           oneOf:
             - {$ref: '#/components/schemas/Confirmation'}
             - {type: 'null'}
+
+    WorkspaceImageOptions:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      properties:
+        platform: {type: string, minLength: 1, maxLength: 128, description: Defaults to auto.}
+        use_case: {type: string, minLength: 1, maxLength: 128, description: Defaults to auto.}
+        variants: {type: integer, minimum: 1, maximum: 3, description: Defaults to one.}
 
     UserMessage:
       x-status: proposed
@@ -3305,15 +3347,15 @@ components:
 
         Provenance is protected by the INSERT-only rule, not by `stored.payload_sha256`, which covers the
         stored payload only. The core receipt id is internal and not exposed. `run_id` is present for graph
-        runs only; it is an identifier for support, never an address in this API.
+        and image workflow runs and is a support identifier.
       type: object
       additionalProperties: false
       required: [source_kind, run_id, request_key, revision, author_user_id, source_completed_at, materialized_at]
       properties:
         source_kind:
-          description: '`receipt` - synchronous core receipt. `graph_run` - core workflow run. `web_chat_receipt` - FUTURE.'
+          description: '`receipt` is a synchronous core receipt, `graph_run` is a Copilot graph, and `workflow_run` is a fixed image workflow.'
           type: string
-          enum: [receipt, graph_run, web_chat_receipt]
+          enum: [receipt, graph_run, workflow_run, web_chat_receipt]
         run_id:
           oneOf:
             - {$ref: '#/components/schemas/Sha256Hex'}
@@ -3404,6 +3446,7 @@ components:
         - {$ref: '#/components/schemas/ModuleResultSnapshot'}
         - {$ref: '#/components/schemas/NeedsInputSnapshot'}
         - {$ref: '#/components/schemas/RunSnapshot'}
+        - {$ref: '#/components/schemas/WorkspaceImageSnapshot'}
         - {$ref: '#/components/schemas/UnsupportedSnapshot'}
         - {$ref: '#/components/schemas/ChatReplySnapshot'}
       discriminator:
@@ -3413,6 +3456,7 @@ components:
           MODULE_RESULT: '#/components/schemas/ModuleResultSnapshot'
           NEEDS_INPUT: '#/components/schemas/NeedsInputSnapshot'
           RUN: '#/components/schemas/RunSnapshot'
+          IMAGE: '#/components/schemas/WorkspaceImageSnapshot'
           UNSUPPORTED: '#/components/schemas/UnsupportedSnapshot'
           CHAT_REPLY: '#/components/schemas/ChatReplySnapshot'
 
@@ -3556,6 +3600,54 @@ components:
           pattern: '^[a-z0-9_.]+/[A-Z_]+$'
         upcasters: {$ref: '#/components/schemas/Upcasters'}
         payload: {$ref: '#/components/schemas/RunResponse'}
+
+    ImageArtifactId:
+      x-status: proposed
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+
+    WorkspaceImageResult:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, kind, artifact_ids, preset_id, size]
+      properties:
+        schema_version: {type: string, const: web_api.v2}
+        kind: {type: string, const: IMAGE}
+        artifact_ids:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: {$ref: '#/components/schemas/ImageArtifactId'}
+        preset_id: {type: string}
+        size: {type: string, pattern: '^[1-9][0-9]*x[1-9][0-9]*$'}
+
+    WorkspaceImagePresentation:
+      x-status: proposed
+      x-persistence: computed
+      type: object
+      additionalProperties: false
+      required: [schema_version, decoder, upcasters, payload]
+      properties:
+        schema_version: {type: string, const: web_api.v2}
+        decoder: {type: string, const: web_api.v2/IMAGE}
+        upcasters: {$ref: '#/components/schemas/Upcasters'}
+        payload: {$ref: '#/components/schemas/WorkspaceImageResult'}
+
+    WorkspaceImageSnapshot:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [id, message_id, envelope_version, result_kind, stored, provenance, author, presentation]
+      properties:
+        id: {type: string, format: uuid}
+        message_id: {type: string, format: uuid}
+        envelope_version: {type: integer, const: 1}
+        result_kind: {type: string, const: IMAGE}
+        stored: {$ref: '#/components/schemas/StoredResult'}
+        provenance: {$ref: '#/components/schemas/SnapshotProvenance'}
+        author: {$ref: '#/components/schemas/UserRef'}
+        presentation: {$ref: '#/components/schemas/WorkspaceImagePresentation'}
 
     UnsupportedSnapshot:
       x-status: proposed

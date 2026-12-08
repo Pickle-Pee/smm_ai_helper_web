@@ -415,6 +415,14 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
     }
     case "RUN":
       return { ...base, ...presentRun(snapshot.presentation.payload) };
+    case "IMAGE":
+      return {
+        ...base,
+        scenarioId: null,
+        title: "Изображения",
+        summary: "",
+        blocks: [{ type: "image_artifacts", messageId: snapshot.message_id, artifactIds: snapshot.presentation.payload.artifact_ids }],
+      };
     case "CHAT_REPLY": {
       const { reply, follow_up_question: followUp } = snapshot.presentation.payload;
       return {

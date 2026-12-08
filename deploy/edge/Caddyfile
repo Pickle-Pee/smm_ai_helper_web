@@ -36,7 +36,7 @@
 	@workspace_read {
 		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
 		method GET
-		path_regexp workspace_read ^/api/v2/(projects/[0-9a-fA-F-]{36}/threads|threads/[0-9a-fA-F-]{36}(/messages|/requests/w-[0-9a-f-]{36})?|messages/[0-9a-fA-F-]{36}(/result|/mentor(/questions)?)?)$
+		path_regexp workspace_read ^/api/v2/(projects/[0-9a-fA-F-]{36}/threads|threads/[0-9a-fA-F-]{36}(/messages|/requests/w-[0-9a-f-]{36})?|messages/[0-9a-fA-F-]{36}(/result|/mentor(/questions)?|/artifacts/[0-9a-f]{32})?)$
 	}
 	@workspace_write {
 		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`

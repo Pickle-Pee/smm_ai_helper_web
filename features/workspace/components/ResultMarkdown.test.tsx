@@ -45,4 +45,13 @@ describe("Workspace result content", () => {
     expect(screen.getByText("Интервью").closest("a")).toBeNull();
     expect(screen.getByText("Файл").closest("a")).toBeNull();
   });
+
+  it("uses the authenticated artifact path for image results", () => {
+    const messageId = "55a62753-5145-5087-b4b9-a620d5442cd0";
+    const artifactId = "a".repeat(32);
+    render(<ResultBlockView block={{ type: "image_artifacts", messageId, artifactIds: [artifactId, "../other"] }} />);
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Открыть изображение 1" }).getAttribute("href"))
+      .toBe(`/api/v2/messages/${messageId}/artifacts/${artifactId}`);
+  });
 });
