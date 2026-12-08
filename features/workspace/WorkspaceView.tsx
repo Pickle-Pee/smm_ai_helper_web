@@ -407,7 +407,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview }: {
               disabled={!!disabledReason}
               disabledReason={disabledReason}
               placeholder="Опишите задачу для Copilot-сценария…"
-              note={fixture ? PREVIEW_NOTE : undefined}
+              note={fixture ? PREVIEW_NOTE : null}
               toolbar={fixture &&
                 <div className={stateStyles.simBar}>
                   <FlaskConical size={14} aria-hidden />

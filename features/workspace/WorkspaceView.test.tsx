@@ -145,6 +145,7 @@ it("opens and rereads a saved cabinet result through the typed HTTP transport", 
   const result = await screen.findByRole("article", { name: "Стратегия продвижения" });
   expect(result.textContent).not.toContain(FIXTURE_LABEL);
   expect(screen.queryByLabelText("Тестовый ответ сервера:")).toBeNull();
+  expect(screen.queryByText(/AI не подключён/i)).toBeNull();
   fireEvent.click(within(result).getByRole("button", { name: "Открыть сохранённый результат" }));
   await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === resultPath)).toBe(true));
 });
