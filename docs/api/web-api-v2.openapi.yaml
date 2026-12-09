@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@48423b8e465ceb2029d18d823f371796b813ac44
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@240244a4185496e16a66317c706229d07d0b107a
   x-response-schema-version: web_api.v2
 
 servers:
@@ -1059,6 +1059,30 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/orgs.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/orgs/{org_id}/usage:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      operationId: getUsage
+      tags: [organizations]
+      x-status: proposed
+      x-stage: W6
+      x-availability: internal-beta
+      x-min-role: owner
+      summary: Workspace usage and entitlements for an organization owner
+      responses:
+        '200':
+          description: A rolling 24-hour total from recorded Workspace requests and provider calls.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Usage'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v2/orgs/{org_id}/projects:
@@ -3163,6 +3187,54 @@ components:
         idle_expires_at: {$ref: '#/components/schemas/Timestamp'}
         absolute_expires_at: {$ref: '#/components/schemas/Timestamp'}
 
+    Usage:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, org_id, since, as_of, allowance, totals, models]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        org_id: {type: string, format: uuid}
+        since: {$ref: '#/components/schemas/Timestamp'}
+        as_of: {$ref: '#/components/schemas/Timestamp'}
+        allowance:
+          type: object
+          additionalProperties: false
+          required: [plan, access_enabled, member_request_limit, organization_request_limit, organization_image_limit]
+          properties:
+            plan: {type: string}
+            access_enabled: {type: boolean}
+            member_request_limit: {type: integer}
+            organization_request_limit: {type: [integer, 'null']}
+            organization_image_limit: {type: [integer, 'null']}
+        totals:
+          type: object
+          additionalProperties: false
+          required: [requests, image_requests, calls, unresolved_calls, image_outputs, input_tokens, output_tokens, cached_input_tokens, projects_created, documents_created, responses_saved]
+          properties:
+            requests: {type: integer}
+            image_requests: {type: integer}
+            calls: {type: integer}
+            unresolved_calls: {type: integer}
+            image_outputs: {type: [integer, 'null']}
+            projects_created: {type: integer}
+            documents_created: {type: integer}
+            responses_saved: {type: integer}
+            input_tokens: {type: [integer, 'null']}
+            output_tokens: {type: [integer, 'null']}
+            cached_input_tokens: {type: [integer, 'null']}
+        models:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [model, calls, input_tokens, output_tokens]
+            properties:
+              model: {type: [string, 'null']}
+              calls: {type: integer}
+              input_tokens: {type: [integer, 'null']}
+              output_tokens: {type: [integer, 'null']}
+
     Features:
       x-status: proposed
       description: |
@@ -3175,6 +3247,7 @@ components:
         copilot_requests: {type: boolean, description: 'Structured Copilot scenarios (strategy, competitor/positioning, calculation).'}
         mentor: {type: boolean}
         telegram_history: {type: boolean, description: True only when the principal has a Telegram identity and B11 is enabled.}
+        usage: {type: boolean, description: Availability of tracked Workspace usage.}
         telegram_thread_sharing: {type: boolean, description: Availability of explicit sharing to a linked Telegram identity in this session.}
         web_chat: {type: boolean, description: True when authenticated Workspace and the approved dialogue runtime are both available.}
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}

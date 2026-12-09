@@ -6,6 +6,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { OrganizationSelector } from "@/features/projects/CabinetProjectsView";
 import { ACCOUNT_LINK_UI_ENABLED, EMAIL_ATTACHMENT_UI_ENABLED, EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
+import { CabinetUsage } from "./CabinetUsage";
 import { useCabinetSession } from "./CabinetSession";
 import { ConnectedAccounts } from "./ConnectedAccounts";
 import { EmailPasswordSettings } from "./EmailPasswordSettings";
@@ -42,6 +43,7 @@ export function CabinetSettings() {
         {failed && <p role="alert">Не удалось завершить сессию. Проверьте подключение и повторите.</p>}
       </Card>
       <section id="workspace" aria-label="Организация"><OrganizationSelector /></section>
+      <CabinetUsage />
       {EMAIL_AUTH_UI_ENABLED && me.features.email_login && <EmailPasswordSettings />}
       {ACCOUNT_LINK_UI_ENABLED && me.features.email_login && hasEmail && <ConnectedAccounts />}
       {EMAIL_ATTACHMENT_UI_ENABLED && me.features.email_login && hasTelegram && !hasEmail && (

@@ -277,6 +277,10 @@ export class WebApiV2Client implements WebApiV2 {
     return (await this.call<OrganizationList>("listOrganizations", { signal: options?.signal })).data;
   }
 
+  async getUsage(orgId: string, options?: CallOptions): Promise<Schemas["Usage"]> {
+    return (await this.call<Schemas["Usage"]>("getUsage", { path: { org_id: orgId }, signal: options?.signal })).data;
+  }
+
   async listProjects(orgId: string, query?: QueryOf<"listProjects">, options?: CallOptions): Promise<ProjectList> {
     return (await this.call<ProjectList>("listProjects", { path: { org_id: orgId }, query, signal: options?.signal })).data;
   }

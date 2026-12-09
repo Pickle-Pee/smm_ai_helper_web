@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 101f46e6e9e16843010c5205189e2c0a1ea526e7f771d1ebb1a6a3320f4a1238).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 0603538abe521c0a4bfa7d78950e63e68ea89ede6f6a7020bfd282b89b44d089).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -509,6 +509,25 @@ export interface paths {
          *     and member management (`/v2/orgs/{org_id}/members`) are FUTURE (B10) and not in this document.
          */
         get: operations["listOrganizations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/orgs/{org_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** Workspace usage and entitlements for an organization owner */
+        get: operations["getUsage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1438,6 +1457,39 @@ export interface components {
             idle_expires_at: components["schemas"]["Timestamp"];
             absolute_expires_at: components["schemas"]["Timestamp"];
         };
+        Usage: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            org_id: string;
+            since: components["schemas"]["Timestamp"];
+            as_of: components["schemas"]["Timestamp"];
+            allowance: {
+                plan: string;
+                access_enabled: boolean;
+                member_request_limit: number;
+                organization_request_limit: number | null;
+                organization_image_limit: number | null;
+            };
+            totals: {
+                requests: number;
+                image_requests: number;
+                calls: number;
+                unresolved_calls: number;
+                image_outputs: number | null;
+                projects_created: number;
+                documents_created: number;
+                responses_saved: number;
+                input_tokens: number | null;
+                output_tokens: number | null;
+                cached_input_tokens: number | null;
+            };
+            models: {
+                model: string | null;
+                calls: number;
+                input_tokens: number | null;
+                output_tokens: number | null;
+            }[];
+        };
         /**
          * @description Server-evaluated capability flags for this principal. The UI must not present a capability as
          *     working when its flag is false. Capability matrix - README, "Capability matrix".
@@ -1448,6 +1500,8 @@ export interface components {
             mentor: boolean;
             /** @description True only when the principal has a Telegram identity and B11 is enabled. */
             telegram_history: boolean;
+            /** @description Availability of tracked Workspace usage. */
+            usage?: boolean;
             /** @description Availability of explicit sharing to a linked Telegram identity in this session. */
             telegram_thread_sharing?: boolean;
             /** @description True when authenticated Workspace and the approved dialogue runtime are both available. */
@@ -3531,6 +3585,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A rolling 24-hour total from recorded Workspace requests and provider calls. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
     };
