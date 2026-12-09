@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 0603538abe521c0a4bfa7d78950e63e68ea89ede6f6a7020bfd282b89b44d089).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 706d020bd6e15fc4492450fc34207cbc1d233fbb6afeed3dfe0f9aebf37b3a98).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -1466,6 +1466,8 @@ export interface components {
             allowance: {
                 plan: string;
                 access_enabled: boolean;
+                /** @enum {string|null} */
+                subscription_state: "active" | "paused" | "ended" | null;
                 member_request_limit: number;
                 organization_request_limit: number | null;
                 organization_image_limit: number | null;

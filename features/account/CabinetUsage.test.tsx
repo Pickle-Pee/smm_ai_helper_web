@@ -26,7 +26,7 @@ describe("owner's Workspace usage", () => {
   it("reads actual scope and preserves unknown counters", async () => {
     api.getUsage.mockResolvedValue({
       org_id: "org",
-      allowance: { access_enabled: true, member_request_limit: 50, organization_request_limit: 10, organization_image_limit: null },
+      allowance: { access_enabled: true, subscription_state: "active", member_request_limit: 50, organization_request_limit: 10, organization_image_limit: null },
       totals: { requests: 3, image_requests: 1, calls: 5, unresolved_calls: 1, input_tokens: 123, cached_input_tokens: null, output_tokens: 10,
                 image_outputs: 1, projects_created: 2, documents_created: 1, responses_saved: 3 },
       models: [{ model: "actual-model", calls: 5 }],

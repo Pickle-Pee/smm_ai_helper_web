@@ -7,6 +7,12 @@ import { useCabinetProjects, useCabinetResource } from "@/features/projects/cabi
 import type { Schemas } from "@/lib/api/v2/types";
 import { useCabinetSession } from "./CabinetSession";
 
+const subscriptionStates = {
+  active: "Бета-подписка активна",
+  paused: "Бета-подписка приостановлена",
+  ended: "Бета-подписка завершена",
+};
+
 const numbers = new Intl.NumberFormat("ru-RU");
 
 function quantity(value: number | null) {
@@ -43,6 +49,7 @@ function OrganizationUsage({ orgId }: { orgId: string }) {
 function UsageDetails({ usage }: { usage: Schemas["Usage"] }) {
   const { allowance, totals, models } = usage;
   return <>
+    {allowance.subscription_state && <p>{subscriptionStates[allowance.subscription_state]}</p>}
     <p>{allowance.access_enabled ? "Доступ к Workspace открыт" : "Доступ к Workspace приостановлен"}</p>
     <dl>
       <dt>Запросы организации</dt>
