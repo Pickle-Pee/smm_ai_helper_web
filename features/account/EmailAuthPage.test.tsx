@@ -92,7 +92,7 @@ describe("email auth forms", () => {
     submit();
     await screen.findByRole("alert");
     window.history.replaceState(null, "", path + "#t=" + token);
-    fireEvent(window, new Event("hashchange"));
+    fireEvent(window, new PopStateEvent("popstate"));
     expect(window.location.hash).toBe("");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(passwordInput().value).toBe("");

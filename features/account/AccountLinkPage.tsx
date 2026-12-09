@@ -8,7 +8,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import type { Schemas } from "@/lib/api/v2/types";
-import { takeAuthProofFragment } from "./authProofFragment";
+import { takeAuthProofFragment, watchAuthProofNavigation } from "./authProofFragment";
 import styles from "./TelegramLogin.module.css";
 
 type Preview = Schemas["AccountLinkPreview"];
@@ -92,9 +92,9 @@ export function AccountLinkPage() {
     }
 
     inspect(opened.current);
-    window.addEventListener("hashchange", onNewLink);
+    const stopWatching = watchAuthProofNavigation(onNewLink);
     return () => {
-      window.removeEventListener("hashchange", onNewLink);
+      stopWatching();
       activeRead?.abort();
     };
   }, [api]);

@@ -13,6 +13,19 @@ export function observeAuthProofFragment(onProof: (token: string | null) => void
     if (token !== undefined) onProof(token);
   };
   read();
-  window.addEventListener("hashchange", read);
-  return () => window.removeEventListener("hashchange", read);
+  return watchAuthProofNavigation(read);
+}
+
+export function watchAuthProofNavigation(read: () => void) {
+  const pathname = window.location.pathname;
+  const onNavigation = () => {
+    if (window.location.pathname === pathname) read();
+  };
+  // Capture the fragment before the framework's navigation handlers restore history state.
+  window.addEventListener("popstate", onNavigation, true);
+  window.addEventListener("hashchange", onNavigation, true);
+  return () => {
+    window.removeEventListener("popstate", onNavigation, true);
+    window.removeEventListener("hashchange", onNavigation, true);
+  };
 }
