@@ -6,7 +6,7 @@ anything and never calls a network service.
     python -m venv .venv-contract
     .venv-contract/bin/pip install -r docs/api/tools/requirements.txt
     .venv-contract/bin/python docs/api/tools/check_contract.py \
-        [--backend-repo ../smm_ai_helper --backend-ref 76b6c1b]
+        [--backend-repo ../smm_ai_helper]
 
 Exit code 0 only if every check passed. TypeScript generation is a separate step (see README §16).
 """
@@ -465,7 +465,10 @@ def backend_checks(repo, ref):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--backend-repo")
-parser.add_argument("--backend-ref", default="76b6c1b")
+backend_baseline = spec["info"].get("x-backend-baseline", "")
+check("backend baseline pins a full commit SHA",
+      re.fullmatch(r"Pickle-Pee/smm_ai_helper@[0-9a-f]{40}", backend_baseline) is not None, backend_baseline)
+parser.add_argument("--backend-ref", default=backend_baseline.rpartition("@")[2])
 parser.add_argument("--verbose", action="store_true", help="list every passed check")
 args = parser.parse_args()
 if args.backend_repo:

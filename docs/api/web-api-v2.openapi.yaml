@@ -3,21 +3,21 @@ openapi: 3.1.0
 info:
   title: Brenvio Web API v2 (PROPOSED contract draft)
   version: 2.0.0-draft.3
-  summary: Contract-first draft of the authenticated browser API for Brenvio. Nothing here is implemented yet.
+  summary: OpenAPI contract for Brenvio's authenticated browser API.
   description: |
     **Status: PROPOSED.** This document is the C0 deliverable of
     [smm_ai_helper_web#7](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7), derived from the
     architecture audit [#6](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/6) (Addendum 1, Addendum 2
-    and the final review). No `/v2` route exists in the backend today.
+    and the final review).
 
     Reading rules:
 
     * Every operation carries `x-status`: `proposed` (target of the internal technical beta), `future`
       (designed, behind a feature flag, not part of the beta) or `deferred` (shape intentionally not frozen).
-    * Every schema carries `x-status`: `existing` (a verbatim projection of a DTO that exists in
-      `Pickle-Pee/smm_ai_helper@76b6c1b`, file named in `x-source`) or `proposed` (new in Web API v2).
-    * `existing` schemas are copied from the backend and MUST NOT be edited here. If the backend DTO changes,
-      a new snapshot `schema_version` + decoder + upcaster is introduced instead (see README, "Durable history").
+    * Every schema carries `x-status`: `existing` (a projection of a DTO from the backend revision pinned
+      in `x-backend-baseline`, with the source named in `x-source`) or `proposed` (new in Web API v2).
+    * Compatible DTO additions update the presentation schema and generated client types. An incompatible stored
+      shape requires a new snapshot `schema_version`, a decoder and an upcaster (see README, "Durable history").
     * Paths are the native FastAPI paths (`/v2/...`). The browser reaches them same-origin through the edge
       as `/api/v2/...` (see `servers`). Legacy bot routes (`/copilot/*`, `/projects/*`, `/chat/*`,
       `/internal/*`, ...) are a different trust zone and are NOT part of this contract.
@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@76b6c1b (master, 2026-10-30)
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@48423b8e465ceb2029d18d823f371796b813ac44
   x-response-schema-version: web_api.v2
 
 servers:

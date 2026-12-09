@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Backend baseline the `existing` DTOs were projected from (info.x-backend-baseline). Read-only.
-      BACKEND_BASELINE: 76b6c1b5a69877cd6029397e4e13db36070ad039
+      BACKEND_BASELINE: 48423b8e465ceb2029d18d823f371796b813ac44
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,7 +57,7 @@ jobs:
           path: .backend-baseline
           persist-credentials: false
       - name: Existing DTOs and fixture payloads against the real backend models
-        run: python docs/api/tools/check_contract.py --backend-repo .backend-baseline --backend-ref "$BACKEND_BASELINE"
+        run: python docs/api/tools/check_contract.py --backend-repo .backend-baseline
 
   docker:
     name: docker image + smoke (${{ matrix.mode }})

@@ -12,8 +12,9 @@
 > [финальное ревью](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/6#issuecomment-6860263535)),
 > задача [#7](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7), эпик
 > [smm_ai_helper#158](https://github.com/Pickle-Pee/smm_ai_helper/issues/158).
-> База сверки: backend `master` = [`76b6c1b`](https://github.com/Pickle-Pee/smm_ai_helper/tree/76b6c1b),
+> Историческая база C0: backend `master` = [`76b6c1b`](https://github.com/Pickle-Pee/smm_ai_helper/tree/76b6c1b),
 > frontend `main` = [`4e2d6e3`](https://github.com/Pickle-Pee/smm_ai_helper_web/tree/4e2d6e3).
+> Текущая проверка DTO и исторических фикстур использует backend [`48423b8`](https://github.com/Pickle-Pee/smm_ai_helper/tree/48423b8e465ceb2029d18d823f371796b813ac44).
 
 ## 1. Состав
 
@@ -28,18 +29,18 @@
 
 | Метка | Где | Значение |
 |---|---|---|
-| `x-status: existing` | схемы | дословная проекция DTO, существующего в backend `@76b6c1b`; файл-источник — в `x-source`. Здесь не редактируется |
+| `x-status: existing` | схемы | проекция DTO из ревизии backend в `x-backend-baseline` с указанием исходного файла в `x-source` |
 | `x-status: proposed` | операции, схемы | новое в Web API v2; цель внутренней технической беты |
 | `x-status: future` | операции, схемы | спроектировано, за feature flag, в бету не входит (веб-чат) |
 | `x-status: deferred` | операции, схемы | форма намеренно не зафиксирована (детали legacy-истории) |
 | `x-persistence` | схемы | `immutable` — записывается один раз и не меняется; `computed` — вычисляется при каждом чтении; `computed-per-viewer` — зависит от того, кто запрашивает |
 
 Существующие DTO: `BusinessContext`, `MarketSource`, `Confirmation`, `ConfirmationCandidate`, `OwnedSiteResult`,
-`Finding`, `SourceSummary`, `Findings`, `Post`, `StrategySection`, `Strategy`, `Experiment`, `Experiments`,
+`Finding`, `SourceSummary`, `Findings`, `Post`, `StrategySection`, `RoadmapSection`, `Strategy`, `Experiment`, `Experiments`,
 `Calculation*`, `DirectResponse`, `ModuleResponse`, `NeedsInputResponse`, `RunStatus`, `Coverage`, `PublicFailure`,
-`RunResponse` ([api_contracts.py](https://github.com/Pickle-Pee/smm_ai_helper/blob/76b6c1b/app/marketing_copilot/api_contracts.py));
+`RunResponse` ([api_contracts.py](https://github.com/Pickle-Pee/smm_ai_helper/blob/48423b8e465ceb2029d18d823f371796b813ac44/app/marketing_copilot/api_contracts.py));
 `MentorSection`, `MentorExplanation`, `MentorQuestion`, `MentorAnswer`, `MentorTurn`, `MentorHistory`
-([mentor_contracts.py](https://github.com/Pickle-Pee/smm_ai_helper/blob/76b6c1b/app/marketing_copilot/mentor_contracts.py)).
+([mentor_contracts.py](https://github.com/Pickle-Pee/smm_ai_helper/blob/48423b8e465ceb2029d18d823f371796b813ac44/app/marketing_copilot/mentor_contracts.py)).
 Всё остальное — новое.
 
 ## 2. Архитектура (C-lite)
@@ -742,14 +743,14 @@ Golden-файлы описывают **строку `result_snapshots`** (`store
 
 ```bash
 python -m venv .venv-contract && .venv-contract/bin/pip install -r docs/api/tools/requirements.txt
-.venv-contract/bin/python docs/api/tools/check_contract.py --backend-repo ../smm_ai_helper --backend-ref 76b6c1b
+.venv-contract/bin/python docs/api/tools/check_contract.py --backend-repo ../smm_ai_helper
 npx --yes openapi-typescript@7.13.0 docs/api/web-api-v2.openapi.yaml -o /tmp/web-api-v2.d.ts
 npx --yes -p typescript@5.9.3 tsc --noEmit --strict /tmp/web-api-v2.d.ts
 npx --yes @redocly/cli@2.11.1 lint docs/api/web-api-v2.openapi.yaml
 ```
 
 `--backend-repo` читает backend только через `git show <ref>:…` (ничего не меняет) и сверяет existing-DTO и все
-payload фикстур с реальными Pydantic-моделями. Подключение этих шагов к CI — часть F1, в этот PR не входит.
+payload фикстур с реальными Pydantic-моделями. CI использует полную ревизию из `x-backend-baseline`.
 
 ## 17. Версионирование и эволюция
 
