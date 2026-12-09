@@ -8,6 +8,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import type { Schemas } from "@/lib/api/v2/types";
+import { takeAuthProofFragment } from "./authProofFragment";
 import styles from "./TelegramLogin.module.css";
 
 type Preview = Schemas["AccountLinkPreview"];
@@ -43,33 +44,59 @@ export function AccountLinkPage() {
 
   useEffect(() => {
     if (!opened.current) {
-      const { pathname, hash } = window.location;
-      const secret = /^#t=([A-Za-z0-9_-]{43})$/.exec(hash)?.[1] ?? null;
-      if (hash || window.location.search) window.history.replaceState(window.history.state, "", pathname);
-      opened.current = { token: secret, invalid: Boolean(hash) && !secret };
+      const secret = takeAuthProofFragment(true);
+      opened.current = { token: secret ?? null, invalid: secret === null };
+      token.current = opened.current.token;
+    }
+
+    let activeRead: AbortController | undefined;
+    function inspect(invite: NonNullable<typeof opened.current>) {
+      activeRead?.abort();
+      if (invite.invalid) {
+        setStep("invalid");
+        return;
+      }
+      setStep("loading");
+      const abort = new AbortController();
+      activeRead = abort;
+      void api.getAccountLinkStatus({ signal: abort.signal }).then(
+        (state) => {
+          if (!abort.signal.aborted) setStep(state.linked ? "linked" : invite.token ? "prove" : "start");
+        },
+        (reason: unknown) => {
+          if (abort.signal.aborted) return;
+          if (isWebApiError(reason) && (reason.status === 401 || reason.code === "forbidden")) {
+            setStep("login");
+            return;
+          }
+          setError(accountLinkError(reason));
+          setStep("unavailable");
+        },
+      );
+    }
+
+    function onNewLink() {
+      const secret = takeAuthProofFragment(true);
+      if (secret === undefined) return;
+      if (pending.current) {
+        setError("Дождитесь завершения запроса, затем снова откройте ссылку.");
+        return;
+      }
+      const invite = { token: secret, invalid: secret === null };
+      opened.current = invite;
       token.current = secret;
+      setError("");
+      setIssue(undefined);
+      setPreview(undefined);
+      inspect(invite);
     }
-    const invite = opened.current;
-    if (invite.invalid) {
-      setStep("invalid");
-      return;
-    }
-    const abort = new AbortController();
-    void api.getAccountLinkStatus({ signal: abort.signal }).then(
-      (state) => {
-        if (!abort.signal.aborted) setStep(state.linked ? "linked" : invite.token ? "prove" : "start");
-      },
-      (reason: unknown) => {
-        if (abort.signal.aborted) return;
-        if (isWebApiError(reason) && (reason.status === 401 || reason.code === "forbidden")) {
-          setStep("login");
-          return;
-        }
-        setError(accountLinkError(reason));
-        setStep("unavailable");
-      },
-    );
-    return () => abort.abort();
+
+    inspect(opened.current);
+    window.addEventListener("hashchange", onNewLink);
+    return () => {
+      window.removeEventListener("hashchange", onNewLink);
+      activeRead?.abort();
+    };
   }, [api]);
 
   function restart() {

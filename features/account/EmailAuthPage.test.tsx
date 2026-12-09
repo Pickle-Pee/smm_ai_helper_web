@@ -69,4 +69,38 @@ describe("email auth forms", () => {
     expect((await screen.findByRole("status")).textContent).toMatch(/^Если для этого адреса доступно/);
     expect(fetch.mock.calls[0][0]).toBe("/api/v2/auth/email/forgot-password");
   });
+
+  it.each([
+    ["verify", "/verify-email", "Подтвердить почту", "/api/v2/auth/email/verify"],
+    ["reset", "/reset-password", "Сохранить пароль", "/api/v2/auth/email/reset-password"],
+  ] as const)("uses a replacement %s link opened in the same tab", async (mode, path, action, endpoint) => {
+    const old = "A".repeat(43);
+    const token = "B".repeat(43);
+    window.history.replaceState(null, "", path + "#t=" + old);
+    fetch.mockResolvedValueOnce(json(401, { schema_version: "web_api.v2", kind: "ERROR", code: "login_token_invalid" }));
+    if (mode === "verify") {
+      fetch.mockResolvedValueOnce(json(200, fixtures.responses.authExchange()))
+        .mockResolvedValueOnce(json(200, fixtures.responses.me()));
+    } else {
+      fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    }
+    render(<StrictMode><EmailAuthPage mode={mode} /></StrictMode>);
+    const passwordInput = () => screen.getByLabelText<HTMLInputElement>(/пароль/i, { selector: "input" });
+    const enter = () => fireEvent.change(passwordInput(), { target: { value: password } });
+    const submit = () => fireEvent.click(screen.getByRole("button", { name: action }));
+    enter();
+    submit();
+    await screen.findByRole("alert");
+    window.history.replaceState(null, "", path + "#t=" + token);
+    fireEvent(window, new Event("hashchange"));
+    expect(window.location.hash).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(passwordInput().value).toBe("");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    enter();
+    submit();
+    await screen.findByRole("status");
+    expect(fetch.mock.calls[1][0]).toBe(endpoint);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ token, password });
+  });
 });

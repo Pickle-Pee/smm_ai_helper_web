@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
+import { observeAuthProofFragment } from "./authProofFragment";
 import styles from "./TelegramLogin.module.css";
 
 export type Mode = "login" | "register" | "forgot" | "verify" | "reset";
@@ -37,8 +38,8 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
   const [api] = useState(() => createCabinetApi());
   const pending = useRef(false);
   const token = useRef<string | null>(null);
-  const readFragment = useRef(false);
   const [proofAvailable, setProofAvailable] = useState(false);
+  const [proofVersion, setProofVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [resend, setResend] = useState(false);
@@ -46,12 +47,18 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
   const proof = mode === "verify" || mode === "reset";
 
   useEffect(() => {
-    if (!proof || readFragment.current) return;
-    readFragment.current = true;
-    const { hash, pathname, search } = window.location;
-    if (hash) window.history.replaceState(window.history.state, "", pathname + search);
-    token.current = /^#t=([A-Za-z0-9_-]{43})$/.exec(hash)?.[1] ?? null;
-    setProofAvailable(token.current !== null);
+    if (!proof) return;
+    return observeAuthProofFragment((nextToken) => {
+      if (pending.current) {
+        setError("Дождитесь завершения запроса, затем снова откройте ссылку.");
+        return;
+      }
+      token.current = nextToken;
+      setProofAvailable(nextToken !== null);
+      setProofVersion((version) => version + 1);
+      setAccepted(false);
+      setError("");
+    });
   }, [proof]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -130,7 +137,7 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
         ) : proof && !proofAvailable ? (
           <p>Откройте ссылку из последнего письма Brenvio.</p>
         ) : (
-          <form method="post" className={styles.authForm} onSubmit={submit}>
+          <form key={proofVersion} method="post" className={styles.authForm} onSubmit={submit}>
             {mode === "register" && <Field label="Имя" required>{(props) => (
               <Input {...props} name="name" autoComplete="name" maxLength={120} required />
             )}</Field>}

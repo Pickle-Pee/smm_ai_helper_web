@@ -103,4 +103,21 @@ describe("Account link", () => {
     expect(window.location.hash).toBe("");
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it("uses a fresh invitation opened in the same tab after an invalid one", async () => {
+    window.history.replaceState(null, "", "/link#t=invalid");
+    fetch.mockResolvedValueOnce(json({ ...schema, linked: false }))
+      .mockResolvedValueOnce(json(fixtures.responses.authCsrf()))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    render(<StrictMode><AccountLinkPage /></StrictMode>);
+    await screen.findByText(/Откройте новую ссылку/);
+    window.history.replaceState(null, "", "/link#t=" + token);
+    fireEvent(window, new Event("hashchange"));
+    expect(window.location.hash).toBe("");
+    await screen.findByRole("button", { name: "Подтвердить пароль" });
+    enterPassword();
+    click("Подтвердить пароль");
+    await screen.findByRole("button", { name: "Проверить подключение" });
+    expect(JSON.parse(fetch.mock.lastCall?.[1].body)).toEqual({ token, password });
+  });
 });

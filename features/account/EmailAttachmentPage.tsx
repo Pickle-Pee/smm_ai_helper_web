@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
+import { observeAuthProofFragment } from "./authProofFragment";
 import styles from "./TelegramLogin.module.css";
 
 const actions = {
@@ -19,19 +20,25 @@ export function EmailAttachmentPage({ mode }: { mode: keyof typeof actions }) {
   const [api] = useState(() => createCabinetApi());
   const pending = useRef(false);
   const token = useRef<string | null>(null);
-  const fragmentRead = useRef(false);
   const [proofAvailable, setProofAvailable] = useState(false);
+  const [proofVersion, setProofVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (mode !== "confirm" || fragmentRead.current) return;
-    fragmentRead.current = true;
-    const { hash, pathname } = window.location;
-    if (hash || window.location.search) window.history.replaceState(window.history.state, "", pathname);
-    token.current = /^#t=([A-Za-z0-9_-]{43})$/.exec(hash)?.[1] ?? null;
-    setProofAvailable(Boolean(token.current));
+    if (mode !== "confirm") return;
+    return observeAuthProofFragment((nextToken) => {
+      if (pending.current) {
+        setError("Дождитесь завершения запроса, затем снова откройте ссылку.");
+        return;
+      }
+      token.current = nextToken;
+      setProofAvailable(nextToken !== null);
+      setProofVersion((version) => version + 1);
+      setDone(false);
+      setError("");
+    }, true);
   }, [mode]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -84,7 +91,7 @@ export function EmailAttachmentPage({ mode }: { mode: keyof typeof actions }) {
         ) : mode === "confirm" && !proofAvailable ? (
           <p>Откройте ссылку из последнего письма Brenvio.</p>
         ) : (
-          <form method="post" className={styles.authForm} onSubmit={submit}>
+          <form key={proofVersion} method="post" className={styles.authForm} onSubmit={submit}>
             {mode === "start" ? (
               <Field label="Email" required>{(props) => (
                 <Input {...props} name="email" type="email" autoComplete="email" maxLength={254} required />

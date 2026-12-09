@@ -47,4 +47,21 @@ describe("Email attachment", () => {
     expect(fetch.mock.lastCall?.[0]).toBe("/api/v2/auth/email/attachment/confirm");
     expect(JSON.parse(fetch.mock.lastCall?.[1].body)).toEqual({ token, password, confirm: true });
   });
+
+  it("uses a replacement attachment link in the same tab", async () => {
+    const token = "B".repeat(43);
+    const password = "test attachment password";
+    window.history.replaceState(null, "", "/attach-email/confirm#t=" + "A".repeat(43));
+    fetch.mockResolvedValueOnce(json(fixtures.responses.authCsrf()))
+      .mockResolvedValueOnce(json(fixtures.responses.authExchange()));
+    render(<StrictMode><EmailAttachmentPage mode="confirm" /></StrictMode>);
+    window.history.replaceState(null, "", "/attach-email/confirm#t=" + token);
+    fireEvent(window, new Event("hashchange"));
+    expect(window.location.hash).toBe("");
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/^Новый пароль/), { target: { value: password } });
+    fireEvent.click(screen.getByRole("button", { name: "Подключить email" }));
+    await screen.findByRole("status");
+    expect(JSON.parse(fetch.mock.lastCall?.[1].body)).toEqual({ token, password, confirm: true });
+  });
 });
