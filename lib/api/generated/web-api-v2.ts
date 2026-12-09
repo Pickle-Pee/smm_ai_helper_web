@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 1f616dbd4ffd056412da08452a2a4c67ac79aa3edcefe05da3f4ca0495525418).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 13169610c3bf264c962b90ba09ae4bca33c5a6870784523e3fba1630e1b732a2).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -2365,6 +2365,11 @@ export interface components {
             items: string[];
             numeric_context?: string[];
         };
+        RoadmapSection: {
+            text: string;
+            items: string[];
+            numeric_context?: string[];
+        };
         Strategy: {
             strategic_diagnosis: components["schemas"]["StrategySection"];
             main_growth_constraint: components["schemas"]["StrategySection"];
@@ -2372,7 +2377,8 @@ export interface components {
             trade_offs: components["schemas"]["StrategySection"];
             resource_priorities: components["schemas"]["StrategySection"];
             strategic_bets: components["schemas"]["StrategySection"];
-            roadmap: components["schemas"]["StrategySection"];
+            roadmap: components["schemas"]["StrategySection"] | components["schemas"]["RoadmapSection"];
+            funnel_report?: string[];
             risks: components["schemas"]["StrategySection"];
             decision_triggers: components["schemas"]["StrategySection"];
             limitations?: string[];
@@ -2463,8 +2469,8 @@ export interface components {
             actions: string[];
         };
         /**
-         * @description Public projection of a workflow run. `strategy` is present only after its artifact is accepted;
-         *     partial accepted research can appear in `details` while the run is active.
+         * @description Public projection of a workflow run. `strategy` is present only after its artifact is accepted.
+         *     Accepted research and ready-to-publish posts can appear in `details`.
          */
         RunResponse: {
             /** @constant */
@@ -2473,7 +2479,7 @@ export interface components {
             status: components["schemas"]["RunStatus"];
             strategy?: components["schemas"]["Strategy"] | null;
             experiments?: components["schemas"]["Experiments"] | null;
-            details?: components["schemas"]["Findings"][];
+            details?: (components["schemas"]["Findings"] | components["schemas"]["Post"])[];
             evidence_coverage?: components["schemas"]["Coverage"] | null;
             limitations?: string[];
             failure?: components["schemas"]["PublicFailure"] | null;

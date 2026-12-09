@@ -1,11 +1,51 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { fixtures } from "@/lib/api/v2/fixtures";
+import { presentAssistantMessage, presentSnapshot } from "@/lib/api/v2/presenters";
 import { ResultBlockView } from "./ResultCard";
 
 afterEach(cleanup);
 
 describe("Workspace result content", () => {
+
+  it.each(["current reply", "saved history"])("renders the accepted strategy deliverables in %s", (source) => {
+    const message = fixtures.responses.messageStrategyCompleted().assistant_message;
+    if (message?.result?.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    const snapshot = message.result;
+    const payload = snapshot.presentation.payload;
+    if (!payload.strategy) throw new Error("Expected a strategy");
+    const weeks = Array.from({ length: 12 }, (_, i) => "Неделя " + (i + 1) + " — план работ");
+    payload.strategy.roadmap.items = weeks;
+    payload.strategy.funnel_report = ["Стоимость состоявшегося визита — 800 ₽."];
+    payload.details = [
+      {
+        kind: "market_analysis",
+        findings: [{ topic: "market", text: "Подтверждённое наблюдение", kind: "OBSERVATION", confidence: "HIGH" }],
+      },
+      {
+        kind: "post",
+        headline: "Запись открыта",
+        body: '**Читайте условия.**\n\n<iframe src="https://example.test"></iframe>\n\n' +
+          "![Обложка](https://example.test/cover) [Ссылка](http://example.test/)",
+        cta: "Напишите нам.",
+      },
+    ];
+
+    const view = source === "current reply" ? presentAssistantMessage(message) : presentSnapshot(snapshot);
+    if (view.status !== "available") throw new Error("Expected an available result");
+    const { container } = render(<>{view.blocks.map((block, index) => <ResultBlockView key={index} block={block} />)}</>);
+
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual(expect.arrayContaining(weeks));
+    expect(screen.getByRole("heading", { name: "Фактическая воронка" })).toBeDefined();
+    expect(screen.getByText("Стоимость состоявшегося визита — 800 ₽.")).toBeDefined();
+    expect(screen.getByRole("cell", { name: "Подтверждённое наблюдение" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Запись открыта" })).toBeDefined();
+    expect(screen.getByText("Читайте условия.").tagName).toBe("STRONG");
+    expect(screen.getByText("Призыв к действию: Напишите нам.")).toBeDefined();
+    expect(container.querySelector("iframe, img")).toBeNull();
+    expect(screen.getByText("Ссылка").closest("a")).toBeNull();
+  });
   it("renders plain text, headings, lists, and Markdown tables", () => {
     render(<ResultBlockView block={{ type: "markdown", text: [
       "# План", "", "Готово.", "", "1. Проверить данные", "2. Опубликовать", "",

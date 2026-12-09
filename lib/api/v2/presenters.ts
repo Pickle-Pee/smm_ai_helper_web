@@ -550,7 +550,7 @@ function presentModule(result: Schemas["ModuleResponse"]["result"]): Content {
   return presentFindings(result);
 }
 
-const STRATEGY_SECTIONS: [keyof Omit<Schemas["Strategy"], "limitations">, string][] = [
+const STRATEGY_SECTIONS: [keyof Omit<Schemas["Strategy"], "limitations" | "funnel_report">, string][] = [
   ["strategic_diagnosis", "Диагноз"],
   ["main_growth_constraint", "Главное ограничение роста"],
   ["strategic_priorities", "Приоритеты"],
@@ -576,6 +576,9 @@ function presentRun(run: Schemas["RunResponse"]): Content {
       blocks.push({ type: "heading", text: title }, { type: "paragraph", text: section.text }, { type: "list", items: section.items });
       if (section.numeric_context?.length) blocks.push({ type: "list", items: section.numeric_context });
     }
+    if (run.strategy.funnel_report?.length) {
+      blocks.push({ type: "heading", text: "Фактическая воронка" }, { type: "list", items: run.strategy.funnel_report });
+    }
     blocks.push(...limitationsBlock(run.strategy.limitations));
   }
   if (run.experiments?.designs.length) {
@@ -586,7 +589,7 @@ function presentRun(run: Schemas["RunResponse"]): Content {
       rows: run.experiments.designs.map((e) => [e.hypothesis, e.target_metric, e.intervention, e.expected_signal, e.failure_condition]),
     });
   }
-  for (const findings of run.details ?? []) blocks.push(...presentFindings(findings).blocks);
+  for (const detail of run.details ?? []) blocks.push(...presentModule(detail).blocks);
   const coverage = run.evidence_coverage;
   if (coverage && coverage.competitors_supplied > 0) {
     blocks.push({ type: "paragraph", text: `Материалы приняты по ${coverage.competitors_accepted} из ${coverage.competitors_supplied} указанных конкурентов.` });
