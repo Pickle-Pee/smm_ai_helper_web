@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@60dd5668f91c6fb8ccc4cb01f67386e10145bcf1
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@6e73ee05974b924ae6a65c4e9afcce8b6e79795f
   x-response-schema-version: web_api.v2
 
 servers:
