@@ -84,6 +84,8 @@ interface CallSpec {
   timeoutMs?: number;
   /** `empty` for 204 operations. */
   expect?: "json" | "empty";
+  /** Expected media type for an exported attachment. Errors still use the JSON envelope. */
+  fileType?: string;
   /**
    * Shape check of a 2xx JSON body. `web_api` (default): an object whose required `schema_version` is
    * `web_api.v2`. `snapshot`: a `ResultSnapshot` object (`envelope_version: 1` + string `result_kind`; it has no
@@ -307,6 +309,63 @@ export class WebApiV2Client implements WebApiV2 {
 
   /* ---------------- workspace ---------------- */
 
+  async listDocuments(projectId: string, query?: QueryOf<"listDocuments">, options?: CallOptions): Promise<Schemas["DocumentList"]> {
+    return (await this.call<Schemas["DocumentList"]>("listDocuments", { path: { project_id: projectId }, query, signal: options?.signal })).data;
+  }
+
+  async createDocument(projectId: string, body: Schemas["DocumentCreate"], key: string, options?: CallOptions): Promise<Schemas["Document"]> {
+    return (await this.call<Schemas["Document"]>("createDocument", {
+      path: { project_id: projectId }, body, headers: { "Idempotency-Key": key }, signal: options?.signal,
+    })).data;
+  }
+
+  async getDocument(id: string, options?: CallOptions): Promise<Schemas["Document"]> {
+    return (await this.call<Schemas["Document"]>("getDocument", { path: { document_id: id }, signal: options?.signal })).data;
+  }
+
+  async saveDocument(id: string, body: Schemas["DocumentSave"], options?: CallOptions): Promise<Schemas["Document"]> {
+    return (await this.call<Schemas["Document"]>("saveDocument", {
+      path: { document_id: id }, body, signal: options?.signal,
+    })).data;
+  }
+
+  async deleteDocument(id: string, version: number, options?: CallOptions): Promise<void> {
+    await this.call<void>("deleteDocument", {
+      path: { document_id: id }, query: { expected_version: version }, expect: "empty", signal: options?.signal,
+    });
+  }
+
+  async listDocumentVersions(id: string, query?: QueryOf<"listDocumentVersions">, options?: CallOptions): Promise<Schemas["RevisionList"]> {
+    return (await this.call<Schemas["RevisionList"]>("listDocumentVersions", {
+      path: { document_id: id }, query, signal: options?.signal,
+    })).data;
+  }
+
+  async getDocumentVersion(id: string, version: number, options?: CallOptions): Promise<Schemas["Revision"]> {
+    return (await this.call<Schemas["Revision"]>("getDocumentVersion", {
+      path: { document_id: id, version: String(version) }, signal: options?.signal,
+    })).data;
+  }
+
+  async restoreDocumentVersion(id: string, version: number, expectedVersion: number, options?: CallOptions): Promise<Schemas["Document"]> {
+    const body: Schemas["DocumentRestore"] = { expected_version: expectedVersion };
+    return (await this.call<Schemas["Document"]>("restoreDocumentVersion", {
+      path: { document_id: id, version: String(version) }, body, signal: options?.signal,
+    })).data;
+  }
+
+  async exportDocument(id: string, format: NonNullable<QueryOf<"exportDocument">["format"]>, options?: CallOptions): Promise<Blob> {
+    const fileType = {
+      markdown: "text/markdown",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      pdf: "application/pdf",
+    }[format];
+    return (await this.call<Blob>("exportDocument", {
+      path: { document_id: id }, query: { format }, fileType,
+      headers: { Accept: fileType + ", application/json" }, signal: options?.signal,
+    })).data;
+  }
+
   async listThreads(projectId: string, query?: QueryOf<"listThreads">, options?: CallOptions): Promise<ThreadList> {
     return (await this.call<ThreadList>("listThreads", { path: { project_id: projectId }, query, signal: options?.signal })).data;
   }
@@ -505,18 +564,25 @@ export class WebApiV2Client implements WebApiV2 {
         throw fail("network", { cause: error });
       }
 
+      const headerRequestId = response.headers.get("x-request-id");
+      const headerRetryAfter = parseRetryAfter(response.headers.get("retry-after"));
+      const contentType = response.headers.get("content-type");
       let text: string;
       try {
+        if (response.ok && spec.fileType) {
+          if (contentType?.split(";")[0].trim().toLowerCase() !== spec.fileType) {
+            throw fail("invalid_response", { status: response.status, requestId: headerRequestId });
+          }
+          return { status: response.status, data: await response.blob() as T };
+        }
         text = await response.text();
       } catch (error) {
+        if (error instanceof WebApiError) throw error;
         if (cause === "caller") throw fail("aborted", { status: response.status, cause: error });
         if (cause === "timeout") throw fail("timeout", { status: response.status, cause: error });
         throw fail("network", { status: response.status, cause: error });
       }
-
-      const headerRequestId = response.headers.get("x-request-id");
-      const headerRetryAfter = parseRetryAfter(response.headers.get("retry-after"));
-      const parsed = parseJson(text, response.headers.get("content-type"));
+      const parsed = parseJson(text, contentType);
 
       if (response.ok) {
         if (spec.expect === "empty") return { status: response.status, data: undefined as T };

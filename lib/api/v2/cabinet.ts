@@ -1,5 +1,5 @@
 import { WebApiV2Client, type WebApiV2ClientOptions } from "./http-client";
-import { WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
+import { DOCUMENTS_UI_ENABLED, WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
 import type { WebApiV2 } from "./contract";
 
 const OPERATIONS = [
@@ -22,12 +22,22 @@ const WORKSPACE_OPERATIONS = [
   "getMentorExplanation", "createMentorExplanation", "listMentorQuestions", "askMentorQuestion",
 ] as const;
 
-export type CabinetApi = Pick<WebApiV2Client, (typeof OPERATIONS | typeof WORKSPACE_OPERATIONS)[number]> & WebApiV2;
+const DOCUMENT_OPERATIONS = [
+  "listDocuments", "createDocument", "getDocument", "saveDocument", "deleteDocument",
+  "listDocumentVersions", "getDocumentVersion", "restoreDocumentVersion", "exportDocument",
+] as const;
+
+export type DocumentApi = Pick<WebApiV2Client, (typeof DOCUMENT_OPERATIONS)[number]>;
+export type CabinetApi = Pick<WebApiV2Client, (typeof OPERATIONS | typeof WORKSPACE_OPERATIONS)[number]> & WebApiV2 & DocumentApi;
 
 export function createCabinetApi(onUnauthenticated?: WebApiV2ClientOptions["onUnauthenticated"]): CabinetApi {
   return new WebApiV2Client({
     fetch: (url, init) => window.fetch(url, init),
     onUnauthenticated,
-    allowedOperations: WORKSPACE_UI_ENABLED ? [...OPERATIONS, ...WORKSPACE_OPERATIONS] : OPERATIONS,
+    allowedOperations: [
+      ...OPERATIONS,
+      ...(WORKSPACE_UI_ENABLED ? WORKSPACE_OPERATIONS : []),
+      ...(DOCUMENTS_UI_ENABLED ? DOCUMENT_OPERATIONS : []),
+    ],
   });
 }
