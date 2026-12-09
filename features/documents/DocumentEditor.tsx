@@ -1,5 +1,7 @@
 "use client";
 
+import { DocumentAiActions } from "./DocumentAiActions";
+import { applyDocumentAiCandidate, clearDocumentAiIntents, readDocumentAiIntent, type DocumentAiIntent } from "./documentAi";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bold, Download, Eye, Heading2, History, Italic, Link2, List, ListOrdered, Pencil, Save, Table2, Trash2 } from "lucide-react";
 import Markdown from "react-markdown";
@@ -43,8 +45,8 @@ const tools = [
   { icon: Table2, label: "Таблица", format: () => "\n\n| Колонка 1 | Колонка 2 |\n| --- | --- |\n| Значение | Значение |\n\n" },
 ];
 
-export function DocumentEditor({ api, initial, userId, onSaved, onRemove }: {
-  api: DocumentApi; initial: Document; userId: number;
+export function DocumentEditor({ api, initial, userId, aiEnabled = false, suggestionId = null, onSaved, onRemove }: {
+  api: DocumentApi; initial: Document; userId: number; aiEnabled?: boolean; suggestionId?: string | null;
   onSaved: (document: Document) => void; onRemove: () => void;
 }) {
   const editor = useDocumentEditor(api, initial, userId, onSaved);
@@ -152,6 +154,13 @@ export function DocumentEditor({ api, initial, userId, onSaved, onRemove }: {
             onChange={(event) => editor.update({ ...fields, markdown: event.target.value })} />}
         </Field>}
     </div>
+    {suggestionId && <SuggestionReview key={suggestionId} id={suggestionId} userId={userId} document={document}
+      blocked={actionsBlocked} onApply={editor.applySuggestion} />}
+    {aiEnabled && document.can_edit && <DocumentAiActions document={document} userId={userId} disabled={actionsBlocked}
+      selection={() => {
+        const { selectionStart = 0, selectionEnd = 0 } = input.current ?? {};
+        return selectionEnd > selectionStart ? [selectionStart, selectionEnd] : [0, document.markdown.length];
+      }} />}
     <footer className={styles.editorFooter}>
       <div className={styles.actions}>
         <select className={styles.exportFormat} aria-label="Формат экспорта" value={format} disabled={exporting}
@@ -177,6 +186,57 @@ export function DocumentEditor({ api, initial, userId, onSaved, onRemove }: {
         }}>Удалить документ</Button>
       </>} />
   </Card>;
+}
+
+function SuggestionReview({ id, userId, document, blocked, onApply }: {
+  id: string; userId: number; document: Document; blocked: boolean;
+  onApply: (intent: DocumentAiIntent) => Promise<boolean>;
+}) {
+  const [closed, setClosed] = useState(false);
+  const [applying, setApplying] = useState(false);
+  const [error, setError] = useState("");
+
+  function close() {
+    clearDocumentAiIntents(userId, id);
+    setClosed(true);
+  }
+
+  if (closed) return null;
+  const intent = readDocumentAiIntent(userId, document.org_id, id);
+  if (!intent?.candidate || intent.documentId !== document.id || intent.projectId !== document.project_id) {
+    return <p role="status" className={styles.muted}>Предложение уже рассмотрено или срок просмотра истёк.</p>;
+  }
+  const applicable = applyDocumentAiCandidate(document, intent) !== undefined;
+
+  async function apply() {
+    if (blocked || applying || !intent || !applicable) return;
+    setApplying(true);
+    setError("");
+    try {
+      if (await onApply(intent)) close();
+      else setError("Документ изменился. Откройте актуальную версию и начните новый запрос.");
+    } catch (failure) {
+      setError(documentError(failure, "Не удалось сверить версию документа. Повторите попытку."));
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  return <section className={styles.suggestion} aria-label="Предложение AI">
+    <h3>Предложение AI</h3>
+    <div className={styles.comparison}>
+      <section><h4>Исходный фрагмент</h4><DocumentMarkdown markdown={intent.source} /></section>
+      <section><h4>Предложенный текст</h4><DocumentMarkdown markdown={intent.candidate} /></section>
+    </div>
+    {!applicable && <p className={styles.muted}>Версия документа изменилась или предложение превышает допустимый объём.</p>}
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    <div className={styles.actions}>
+      <Button size="sm" onClick={close} disabled={applying}>Отклонить</Button>
+      <Button size="sm" variant="primary" disabled={!applicable || blocked || applying} onClick={() => void apply()}>
+        {applying ? "Проверяем версию…" : "Применить к документу"}
+      </Button>
+    </div>
+  </section>;
 }
 
 function DocumentHistory({ api, document, blocked, onClose, onRestore }: {

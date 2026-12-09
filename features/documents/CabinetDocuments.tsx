@@ -12,6 +12,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { useCabinetSession } from "@/features/account/CabinetSession";
 import { useCabinetProjects, useCabinetResource } from "@/features/projects/cabinet";
 import type { DocumentApi } from "@/lib/api/v2/cabinet";
+import { WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import type { Project, Schemas } from "@/lib/api/v2/types";
 import { documentHref } from "./routes";
@@ -36,6 +37,7 @@ export function CabinetDocuments() {
 
   const selectedProjectId = params.get("project");
   const documentId = params.get("doc")?.toLowerCase();
+  const suggestionId = params.get("suggestion");
   const project = selectedProjectId ? projects.data.find((item) => item.id === selectedProjectId.toLowerCase()) : projects.data[0];
   return (
     <Page wide>
@@ -59,7 +61,7 @@ export function CabinetDocuments() {
         </Field>
       </div>}
       {project
-        ? <ProjectDocuments key={project.id} project={project} documentId={documentId}
+        ? <ProjectDocuments key={project.id} project={project} documentId={documentId} suggestionId={suggestionId}
           onSelect={(id) => router.replace(documentHref(project.id, id), { scroll: false })} />
         : <EmptyState icon={FolderOpen}
           title={selectedProjectId ? "Проект из ссылки недоступен" : "Нет доступных проектов"}
@@ -68,8 +70,8 @@ export function CabinetDocuments() {
   );
 }
 
-function ProjectDocuments({ project, documentId, onSelect }: {
-  project: Project; documentId?: string; onSelect: (id?: string) => void;
+function ProjectDocuments({ project, documentId, suggestionId, onSelect }: {
+  project: Project; documentId?: string; suggestionId: string | null; onSelect: (id?: string) => void;
 }) {
   const { api, me } = useCabinetSession();
   const [query, setQuery] = useState("");
@@ -100,6 +102,8 @@ function ProjectDocuments({ project, documentId, onSelect }: {
       </Card>
       {documentId && validIdentifier(documentId)
         ? <LoadedDocument key={documentId} api={api} project={project} id={documentId} userId={me.user.id}
+          aiEnabled={WORKSPACE_UI_ENABLED && me.features.copilot_requests && me.features.web_chat && project.permissions.can_submit}
+          suggestionId={suggestionId}
           onSaved={refreshList} onRemove={() => { refreshList(); onSelect(); }} />
         : <Card padded><EmptyState icon={FileText}
           title={documentId ? "Некорректная ссылка на документ" : "Откройте документ"}
@@ -167,8 +171,8 @@ function DocumentList({ api, project, title, selected, onSelect }: {
   </>;
 }
 
-function LoadedDocument({ api, project, id, userId, onSaved, onRemove }: {
-  api: DocumentApi; project: Project; id: string; userId: number;
+function LoadedDocument({ api, project, id, userId, aiEnabled, suggestionId, onSaved, onRemove }: {
+  api: DocumentApi; project: Project; id: string; userId: number; aiEnabled: boolean; suggestionId: string | null;
   onSaved: () => void; onRemove: () => void;
 }) {
   const load = useCallback(async (signal: AbortSignal) =>
@@ -177,7 +181,7 @@ function LoadedDocument({ api, project, id, userId, onSaved, onRemove }: {
   if (resource.status === "loading") return <Card padded><p role="status">Загружаем документ…</p></Card>;
   if (resource.status === "error") return <Card padded><ErrorState title="Не удалось открыть документ"
     description={documentError(resource.error, "Проверьте ссылку и доступ к проекту.")} onRetry={reload} /></Card>;
-  return <DocumentEditor api={api} initial={resource.data} userId={userId} onSaved={onSaved} onRemove={onRemove} />;
+  return <DocumentEditor api={api} initial={resource.data} userId={userId} aiEnabled={aiEnabled} suggestionId={suggestionId} onSaved={onSaved} onRemove={onRemove} />;
 }
 
 function CreateDocument({ api, project, onClose, onCreated }: {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { FolderOpen, MessagesSquare } from "lucide-react";
 import { ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorState } from "@/components/ui/States";
@@ -10,6 +11,9 @@ import { useCabinetProjects } from "@/features/projects/cabinet";
 import { selectPendingRequestStore, webLocksThreadLock } from "@/lib/api/v2/pending-store";
 import { scopeOf } from "@/lib/api/v2/pending-store-idb";
 import { DOCUMENTS_UI_ENABLED, WORKSPACE_IMAGES_UI_ENABLED } from "@/lib/cabinet-mode";
+import { documentAiPrompt, readDocumentAiIntent, saveDocumentAiIntent } from "@/features/documents/documentAi";
+import { documentHref } from "@/features/documents/routes";
+import { OfferDocumentSuggestion } from "@/features/documents/OfferDocumentSuggestion";
 import { SaveResultDocument } from "@/features/documents/SaveResultDocument";
 import { WorkspaceScreen } from "./WorkspaceView";
 import { WorkspaceMentor } from "./components/WorkspaceMentor";
@@ -36,6 +40,20 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
   const { api, me } = useCabinetSession();
   const [controller, setController] = useState<WorkspaceV2Controller>();
   const [selectedProjectId, selectProject] = useState<string | null>(null);
+  const params = useSearchParams();
+  const intentId = params.get("documentEdit");
+  const threadId = params.get("thread");
+  const initialProjectId = params.get("new") === "1" ? params.get("project") : null;
+  const canEditWithAi = DOCUMENTS_UI_ENABLED && me.features.documents && me.features.web_chat;
+  const intent = useMemo(() => canEditWithAi ? readDocumentAiIntent(me.user.id, orgId, intentId) : undefined,
+    [canEditWithAi, me.user.id, orgId, intentId, threadId]);
+  const draft = useMemo(() => intent && !intent.threadId && !threadId && initialProjectId === intent.projectId ? {
+    id: intent.id,
+    projectId: intent.projectId,
+    prompt: documentAiPrompt(intent),
+    origin: { label: "К документу", href: documentHref(intent.projectId, intent.documentId) },
+    onThreadCreated: (createdThread: string) => { saveDocumentAiIntent(me.user.id, { ...intent, threadId: createdThread }); },
+  } : undefined, [intent, initialProjectId, me.user.id, threadId]);
 
   useEffect(() => {
     let active = true;
@@ -65,9 +83,16 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
           selectedProjectId={selectedProjectId}
           selectProject={selectProject}
           imagesEnabled={WORKSPACE_IMAGES_UI_ENABLED}
-          renderDocument={DOCUMENTS_UI_ENABLED && me.features.documents ? (projectId, message) =>
-            message.result.status === "available" ? <SaveResultDocument projectId={projectId} orgId={orgId} messageId={message.id} result={message.result} /> : null
-            : undefined}
+          documentEdit={draft}
+          renderDocument={DOCUMENTS_UI_ENABLED && me.features.documents ? (projectId, message) => {
+            if (message.result.status !== "available") return null;
+            const canOfferEdit = intent?.threadId === threadId && intent?.projectId === projectId && message.result.meta.author.isSelf;
+            if (canOfferEdit && message.result.kind === "CHAT_REPLY") {
+              const reply = message.result.blocks.find((block) => block.type === "markdown")?.text;
+              if (reply?.trim() && intent) return <OfferDocumentSuggestion intent={intent} userId={me.user.id} reply={reply} />;
+            }
+            return <SaveResultDocument projectId={projectId} orgId={orgId} messageId={message.id} result={message.result} />;
+          } : undefined}
           renderMentor={me.features.mentor ? (messageId) => <WorkspaceMentor api={api} messageId={messageId} /> : undefined}
         />
       </ToastProvider>

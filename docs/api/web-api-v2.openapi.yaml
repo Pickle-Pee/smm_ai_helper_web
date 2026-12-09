@@ -3102,7 +3102,7 @@ components:
         copilot_requests: {type: boolean, description: 'Structured Copilot scenarios (strategy, competitor/positioning, calculation).'}
         mentor: {type: boolean}
         telegram_history: {type: boolean, description: True only when the principal has a Telegram identity and B11 is enabled.}
-        web_chat: {type: boolean, description: '`WEB_CHAT_ENABLED`. False in the internal technical beta.'}
+        web_chat: {type: boolean, description: True when authenticated Workspace and the approved dialogue runtime are both available.}
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}
         email_login: {type: boolean, description: '`WEB_EMAIL_LOGIN_ENABLED` (B2e). False in the internal technical beta.'}
         brand_reimport: {type: boolean, description: '`WEB_BRAND_REIMPORT_ENABLED`. False until OQ-1 is decided.'}

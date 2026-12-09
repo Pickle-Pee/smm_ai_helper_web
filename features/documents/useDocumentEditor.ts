@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DocumentApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
+import { applyDocumentAiCandidate, type DocumentAiIntent } from "./documentAi";
 import { readDocumentDraft, sameFields, validDocumentFields, writeDocumentDraft, type Document, type DocumentFields } from "./drafts";
 
 export function documentError(error: unknown, fallback: string) {
@@ -174,9 +175,20 @@ export function useDocumentEditor(api: DocumentApi, initial: Document, userId: n
     }
   }
 
+  async function applySuggestion(intent: DocumentAiIntent) {
+    const latest = assertDocumentScope(await api.getDocument(initial.id), initial.id, initial.project_id, initial.org_id);
+    const value = current.current;
+    const updated = applyDocumentAiCandidate(latest, intent);
+    if (!updated || !mounted.current || value.phase !== "idle" || latest.version !== value.document.version ||
+      !sameFields(value.fields, latest)) return false;
+    set({ ...value, document: latest, fields: updated, draftVersion: latest.version });
+    void save();
+    return true;
+  }
+
   return {
     ...state, dirty, canSave,
-    update, save, resolveConflict,
+    update, save, resolveConflict, applySuggestion,
     restore: (version: number) => mutate("restoring", () => api.restoreDocumentVersion(initial.id, version, current.current.document.version)),
     remove: (onRemove: () => void) => mutate("deleting", () => api.deleteDocument(initial.id, current.current.document.version), onRemove),
   };

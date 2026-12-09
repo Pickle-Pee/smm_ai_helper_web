@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 2927f1eb63a0938b2ad43bee4466295608373d60ede3116eb2dcf78e0376882a).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f7e2415aa8abbcf045c07c09e7f85600f2f7fb25b1984b96d1c42f2d9a59b0a5).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -1427,7 +1427,7 @@ export interface components {
             mentor: boolean;
             /** @description True only when the principal has a Telegram identity and B11 is enabled. */
             telegram_history: boolean;
-            /** @description `WEB_CHAT_ENABLED`. False in the internal technical beta. */
+            /** @description True when authenticated Workspace and the approved dialogue runtime are both available. */
             web_chat: boolean;
             /** @description B10. False in the internal technical beta. */
             team_organizations: boolean;
