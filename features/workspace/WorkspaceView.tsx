@@ -62,6 +62,8 @@ interface PreviewWorkspace {
 }
 
 type AssistantMessageView = Extract<ThreadMessageView, { role: "assistant" }>;
+type CabinetComposerDraft = { text: string; image: boolean; scenario: ScenarioId | null };
+const EMPTY_COMPOSER_DRAFT: CabinetComposerDraft = { text: "", image: false, scenario: null };
 
 export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor, renderDocument, documentEdit, renderThreadShare }: {
   selectedProjectId: string | null;
@@ -91,11 +93,10 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
 
   const [draft, setDraft] = useState("");
   const [documentDraft, setDocumentDraft] = useState<{ id: string; text: string }>();
-  const composerText = documentEdit ? (documentDraft?.id === documentEdit.id ? documentDraft.text : documentEdit.prompt) : draft;
-  const setComposerText = (text: string) => documentEdit ? setDocumentDraft({ id: documentEdit.id, text }) : setDraft(text);
-  const [imageRequest, setImageRequest] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, CabinetComposerDraft>>({});
+  const [previewImageRequest, setPreviewImageRequest] = useState(false);
   const [draftProjectId, setDraftProjectId] = useState<ID | null>(null);
-  const [draftScenario, setDraftScenario] = useState<ScenarioId | null>(null);
+  const [previewScenario, setPreviewScenario] = useState<ScenarioId | null>(null);
   const [fixtureAnswer, setFixtureAnswer] = useState<SubmitScenario>("direct_result");
   const [projectNotice, setProjectNotice] = useState<string | null>(null);
   /**
@@ -142,7 +143,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
     if (!legacy?.pendingDraft || !ready || !controller) return;
     const { text, projectId, scenarioId, origin } = legacy.pendingDraft;
     setDraft(text);
-    setDraftScenario(scenarioId);
+    setPreviewScenario(scenarioId);
     setFixtureAnswer(defaultFixtureAnswer(scenarioId));
     setDraftOrigin(origin ?? null);
     // The draft outranks the route's own project for the route it arrived on.
@@ -175,8 +176,6 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
     // A draft's origin belonged to the route it arrived on.
     setDraftOrigin(null);
     if (documentEdit && documentEdit.projectId === urlProjectId && controller.projectById(documentEdit.projectId)) {
-      setImageRequest(false);
-      setDraftScenario(null);
       setDraftProjectId(documentEdit.projectId);
       setProjectNotice(null);
       selectProject(documentEdit.projectId);
@@ -210,6 +209,33 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   }, [isNew, ready, controller, legacy?.pendingDraft, documentEdit, decidedRouteKey, routeKey, urlProjectId, selectedProjectId, selectedProject, legacyProjects, state.projects, selectProject, fixture]);
 
   const projectId = summary ? summary.projectId : draftProjectId;
+  // A thread and a new conversation each retain their own unsent text and composer options.
+  const composerScope = summary ? "thread:" + summary.id
+    : isNew && decidedRouteKey === routeKey ? "project:" + (draftProjectId ?? "") : null;
+  const activeComposerScope = useRef<string | null>(null);
+  const submitScope = documentEdit ? "document:" + documentEdit.id : composerScope;
+  activeComposerScope.current = submitScope;
+  const projectDraft = composerScope ? drafts[composerScope] ?? EMPTY_COMPOSER_DRAFT : EMPTY_COMPOSER_DRAFT;
+  const composerText = documentEdit ? (documentDraft?.id === documentEdit.id ? documentDraft.text : documentEdit.prompt)
+    : fixture ? draft : projectDraft.text;
+  const imageRequest = fixture ? previewImageRequest : !documentEdit && projectDraft.image;
+  const draftScenario = fixture ? previewScenario : documentEdit ? null : projectDraft.scenario;
+
+  function updateScopedDraft(update: Partial<CabinetComposerDraft>) {
+    if (!composerScope) return;
+    setDrafts((existing) => ({ ...existing, [composerScope]: { ...(existing[composerScope] ?? EMPTY_COMPOSER_DRAFT), ...update } }));
+  }
+
+  function setComposerText(text: string) {
+    if (documentEdit) setDocumentDraft({ id: documentEdit.id, text });
+    else if (fixture) setDraft(text);
+    else updateScopedDraft({ text });
+  }
+
+  function setImageRequest(image: boolean) {
+    if (fixture) setPreviewImageRequest(image);
+    else if (!documentEdit) updateScopedDraft({ image });
+  }
 
   // An open thread makes its project the session's brand (Dashboard and Projects then show the same one).
   const summaryProjectId = summary?.projectId ?? null;
@@ -240,7 +266,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   function startNew() {
     setDraft("");
     setDocumentDraft(undefined);
-    setDraftScenario(null);
+    setPreviewScenario(null);
     setProjectNotice(null);
     setDraftOrigin(null);
     if (summary) {
@@ -262,33 +288,39 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
     setComposerText(scenarioPrompt(scenario, project?.name));
     setImageRequest(false);
     setFixtureAnswer(defaultFixtureAnswer(id));
-    if (!summary) setDraftScenario(id);
+    if (!summary && !documentEdit) {
+      if (fixture) setPreviewScenario(id);
+      else updateScopedDraft({ scenario: id });
+    }
     setContextOpen(false);
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
   async function send() {
     const text = composerText.trim();
-    if (!text || !controller || (documentEdit && [...text].length > DOCUMENT_AI_PROMPT_LIMIT)) return;
+    if (!text || !controller || (!fixture && !composerScope) || (documentEdit && [...text].length > DOCUMENT_AI_PROMPT_LIMIT)) return;
     const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
     if (image && text.length > 4000) return;
     if (summary) {
-      setDraft("");
+      setComposerText("");
       await controller.submit(summary.id, text, fixture ? fixtureAnswer : undefined, image);
       return;
     }
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
     const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
-      setDraft("");
-      setDraftScenario(null);
-      setDraftOrigin(null);
+      if (documentEdit) documentEdit.onThreadCreated(result.threadId);
+      else if (!fixture && composerScope) setDrafts((existing) => existing[composerScope] === projectDraft
+        ? { ...existing, [composerScope]: EMPTY_COMPOSER_DRAFT } : existing);
+      if (!fixture && activeComposerScope.current !== submitScope) return;
+      if (fixture) {
+        setDraft("");
+        setPreviewScenario(null);
+        setDraftOrigin(null);
+      }
       setDocumentDraft(undefined);
       const next = new URLSearchParams({ thread: result.threadId });
-      if (documentEdit) {
-        documentEdit.onThreadCreated(result.threadId);
-        next.set("documentEdit", documentEdit.id);
-      }
+      if (documentEdit) next.set("documentEdit", documentEdit.id);
       router.replace("/workspace?" + next.toString(), { scroll: false });
     } else {
       notify({ tone: "info", title: "Запрос не отправлен", description: result.error.text });
@@ -297,7 +329,8 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
 
   // Why the composer cannot send right now (null = it can).
   const missingBrand = !fixture && !!projectView?.canSubmit && !project?.description.trim();
-  const disabledReason = missingBrand ? "Добавьте описание продукта в настройках бренда."
+  const disabledReason = !fixture && isNew && decidedRouteKey !== routeKey ? "Выбираем проект…"
+    : missingBrand ? "Добавьте описание продукта в настройках бренда."
     : composerBlockReason({ controller, isNew: !summary, draftProjectId, projectCanSubmit: !!projectView?.canSubmit && project?.status !== "archived", threadId: summary?.id ?? null, detail, kind: summary?.kind ?? "copilot", creating: state.creating });
   const execution = detail?.request.execution ?? null;
   const latestNeedsInput = execution?.canAnswerClarification ? execution.requestKey : null;
@@ -406,6 +439,9 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
                 ? (message) => renderDocument(summary.projectId, message) : undefined}
             />
           )}
+          {viewStatus === "ready" && !notFound && threadId && !summary && detail?.status === "error" && (
+            <ErrorState title="Диалог не загрузился" onRetry={() => void controller?.openThread(threadId)} />
+          )}
           {viewStatus === "ready" && !notFound && threadId && !detail && <ChatSkeleton />}
           {viewStatus === "ready" && !notFound && !threadId && <NewThreadIntro brandName={project?.name} onPick={applyScenario} fixture={fixture} />}
         </div>
@@ -455,6 +491,8 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
             <Composer
               ref={composerRef}
               value={composerText}
+              readOnly={!fixture && (!composerScope || state.creating)}
+              showAttachmentPlaceholder={fixture}
               onChange={setComposerText}
               onSubmit={() => void send()}
               disabled={!!disabledReason || !!tooLong || (imageRequest && composerText.trim().length > 4000)}

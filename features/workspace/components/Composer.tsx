@@ -16,6 +16,8 @@ interface ComposerProps {
   placeholder?: string;
   /** Disables sending (the text stays editable unless `readOnly`). */
   disabled?: boolean;
+  readOnly?: boolean;
+  showAttachmentPlaceholder?: boolean;
   /** Explains why sending is disabled (announced and linked to the field). */
   disabledReason?: ReactNode;
   /** Extra controls above the input (e.g. the test-answer picker of the preview). */
@@ -27,7 +29,7 @@ interface ComposerProps {
 const MAX_HEIGHT = 220;
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { value, onChange, onSubmit, placeholder = "Опишите задачу или задайте вопрос по бренду…", disabled, disabledReason, toolbar, note },
+  { value, onChange, onSubmit, placeholder = "Опишите задачу или задайте вопрос по бренду…", disabled, disabledReason, readOnly, showAttachmentPlaceholder, toolbar, note },
   ref,
 ) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -67,6 +69,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ref={textareaRef}
           rows={1}
           value={value}
+          readOnly={readOnly}
           placeholder={placeholder}
           className={styles.composerInput}
           aria-describedby={[
@@ -82,7 +85,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           }}
         />
         <div className={styles.composerBar}>
-          <IconButton icon={Paperclip} label="Вложения появятся после подключения хранилища" disabled size="sm" />
+          {showAttachmentPlaceholder && <IconButton icon={Paperclip} label="Вложения появятся после подключения хранилища" disabled size="sm" />}
           <span className={styles.composerKeys} aria-hidden>
             Enter — отправить · Shift + Enter — новая строка
           </span>

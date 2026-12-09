@@ -7,7 +7,9 @@ const { listThreads, context } = vi.hoisted(() => ({
   listThreads: vi.fn(),
   context: {
     organization: { organization: { id: "org" } },
-    projects: { status: "ready", data: [{ id: "one", name: "Первый" }, { id: "two", name: "Второй" }] },
+    projects: { status: "ready", data: [{ id: "one", name: "Первый", status: "active", permissions: { can_submit: true } },
+      { id: "two", name: "Второй", status: "active", permissions: { can_submit: false } },
+      { id: "archived", name: "В архиве", status: "archived", permissions: { can_submit: true } }] },
   },
 }));
 
@@ -38,6 +40,12 @@ describe("cabinet recent threads", () => {
     fireEvent.change(screen.getByLabelText("Проект для истории диалогов"), { target: { value: "two" } });
     expect(screen.queryByText("Первый результат")).toBeNull();
     expect((await screen.findByRole("link", { name: "Второй результат" })).getAttribute("href")).toBe("/workspace?thread=two-thread");
+    expect(screen.queryByRole("link", { name: "Новый диалог" })).toBeNull();
+
+    listThreads.mockResolvedValueOnce(page("archived", "Архивный результат"));
+    fireEvent.change(screen.getByLabelText("Проект для истории диалогов"), { target: { value: "archived" } });
+    expect(await screen.findByRole("link", { name: "Архивный результат" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Новый диалог" })).toBeNull();
   });
 
   it("ignores an earlier response when the user switches projects", async () => {

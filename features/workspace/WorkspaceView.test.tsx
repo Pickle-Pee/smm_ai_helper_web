@@ -193,6 +193,90 @@ it("sends a cabinet image request through the existing coordinator", async () =>
   });
 });
 
+it("keeps cabinet drafts and image settings in their own project and thread", async () => {
+  const orgId = fixtures.responses.orgs().items[0].organization.id;
+  const first = FIXTURE_IDS.projectId;
+  const second = fixtures.responses.projectsList().items.find((item) => item.id !== first)!.id;
+  nav.set("new=1&project=" + first);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const controller = new WorkspaceV2Controller({ api, organizationId: orgId });
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} imagesEnabled /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+
+  await waitFor(() => expect(projectSelect().value).toBe(first));
+  expect(screen.queryByRole("button", { name: /Вложения появятся/ })).toBeNull();
+  const image = () => screen.getByRole("checkbox", { name: "Создать изображение" }) as HTMLInputElement;
+  fireEvent.change(composer(), { target: { value: "Закрытый черновик первого проекта" } });
+  fireEvent.click(image());
+  expect(image().checked).toBe(true);
+
+  fireEvent.change(projectSelect(), { target: { value: second } });
+  expect(composer().value).toBe("");
+  expect(image().checked).toBe(false);
+  fireEvent.click(sendButton());
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(composer(), { target: { value: "Черновик второго проекта" } });
+
+  fireEvent.change(projectSelect(), { target: { value: first } });
+  expect(composer().value).toBe("Закрытый черновик первого проекта");
+  expect(image().checked).toBe(true);
+  await act(async () => nav.go("/workspace?thread=" + FIXTURE_IDS.strategyThreadId));
+  await screen.findByRole("log", { name: "Сообщения" });
+  expect(composer().value).toBe("");
+  expect(image().checked).toBe(false);
+
+  await act(async () => nav.go("/workspace?new=1&project=" + second));
+  await waitFor(() => expect(projectSelect().value).toBe(second));
+  expect(composer().value).toBe("Черновик второго проекта");
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("does not navigate away from another project when thread creation finishes late", async () => {
+  const orgId = fixtures.responses.orgs().items[0].organization.id;
+  const first = FIXTURE_IDS.projectId;
+  const second = fixtures.responses.projectsList().items.find((item) => item.id !== first)!.id;
+  nav.set("new=1&project=" + first);
+  const api = new FixtureWebApiV2Client();
+  const controller = new WorkspaceV2Controller({ api, organizationId: orgId });
+  let finish!: (value: { threadId: string }) => void;
+  const create = vi.spyOn(controller, "createThreadAndSubmit")
+    .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+
+  await waitFor(() => expect(projectSelect().value).toBe(first));
+  fireEvent.change(composer(), { target: { value: "Запрос первого проекта" } });
+  fireEvent.click(sendButton());
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ projectId: first, text: "Запрос первого проекта" }));
+
+  await act(async () => nav.go("/workspace?new=1&project=" + second));
+  await waitFor(() => expect(projectSelect().value).toBe(second));
+  fireEvent.change(composer(), { target: { value: "Новый черновик второго проекта" } });
+  await act(async () => finish({ threadId: FIXTURE_IDS.strategyThreadId }));
+  expect(nav.search).toBe("new=1&project=" + second);
+  expect(composer().value).toBe("Новый черновик второго проекта");
+});
+
+it("shows a retry when a direct thread cannot load before it has a summary", async () => {
+  const threadId = FIXTURE_IDS.strategyThreadId;
+  nav.set("thread=" + threadId);
+  const api = new FixtureWebApiV2Client();
+  vi.spyOn(api, "listThreads").mockResolvedValue({ schema_version: "web_api.v2", items: [], next_cursor: null });
+  const read = vi.spyOn(api, "getThread").mockRejectedValueOnce(new Error("network unavailable"));
+  const controller = new WorkspaceV2Controller({ api, organizationId: fixtures.responses.orgs().items[0].organization.id });
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+
+  expect(await screen.findByRole("heading", { name: "Диалог не загрузился" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(await screen.findByRole("log", { name: "Сообщения" })).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
 async function ready() {
   await screen.findByRole("heading", { name: /С чего начнём|Новый диалог/ }, { timeout: 3000 }).catch(() => undefined);
   await waitFor(() => expect(screen.queryAllByLabelText("Загрузка диалогов")).toHaveLength(0));

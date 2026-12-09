@@ -7,6 +7,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Field, Select } from "@/components/ui/Form";
 import { EmptyState, ErrorState } from "@/components/ui/States";
+import type { Project } from "@/lib/api/v2/types";
 import { useCabinetSession } from "@/features/account/CabinetSession";
 import { useCabinetProjects, useCabinetResource } from "@/features/projects/cabinet";
 import { ThreadKindIcon } from "@/features/workspace/components/ResultBadges";
@@ -21,11 +22,13 @@ export function CabinetRecentThreads() {
   return <ProjectThreads key={organization.organization.id} orgId={organization.organization.id} projects={projects.data} />;
 }
 
-function ProjectThreads({ orgId, projects }: { orgId: string; projects: { id: string; name: string }[] }) {
+function ProjectThreads({ orgId, projects }: { orgId: string; projects: Project[] }) {
   const { api } = useCabinetSession();
   const now = useNow();
   const [selectedId, select] = useState<string>();
-  const projectId = projects.find(({ id }) => id === selectedId)?.id ?? projects[0].id;
+  const project = projects.find(({ id }) => id === selectedId) ?? projects[0];
+  const projectId = project.id;
+  const canStart = project.status !== "archived" && project.permissions.can_submit;
 
   const load = useCallback(async (signal: AbortSignal) => {
     const { items } = await api.listThreads(projectId, { limit: 5 }, { signal });
@@ -39,7 +42,7 @@ function ProjectThreads({ orgId, projects }: { orgId: string; projects: { id: st
   return (
     <Card padded aria-labelledby="cabinet-recent-threads">
       <CardHeader plain id="cabinet-recent-threads" title="Недавние диалоги"
-        action={<ButtonLink href={`/workspace?new=1&project=${encodeURIComponent(projectId)}`} variant="ghost" size="sm" iconRight={ArrowRight}>Новый диалог</ButtonLink>} />
+        action={canStart && <ButtonLink href={`/workspace?new=1&project=${encodeURIComponent(projectId)}`} variant="ghost" size="sm" iconRight={ArrowRight}>Новый диалог</ButtonLink>} />
       {projects.length > 1 && <Field label="Проект для истории диалогов">
         {(control) => <Select {...control} value={projectId} onChange={(event) => select(event.target.value)}>
           {projects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
