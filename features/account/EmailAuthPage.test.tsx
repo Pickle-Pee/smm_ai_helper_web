@@ -61,6 +61,40 @@ describe("email auth forms", () => {
     expect(fetch.mock.calls[0][0]).toBe("/api/v2/auth/email/verify");
   });
 
+  it("discards a rejected verification proof and offers a fresh attempt in this browser", async () => {
+    window.history.replaceState(null, "", "/verify-email#t=" + "A".repeat(43));
+    fetch.mockResolvedValueOnce(json(401, {
+      schema_version: "web_api.v2",
+      kind: "ERROR",
+      code: "login_token_invalid",
+      request_id: "verification-rejected",
+    }));
+    render(<EmailAuthPage mode="verify" />);
+
+    fireEvent.change(screen.getByLabelText(/^Пароль/), { target: { value: password } });
+    fireEvent.click(screen.getByRole("button", { name: "Подтвердить почту" }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Подтвердить почту" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Запросить новое письмо в этом браузере" }).getAttribute("href"))
+      .toBe("/register?verification=retry");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("requests a new browser-bound verification when registration starts from recovery", async () => {
+    fetch.mockResolvedValueOnce(json(202, { schema_version: "web_api.v2" }));
+    render(<EmailAuthPage mode="register" startWithResend />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: /^Имя/ }), { target: { value: "QA Owner" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Email/ }), { target: { value: "owner@example.test" } });
+    fireEvent.change(screen.getByLabelText(/^Пароль/), { target: { value: password } });
+    fireEvent.click(screen.getByRole("button", { name: "Запросить письмо ещё раз" }));
+
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(fetch.mock.calls.map(([path]) => path)).toEqual(["/api/v2/auth/email/resend-verification"]);
+    expect(fetch.mock.calls[0][1].credentials).toBe("same-origin");
+  });
+
   it("shows a neutral recovery status and never promises delivery", async () => {
     fetch.mockResolvedValueOnce(json(202, { schema_version: "web_api.v2" }));
     render(<EmailAuthPage mode="forgot" />);
@@ -77,7 +111,12 @@ describe("email auth forms", () => {
     const old = "A".repeat(43);
     const token = "B".repeat(43);
     window.history.replaceState(null, "", path + "#t=" + old);
-    fetch.mockResolvedValueOnce(json(401, { schema_version: "web_api.v2", kind: "ERROR", code: "login_token_invalid" }));
+    fetch.mockResolvedValueOnce(json(401, {
+      schema_version: "web_api.v2",
+      kind: "ERROR",
+      code: "login_token_invalid",
+      request_id: "verification-rejected",
+    }));
     if (mode === "verify") {
       fetch.mockResolvedValueOnce(json(200, fixtures.responses.authExchange()))
         .mockResolvedValueOnce(json(200, fixtures.responses.me()));

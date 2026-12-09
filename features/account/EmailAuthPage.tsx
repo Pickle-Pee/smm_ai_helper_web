@@ -25,7 +25,7 @@ function errorMessage(error: unknown, mode: Mode) {
   if (isWebApiError(error)) {
     if (error.status === 429) return "Слишком много попыток. Подождите и попробуйте ещё раз.";
     if (error.code === "login_token_invalid") return mode === "verify"
-      ? "Ссылка недействительна. Откройте последнее письмо в браузере, где вы начали регистрацию."
+      ? "Не удалось подтвердить почту по этой ссылке. Запросите новое письмо и откройте ссылку в этом же браузере."
       : "Ссылка истекла или уже использована. Запросите новую.";
     if (error.code === "unauthenticated" && mode === "login") return "Проверьте email и пароль. Вход доступен после подтверждения почты.";
     if (error.code === "invalid_request") return "Проверьте введённые данные.";
@@ -33,7 +33,7 @@ function errorMessage(error: unknown, mode: Mode) {
   return "Не удалось выполнить запрос. Попробуйте ещё раз.";
 }
 
-export function EmailAuthPage({ mode }: { mode: Mode }) {
+export function EmailAuthPage({ mode, startWithResend = false }: { mode: Mode; startWithResend?: boolean }) {
   const router = useRouter();
   const [api] = useState(() => createCabinetApi());
   const pending = useRef(false);
@@ -42,7 +42,7 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
   const [proofVersion, setProofVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [accepted, setAccepted] = useState(false);
-  const [resend, setResend] = useState(false);
+  const [resend, setResend] = useState(startWithResend);
   const [error, setError] = useState("");
   const proof = mode === "verify" || mode === "reset";
 
@@ -97,6 +97,11 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
       token.current = null;
       setAccepted(true);
     } catch (reason) {
+      if (mode === "verify" && isWebApiError(reason) && reason.code === "login_token_invalid") {
+        form.reset();
+        token.current = null;
+        setProofAvailable(false);
+      }
       setError(errorMessage(reason, mode));
     } finally {
       pending.current = false;
@@ -135,7 +140,7 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
             </>}
           </>
         ) : proof && !proofAvailable ? (
-          <p>Откройте ссылку из последнего письма Brenvio.</p>
+          error ? null : <p>Откройте ссылку из последнего письма Brenvio.</p>
         ) : (
           <form key={proofVersion} method="post" className={styles.authForm} onSubmit={submit}>
             {mode === "register" && <Field label="Имя" required>{(props) => (
@@ -161,7 +166,9 @@ export function EmailAuthPage({ mode }: { mode: Mode }) {
         ) : (
           <>
             {mode === "reset" && !accepted && <Link href="/forgot-password">Запросить новую ссылку</Link>}
-            {mode === "verify" && !accepted && <Link href="/register">Запросить новое письмо</Link>}
+            {mode === "verify" && !accepted && (
+              <Link href="/register?verification=retry">Запросить новое письмо в этом браузере</Link>
+            )}
             {!(mode === "verify" && accepted) && <Link href="/login">Вход в Brenvio</Link>}
           </>
         )}

@@ -5,7 +5,10 @@ import { EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
 
 export const metadata: Metadata = { title: "Регистрация" };
 
-export default function Page() {
+export default async function Page({ searchParams }: {
+  searchParams: Promise<{ verification?: string | string[] }>;
+}) {
   if (!EMAIL_AUTH_UI_ENABLED) notFound();
-  return <EmailAuthPage mode="register" />;
+  const { verification } = await searchParams;
+  return <EmailAuthPage mode="register" startWithResend={verification === "retry"} />;
 }
