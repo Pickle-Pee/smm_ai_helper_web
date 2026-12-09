@@ -120,7 +120,17 @@ const projectSelect = () => screen.getByLabelText("Проект для запр�
 it("opens and rereads a saved cabinet result through the typed HTTP transport", async () => {
   const threadId = FIXTURE_IDS.strategyThreadId;
   nav.set(`thread=${threadId}`);
-  const page = fixtures.responses.threadMessagesReopen();
+  const stored = fixtures.responses.threadMessagesReopen();
+  const telegramAuthor = { is_self: false, display_name: "Тестовый автор" };
+  const page = { ...stored, items: stored.items.map((item) => item.role === "user"
+    ? { ...item, source_channel: "telegram", author: { ...item.author, ...telegramAuthor } }
+    : { ...item, source_channel: "telegram" }) };
+  const completed = fixtures.responses.messageStrategyCompleted();
+  const status = {
+    ...completed,
+    user_message: { ...completed.user_message, source_channel: "telegram", author: { ...completed.user_message.author, ...telegramAuthor } },
+    assistant_message: { ...completed.assistant_message, source_channel: "telegram" },
+  };
   const { id: assistantId } = page.items.find((item) => item.role === "assistant")!;
   const resultPath = `/api/v2/messages/${assistantId}/result`;
   const threads = fixtures.responses.threadsList();
@@ -133,7 +143,7 @@ it("opens and rereads a saved cabinet result through the typed HTTP transport", 
       : url === `/api/v2/threads/${threadId}` ? page.thread
       : url === `/api/v2/threads/${threadId}/messages` ? page
       : url === resultPath ? fixtures.responses.resultSnapshotRun()
-      : fixtures.responses.messageStrategyCompleted();
+      : status;
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   });
   const organizationId = fixtures.responses.orgs().items[0].organization.id;
@@ -144,6 +154,8 @@ it("opens and rereads a saved cabinet result through the typed HTTP transport", 
 
   const result = await screen.findByRole("article", { name: "Стратегия продвижения" });
   expect(result.textContent).not.toContain(FIXTURE_LABEL);
+  expect(screen.getAllByText("Telegram", { selector: "span" })).toHaveLength(page.items.length);
+  expect(screen.getAllByText("Тестовый автор")).toHaveLength(page.items.filter((item) => item.role === "user").length);
   expect(screen.queryByLabelText("Тестовый ответ сервера:")).toBeNull();
   expect(screen.queryByText(/AI не подключён/i)).toBeNull();
   fireEvent.click(within(result).getByRole("button", { name: "Открыть сохранённый результат" }));

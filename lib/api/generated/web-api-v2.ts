@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 706d020bd6e15fc4492450fc34207cbc1d233fbb6afeed3dfe0f9aebf37b3a98).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 722c76f55b0c5610554ea463393e0c95f10db555da8fd2e8f84b45c4b5d5e74b).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -892,6 +892,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/threads/{thread_id}/telegram-continuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        /** Read the Telegram write consent for an owned thread */
+        get: operations["getTelegramContinuation"];
+        /**
+         * Allow the linked Telegram account to continue an owned thread
+         * @description Requires existing read sharing on the current Telegram link and explicit write consent.
+         */
+        put: operations["setTelegramContinuation"];
+        post?: never;
+        /**
+         * Revoke Telegram write consent for the owned thread
+         * @description Idempotent. Revoking write consent retains the ability to read an independently shared thread.
+         */
+        delete: operations["removeTelegramContinuation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/threads/{thread_id}/messages": {
         parameters: {
             query?: never;
@@ -1298,9 +1325,9 @@ export interface components {
             quota?: components["schemas"]["QuotaInfo"] | null;
         };
         /**
-         * @description Which usage cap was hit and when it resets. `resets_at` is authoritative (server clock); the numeric
-         *     caps and the reset boundary (fixed UTC day vs rolling 24 h) are open decision OQ-6, so clients must
-         *     not assume either and must not display a computed countdown that disagrees with `resets_at`.
+         * @description Which usage cap was hit and when it resets. The backend evaluates a rolling 24-hour window.
+         *     `resets_at` is authoritative. When configuration must change before a new request can be admitted,
+         *     for example with a zero cap, there is no reset timestamp.
          */
         QuotaInfo: {
             /** @enum {string} */
@@ -1506,6 +1533,8 @@ export interface components {
             usage?: boolean;
             /** @description Availability of explicit sharing to a linked Telegram identity in this session. */
             telegram_thread_sharing?: boolean;
+            /** @description Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false. */
+            telegram_thread_continuation?: boolean;
             /** @description True when authenticated Workspace and the approved dialogue runtime are both available. */
             web_chat: boolean;
             /** @description B10. False in the internal technical beta. */
@@ -1927,6 +1956,11 @@ export interface components {
              * @enum {string}
              */
             role: "user";
+            /**
+             * @description Stored channel of the request. Older responses can omit it.
+             * @enum {string}
+             */
+            source_channel?: "web" | "telegram";
             created_at: components["schemas"]["Timestamp"];
             author: components["schemas"]["UserRef"];
             request_key: components["schemas"]["RequestKey"];
@@ -1960,6 +1994,11 @@ export interface components {
              * @enum {string}
              */
             role: "assistant";
+            /**
+             * @description Stored channel of the request. Older responses can omit it.
+             * @enum {string}
+             */
+            source_channel?: "web" | "telegram";
             created_at: components["schemas"]["Timestamp"];
             /**
              * Format: uuid
@@ -2724,12 +2763,12 @@ export interface components {
         };
         /**
          * @description Rate limit or usage quota, evaluated before anything is stored or admitted (no message row, no core
-         *     claim, no model call). `Retry-After` is always present.
+         *     claim, no model call). `Retry-After` is present when the server knows when admission can resume.
          *
          *     * `rate_limited` - short window. The client may repeat the IDENTICAL request (same `request_key`)
          *       once after `Retry-After`; a second consecutive `429` is shown to the user instead of looping.
          *     * `quota_exceeded` - daily cap; `quota.resets_at` says when it resets and `Retry-After` counts down to
-         *       it (may be many hours). Never retried automatically; the UI shows the reset time. Because nothing
+         *       it (may be many hours). The configured zero cap has no clock-defined reset. Never retried automatically. Because nothing
          *       was admitted, a later explicit attempt may reuse the same key or start with a new one.
          */
         RateLimited: {
@@ -4413,6 +4452,91 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The Telegram share is removed. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current write consent for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current write consent for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Telegram write consent is revoked. Read sharing can remain active. */
             204: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControlPrivate"];

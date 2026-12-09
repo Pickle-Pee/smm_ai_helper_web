@@ -96,6 +96,27 @@ describe("WebApiV2Client — transport policy", () => {
 });
 
 describe("WebApiV2Client — CSRF", () => {
+  it("uses a separate authenticated endpoint for Telegram continuation consent", async () => {
+    const off = { schema_version: "web_api.v2", active: false };
+    const on = { ...off, active: true };
+    const { fetch, calls } = fakeFetch(() => json(200, off), csrf, () => json(200, on), () => new Response(null, { status: 204 }));
+    const client = new WebApiV2Client({ fetch });
+    await expect(client.getTelegramContinuation(THREAD)).resolves.toEqual(off);
+    await expect(client.setTelegramContinuation(THREAD)).resolves.toEqual(on);
+    await expect(client.removeTelegramContinuation(THREAD)).resolves.toBeUndefined();
+    const path = "/api/v2/threads/" + THREAD + "/telegram-continuation";
+    expect(calls.map(({ init, url }) => [init.method, url])).toEqual([
+      ["GET", path], ["GET", "/api/v2/auth/csrf"], ["PUT", path], ["DELETE", path],
+    ]);
+    expect(calls[0].headers["x-csrf-token"]).toBeUndefined();
+    for (const call of calls.slice(2)) {
+      expect(call.headers["x-csrf-token"]).toBe(fixtures.responses.authCsrf().csrf_token);
+      expect(call.init.credentials).toBe("same-origin");
+      expect(call.body).toBeUndefined();
+      expect(call.headers["x-telegram-user-id"]).toBeUndefined();
+    }
+  });
+
   it("renames and removes a thread through authenticated same-origin writes", async () => {
     const updated = { ...fixtures.responses.threadCreated(), title: "Обновлённый диалог" };
     const { fetch, calls } = fakeFetch(csrf, () => json(200, updated), () => new Response(null, { status: 204 }));

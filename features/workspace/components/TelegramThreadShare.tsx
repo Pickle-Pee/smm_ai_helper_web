@@ -6,10 +6,13 @@ import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import type { CabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
+import { TelegramThreadContinuation, type ContinuationApi } from "./TelegramThreadContinuation";
 
 type ShareApi = Pick<CabinetApi, "getTelegramShare" | "setTelegramShare" | "removeTelegramShare">;
 
-export function TelegramThreadShare({ api, threadId }: { api: ShareApi; threadId: string }) {
+export function TelegramThreadShare({ api, threadId, continuation }: {
+  api: ShareApi; threadId: string; continuation?: ContinuationApi;
+}) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<boolean>();
   const [loading, setLoading] = useState(false);
@@ -18,6 +21,8 @@ export function TelegramThreadShare({ api, threadId }: { api: ShareApi; threadId
   const [requiresLink, setRequiresLink] = useState(false);
   const [readCount, setReadCount] = useState(0);
   const pendingWrite = useRef(false);
+  const pendingContinuation = useRef(false);
+  const [continuationBusy, setContinuationBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -41,15 +46,21 @@ export function TelegramThreadShare({ api, threadId }: { api: ShareApi; threadId
   }, [api, open, readCount, threadId]);
 
   function show() {
+    if (pendingWrite.current || pendingContinuation.current) return;
+    recheck();
+    setOpen(true);
+  }
+
+  function recheck() {
     setActive(undefined);
     setRequiresLink(false);
     setError("");
     setLoading(true);
-    setOpen(true);
+    setReadCount((count) => count + 1);
   }
 
   async function toggleShare() {
-    if (pendingWrite.current || active === undefined || loading) return;
+    if (pendingWrite.current || pendingContinuation.current || active === undefined || loading) return;
     pendingWrite.current = true;
     setBusy(true);
     setError("");
@@ -77,25 +88,32 @@ export function TelegramThreadShare({ api, threadId }: { api: ShareApi; threadId
   }
 
   function dismiss() {
-    if (!pendingWrite.current) setOpen(false);
+    setOpen(false);
+  }
+
+  function updateContinuationBusy(value: boolean) {
+    pendingContinuation.current = value;
+    setContinuationBusy(value);
   }
 
   return <>
-    <IconButton icon={Send} label="Доступ к диалогу в Telegram" onClick={show} />
+    <IconButton icon={Send} label="Доступ к диалогу в Telegram" onClick={show} disabled={busy || continuationBusy} />
     <Dialog open={open} onClose={dismiss} size="sm" title="Доступ к диалогу в Telegram"
-      description="Связанный Telegram-аккаунт сможет открыть сохранённый диалог командой /webthreads."
+      description="Доступ на просмотр позволяет связанному Telegram-аккаунту открыть сохранённый диалог командой /webthreads."
       footer={<>
-        <Button onClick={dismiss} disabled={busy}>Закрыть</Button>
+        <Button onClick={dismiss}>Закрыть</Button>
         {requiresLink && <ButtonLink href="/settings">Перейти в настройки</ButtonLink>}
         {!requiresLink && !loading && (active === undefined
-          ? <Button disabled={!error} onClick={() => setReadCount((count) => count + 1)}>Проверить доступ</Button>
-          : <Button variant={active ? "danger" : "primary"} onClick={() => void toggleShare()} disabled={busy}>
+          ? <Button disabled={!error} onClick={recheck}>Проверить доступ</Button>
+          : <Button variant={active ? "danger" : "primary"} onClick={() => void toggleShare()} disabled={busy || continuationBusy}>
             {active ? "Отключить доступ" : "Открыть доступ"}
           </Button>)}
       </>}>
       {loading && <p role="status">Проверяем доступ…</p>}
       {!loading && !error && active !== undefined && <p role="status">{active ? "Доступ включён." : "Доступ выключен."}</p>}
       {error && <p role="alert">{error}</p>}
+      {open && active === true && !loading && continuation && <TelegramThreadContinuation api={continuation} threadId={threadId}
+        shareBusy={busy} onBusyChange={updateContinuationBusy} onShareRecheck={recheck} />}
     </Dialog>
   </>;
 }

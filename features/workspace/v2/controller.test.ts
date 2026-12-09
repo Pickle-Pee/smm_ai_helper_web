@@ -407,6 +407,7 @@ describe("mergeMessages", () => {
       requestKey: "k",
       text: "t",
       createdAt: "",
+      sourceChannel: "web",
       state: "completed",
       stateLabel: "",
       author: { displayName: null, isSelf: true },

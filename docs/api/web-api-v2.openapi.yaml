@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@01f33aa7319c92396052d41b86bf12d5da4bfb20
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@ebd2fc6809bda40aa005dcf0caf718383bce6fd9
   x-response-schema-version: web_api.v2
 
 servers:
@@ -183,7 +183,7 @@ x-error-catalog:
   quota_exceeded:
     status: 429
     retry: after_reset
-    meaning: 'Daily usage cap for the user or organization (`quota` in the body). Checked before any core admission: nothing was stored or admitted. Never retried automatically; Retry-After = seconds until quota.resets_at (may exceed 3600).'
+    meaning: 'Daily usage cap for the user or organization (`quota` in the body). Checked before any core admission: nothing was stored or admitted. Never retried automatically; When there is a known reset, Retry-After gives seconds until quota.resets_at (may exceed 3600).'
   temporarily_unavailable:
     status: 503
     retry: after_delay
@@ -1928,6 +1928,81 @@ paths:
         '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/threads/{thread_id}/telegram-continuation:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    get:
+      tags: [workspace]
+      operationId: getTelegramContinuation
+      summary: Read the Telegram write consent for an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      responses:
+        '200':
+          description: Current write consent for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      tags: [workspace]
+      operationId: setTelegramContinuation
+      description: Requires existing read sharing on the current Telegram link and explicit write consent.
+      summary: Allow the linked Telegram account to continue an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '200':
+          description: Current write consent for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [workspace]
+      operationId: removeTelegramContinuation
+      description: Idempotent. Revoking write consent retains the ability to read an independently shared thread.
+      summary: Revoke Telegram write consent for the owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '204':
+          description: The Telegram write consent is revoked. Read sharing can remain active.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/threads/{thread_id}/messages:
     parameters:
       - $ref: '#/components/parameters/ThreadId'
@@ -2777,12 +2852,12 @@ components:
     RateLimited:
       description: |
         Rate limit or usage quota, evaluated before anything is stored or admitted (no message row, no core
-        claim, no model call). `Retry-After` is always present.
+        claim, no model call). `Retry-After` is present when the server knows when admission can resume.
 
         * `rate_limited` - short window. The client may repeat the IDENTICAL request (same `request_key`)
           once after `Retry-After`; a second consecutive `429` is shown to the user instead of looping.
         * `quota_exceeded` - daily cap; `quota.resets_at` says when it resets and `Retry-After` counts down to
-          it (may be many hours). Never retried automatically; the UI shows the reset time. Because nothing
+          it (may be many hours). The configured zero cap has no clock-defined reset. Never retried automatically. Because nothing
           was admitted, a later explicit attempt may reuse the same key or start with a new one.
       headers:
         Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
@@ -2918,9 +2993,9 @@ components:
     QuotaInfo:
       x-status: proposed
       description: |
-        Which usage cap was hit and when it resets. `resets_at` is authoritative (server clock); the numeric
-        caps and the reset boundary (fixed UTC day vs rolling 24 h) are open decision OQ-6, so clients must
-        not assume either and must not display a computed countdown that disagrees with `resets_at`.
+        Which usage cap was hit and when it resets. The backend evaluates a rolling 24-hour window.
+        `resets_at` is authoritative. When configuration must change before a new request can be admitted,
+        for example with a zero cap, there is no reset timestamp.
       type: object
       additionalProperties: false
       required: [scope, window, resets_at]
@@ -3250,6 +3325,7 @@ components:
         telegram_history: {type: boolean, description: True only when the principal has a Telegram identity and B11 is enabled.}
         usage: {type: boolean, description: Availability of tracked Workspace usage.}
         telegram_thread_sharing: {type: boolean, description: Availability of explicit sharing to a linked Telegram identity in this session.}
+        telegram_thread_continuation: {type: boolean, description: Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false.}
         web_chat: {type: boolean, description: True when authenticated Workspace and the approved dialogue runtime are both available.}
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}
         email_login: {type: boolean, description: '`WEB_EMAIL_LOGIN_ENABLED` (B2e). False in the internal technical beta.'}
@@ -3886,6 +3962,7 @@ components:
         thread_id: {type: string, format: uuid}
         seq: {type: integer, format: int64, minimum: 1}
         role: {type: string, const: user}
+        source_channel: {type: string, enum: [web, telegram], description: Stored channel of the request. Older responses can omit it.}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         author: {$ref: '#/components/schemas/UserRef'}
         request_key: {$ref: '#/components/schemas/RequestKey'}
@@ -3921,6 +3998,7 @@ components:
         thread_id: {type: string, format: uuid}
         seq: {type: integer, format: int64, minimum: 1}
         role: {type: string, const: assistant}
+        source_channel: {type: string, enum: [web, telegram], description: Stored channel of the request. Older responses can omit it.}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         reply_to: {type: string, format: uuid, description: Id of the user message this replies to.}
         request_key: {$ref: '#/components/schemas/RequestKey'}

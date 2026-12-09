@@ -390,6 +390,24 @@ def backend_checks(repo, ref):
         (pkg / name).write_bytes(src)
     sys.path.insert(0, str(tmp))
     from bk import api_contracts as ac, mentor_contracts as mc  # noqa: E402
+    for name in ("web_session_dto", "web_usage_dto"):
+        src = subprocess.run(["git", "-C", repo, "show", f"{ref}:app/{name}.py"],
+                             check=True, capture_output=True).stdout
+        (pkg / f"{name}.py").write_bytes(src.replace(b"from app.web_session_dto", b"from bk.web_session_dto"))
+    from bk import web_session_dto as session, web_usage_dto as usage  # noqa: E402
+    usage_schema = schemas["Usage"]
+    for name, contract, model in (
+        ("Features", schemas["Features"], session.Features),
+        ("Usage", usage_schema, usage.Usage),
+        ("Usage.allowance", usage_schema["properties"]["allowance"], usage.Allowance),
+        ("Usage.totals", usage_schema["properties"]["totals"], usage.Totals),
+        ("Usage.models.items", usage_schema["properties"]["models"]["items"], usage.ModelTotals),
+    ):
+        projected = model.model_json_schema(mode="serialization")
+        check(f"backend: {name} field names", set(contract["properties"]) == set(projected["properties"]))
+        required = set(contract.get("required", []))
+        check(f"backend: {name} required fields are serialized", required <= set(projected.get("required", [])))
+
     models = {**{n: getattr(ac, n) for n in dir(ac)}, **{n: getattr(mc, n) for n in dir(mc)}}
 
     # a) existing schemas: same property names as the pydantic model, and
