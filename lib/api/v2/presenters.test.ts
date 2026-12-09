@@ -105,6 +105,21 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     ]) });
   });
 
+  it("labels a saved partial strategy even when the limitation details are unavailable", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    snapshot.presentation.payload.status = "COMPLETED_WITH_LIMITATIONS";
+    delete snapshot.presentation.payload.limitations;
+    delete snapshot.presentation.payload.evidence_coverage;
+    delete snapshot.presentation.payload.strategy?.limitations;
+
+    expect(presentSnapshot(snapshot)).toMatchObject({
+      status: "available",
+      title: "Стратегия с ограничениями",
+      mentorAvailable: true,
+    });
+  });
+
   it.each([
     ["messageDirect", "DIRECT_RESULT", "Расчёт"],
     ["messageModule", "MODULE_RESULT", "Публикация"],

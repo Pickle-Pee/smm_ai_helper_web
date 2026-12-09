@@ -590,10 +590,12 @@ function presentRun(run: Schemas["RunResponse"]): Content {
     blocks.push({ type: "paragraph", text: `Материалы приняты по ${coverage.competitors_accepted} из ${coverage.competitors_supplied} указанных конкурентов.` });
   }
   blocks.push(...limitationsBlock([...new Set([...(run.limitations ?? []), ...(coverage?.limitations ?? [])])]));
-  const ok = run.status === "COMPLETED" || run.status === "COMPLETED_WITH_LIMITATIONS";
+  let title = "Стратегия не сформирована";
+  if (run.status === "COMPLETED") title = "Стратегия продвижения";
+  if (run.status === "COMPLETED_WITH_LIMITATIONS") title = "Стратегия с ограничениями";
   return {
     scenarioId: "strategy",
-    title: ok ? "Стратегия продвижения" : "Стратегия не сформирована",
+    title,
     summary: run.strategy?.strategic_diagnosis.text ?? (run.failure ? FAILURE_TEXT[run.failure.code] : "Результат без стратегии."),
     blocks,
   };
