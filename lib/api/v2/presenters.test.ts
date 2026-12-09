@@ -142,6 +142,22 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(view.clarification.candidates).toHaveLength(2);
   });
 
+  it("shows budgeting guidance and requests a rephrase for conflicting plan resources", () => {
+    const message = assistantOf("messageNeedsInput");
+    const snapshot = message.result;
+    if (snapshot?.result_kind !== "NEEDS_INPUT") throw new Error();
+    snapshot.presentation.payload.code = "strategy_resources_unclear";
+    snapshot.presentation.payload.alternatives = [["strategy_budget"]];
+    snapshot.presentation.payload.actions = ["Укажите один текущий бюджет и его валюту."];
+    snapshot.presentation.payload.owned_site = null;
+    expect(presentAssistantMessage(message)).toMatchObject({
+      status: "available",
+      summary: "Уточните данные и отправьте полный исправленный запрос.",
+      clarification: { requiresRephrase: true },
+      blocks: [{ type: "list", items: ["Укажите один текущий бюджет и его валюту."] }],
+    });
+  });
+
   it("format_unsupported, corrupted and unreadable are separate non-content states", () => {
     const page = fixtures.responses.threadMessagesFormatUnsupported();
     const am = page.items.find((m): m is AssistantMessage => m.role === "assistant")!;

@@ -434,6 +434,14 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               latestNeedsInputKey={latestNeedsInput}
               canAct={projectView?.canSubmit ?? false}
               controller={controller}
+              onRephrase={() => {
+                if (disabledReason) {
+                  router.push(`/workspace?new=1&project=${summary.projectId}`, { scroll: false });
+                  return;
+                }
+                setComposerText(lastUserText(detail));
+                composerRef.current?.focus();
+              }}
               renderMentor={renderMentor}
               renderDocument={projectView?.canEdit && project?.status !== "archived" && renderDocument
                 ? (message) => renderDocument(summary.projectId, message) : undefined}
@@ -610,6 +618,7 @@ function ThreadMessages({
   latestNeedsInputKey,
   canAct,
   controller,
+  onRephrase,
   renderMentor,
   renderDocument,
 }: {
@@ -619,6 +628,7 @@ function ThreadMessages({
   latestNeedsInputKey: string | null;
   canAct: boolean;
   controller: WorkspaceV2Controller | null;
+  onRephrase: () => void;
   renderMentor?: (messageId: string) => ReactNode;
   renderDocument?: (message: AssistantMessageView) => ReactNode;
 }) {
@@ -695,7 +705,9 @@ function ThreadMessages({
                 latestNeedsInputKey &&
                 canAct &&
                 m.result.status === "available" &&
-                m.result.clarification ? (
+                m.result.clarification ? m.result.clarification.requiresRephrase ? (
+                  <Button size="sm" onClick={onRephrase}>Исправить запрос</Button>
+                ) : (
                   <ClarificationForm
                     clarification={m.result.clarification}
                     disabled={submitting}

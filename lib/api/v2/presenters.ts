@@ -253,6 +253,7 @@ export interface ResultMeta {
 
 export interface ClarificationView {
   code: string;
+  requiresRephrase?: boolean;
   /** Groups of missing inputs (readable labels); satisfying any one group is enough. */
   alternatives: string[][];
   /** The same groups as `BusinessContext` field names (for the answer form). */
@@ -397,14 +398,18 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return { ...base, ...presentModule(snapshot.presentation.payload.result) };
     case "NEEDS_INPUT": {
       const payload = snapshot.presentation.payload;
+      const requiresRephrase = payload.code === "strategy_resources_unclear";
       const clarification: ClarificationView = {
         code: payload.code,
+        requiresRephrase,
         alternatives: payload.alternatives.map((group) => group.map(inputLabel)),
         alternativeKeys: payload.alternatives.map((group) => [...group]),
         candidates: (payload.owned_site?.candidates ?? []).map((c) => ({ statementId: c.statement_id, statement: c.statement, sourceUrl: c.source_url })),
         snapshotId: payload.owned_site?.snapshot_id ?? null,
       };
-      const blocks: ResultBlock[] = clarification.alternatives.flatMap((group, i): ResultBlock[] =>
+      const blocks: ResultBlock[] = requiresRephrase
+        ? [{ type: "list", items: payload.actions ?? [] }]
+        : clarification.alternatives.flatMap((group, i): ResultBlock[] =>
         clarification.alternatives.length > 1
           ? [{ type: "heading", text: `Вариант ${i + 1}` }, { type: "list", items: group }]
           : [{ type: "list", items: group }],
@@ -414,7 +419,8 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
         scenarioId: null,
         title: "Нужно уточнение",
         summary:
-          clarification.alternatives.length > 1
+          requiresRephrase ? "Уточните данные и отправьте полный исправленный запрос."
+          : clarification.alternatives.length > 1
             ? "Чтобы продолжить, заполните любую из групп данных ниже."
             : "Чтобы продолжить, добавьте данные ниже.",
         blocks: [
