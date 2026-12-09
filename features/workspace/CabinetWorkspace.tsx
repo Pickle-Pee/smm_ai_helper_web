@@ -87,7 +87,8 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
           imagesEnabled={WORKSPACE_IMAGES_UI_ENABLED}
           renderThreadShare={me.features.telegram_thread_sharing && organization?.organization.kind === "personal"
             ? (thread) => thread.createdBySelf && thread.canRename && controller.projectById(thread.projectId)?.project.status === "active"
-              ? <TelegramThreadShare key={thread.id} api={api} threadId={thread.id} /> : null
+              ? <TelegramThreadShare key={thread.id} api={api} threadId={thread.id}
+                continuation={me.features.telegram_thread_continuation ? api : undefined} /> : null
             : undefined}
           documentEdit={draft}
           renderDocument={DOCUMENTS_UI_ENABLED && me.features.documents ? (projectId, message) => {

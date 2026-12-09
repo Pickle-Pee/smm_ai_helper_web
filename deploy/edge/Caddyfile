@@ -48,6 +48,11 @@
 		method GET PUT DELETE
 		path_regexp workspace_telegram_share ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-share$
 	}
+	@workspace_telegram_continuation {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED:false}" == "true"`
+		method GET PUT DELETE
+		path_regexp workspace_telegram_continuation ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-continuation$
+	}
 	@workspace_thread_manage {
 		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
 		method PATCH DELETE
@@ -130,6 +135,14 @@
 		}
 
 		handle @workspace_telegram_share {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_telegram_continuation {
 			uri strip_prefix /api
 			request_body {
 				max_size 4096

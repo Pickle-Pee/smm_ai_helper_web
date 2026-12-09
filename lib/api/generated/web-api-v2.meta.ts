@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 101f46e6e9e16843010c5205189e2c0a1ea526e7f771d1ebb1a6a3320f4a1238).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 56dcec1cf85df32ae056b146b1c361ca946e03b1b790e8a7d903ff17772d81c7).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "101f46e6e9e16843010c5205189e2c0a1ea526e7f771d1ebb1a6a3320f4a1238",
+  specSha256: "56dcec1cf85df32ae056b146b1c361ca946e03b1b790e8a7d903ff17772d81c7",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -101,6 +101,9 @@ export const OPERATIONS = {
   getTelegramShare: { method: "GET", path: "/v2/threads/{thread_id}/telegram-share", status: "proposed", unsafe: false },
   setTelegramShare: { method: "PUT", path: "/v2/threads/{thread_id}/telegram-share", status: "proposed", unsafe: true },
   removeTelegramShare: { method: "DELETE", path: "/v2/threads/{thread_id}/telegram-share", status: "proposed", unsafe: true },
+  getTelegramContinuation: { method: "GET", path: "/v2/threads/{thread_id}/telegram-continuation", status: "proposed", unsafe: false },
+  setTelegramContinuation: { method: "PUT", path: "/v2/threads/{thread_id}/telegram-continuation", status: "proposed", unsafe: true },
+  removeTelegramContinuation: { method: "DELETE", path: "/v2/threads/{thread_id}/telegram-continuation", status: "proposed", unsafe: true },
   listThreadMessages: { method: "GET", path: "/v2/threads/{thread_id}/messages", status: "proposed", unsafe: false },
   submitMessage: { method: "POST", path: "/v2/threads/{thread_id}/messages", status: "proposed", unsafe: true },
   getRequestByKey: { method: "GET", path: "/v2/threads/{thread_id}/requests/{request_key}", status: "proposed", unsafe: false },

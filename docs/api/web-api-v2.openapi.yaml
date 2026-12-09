@@ -1904,6 +1904,81 @@ paths:
         '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/threads/{thread_id}/telegram-continuation:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    get:
+      tags: [workspace]
+      operationId: getTelegramContinuation
+      summary: Read the Telegram write consent for an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      responses:
+        '200':
+          description: Current write consent for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      tags: [workspace]
+      operationId: setTelegramContinuation
+      description: Requires existing read sharing on the current Telegram link and explicit write consent.
+      summary: Allow the linked Telegram account to continue an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '200':
+          description: Current write consent for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [workspace]
+      operationId: removeTelegramContinuation
+      description: Idempotent. Revoking write consent retains the ability to read an independently shared thread.
+      summary: Revoke Telegram write consent for the owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '204':
+          description: The Telegram write consent is revoked. Read sharing can remain active.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/threads/{thread_id}/messages:
     parameters:
       - $ref: '#/components/parameters/ThreadId'
@@ -3176,6 +3251,7 @@ components:
         mentor: {type: boolean}
         telegram_history: {type: boolean, description: True only when the principal has a Telegram identity and B11 is enabled.}
         telegram_thread_sharing: {type: boolean, description: Availability of explicit sharing to a linked Telegram identity in this session.}
+        telegram_thread_continuation: {type: boolean, description: Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false.}
         web_chat: {type: boolean, description: True when authenticated Workspace and the approved dialogue runtime are both available.}
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}
         email_login: {type: boolean, description: '`WEB_EMAIL_LOGIN_ENABLED` (B2e). False in the internal technical beta.'}

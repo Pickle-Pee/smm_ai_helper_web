@@ -1,0 +1,15 @@
+.continuation {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.continuation h3, .continuation p {
+  margin: 0;
+}
+
+.continuation button {
+  justify-self: start;
+}

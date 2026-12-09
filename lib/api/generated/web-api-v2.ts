@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 101f46e6e9e16843010c5205189e2c0a1ea526e7f771d1ebb1a6a3320f4a1238).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 56dcec1cf85df32ae056b146b1c361ca946e03b1b790e8a7d903ff17772d81c7).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -873,6 +873,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/threads/{thread_id}/telegram-continuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        /** Read the Telegram write consent for an owned thread */
+        get: operations["getTelegramContinuation"];
+        /**
+         * Allow the linked Telegram account to continue an owned thread
+         * @description Requires existing read sharing on the current Telegram link and explicit write consent.
+         */
+        put: operations["setTelegramContinuation"];
+        post?: never;
+        /**
+         * Revoke Telegram write consent for the owned thread
+         * @description Idempotent. Revoking write consent retains the ability to read an independently shared thread.
+         */
+        delete: operations["removeTelegramContinuation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/threads/{thread_id}/messages": {
         parameters: {
             query?: never;
@@ -1450,6 +1477,8 @@ export interface components {
             telegram_history: boolean;
             /** @description Availability of explicit sharing to a linked Telegram identity in this session. */
             telegram_thread_sharing?: boolean;
+            /** @description Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false. */
+            telegram_thread_continuation?: boolean;
             /** @description True when authenticated Workspace and the approved dialogue runtime are both available. */
             web_chat: boolean;
             /** @description B10. False in the internal technical beta. */
@@ -4330,6 +4359,91 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The Telegram share is removed. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current write consent for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current write consent for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Telegram write consent is revoked. Read sharing can remain active. */
             204: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControlPrivate"];
