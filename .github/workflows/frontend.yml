@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Backend baseline the `existing` DTOs were projected from (info.x-backend-baseline). Read-only.
-      BACKEND_BASELINE: 2da154b91a63e43931376dbf9f7af684917f3ab1
+      BACKEND_BASELINE: c378817552afb5a7110cbfcd9b0728d5217c288b
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
