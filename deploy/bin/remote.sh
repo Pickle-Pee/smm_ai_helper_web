@@ -16,8 +16,27 @@ IMAGE="brenvio-web"
 PROJECT="brenvio-web"
 ENV_FILE="$APP_DIR/.env"
 STATE_DIR="$APP_DIR/state"
+BACKEND_RELEASE_LOCK="$STATE_DIR/backend-release.lock"
 KEEP_IMAGES=5
 HEALTH_TIMEOUT=120
+
+lock_backend_release() {
+  local owner
+  if [[ ! -L "$BACKEND_RELEASE_LOCK" || ! -f "$BACKEND_RELEASE_LOCK" ]] ||
+    ! owner=$(stat -c '%u' -- "$BACKEND_RELEASE_LOCK") || [[ "$owner" != 0 ]]; then
+    echo "backend release lock requires a root-owned state/backend-release.lock symlink to the backend lock file" >&2
+    exit 78
+  fi
+  if ! exec 8<"$BACKEND_RELEASE_LOCK"; then
+    echo "cannot open the backend release lock" >&2
+    exit 78
+  fi
+  flock -n 8 || { echo "another backend or Web release is running" >&2; exit 75; }
+}
+
+case "${1:-}" in
+  deploy|rollback|rollback-current) lock_backend_release ;;
+esac
 
 mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/lock"

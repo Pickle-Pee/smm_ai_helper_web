@@ -30,12 +30,14 @@
 ├── bin/remote.sh           # deploy / rollback / status (root)
 ├── bin/ssh-entry.sh        # forced command для CI-ключа
 ├── bin/healthcheck.sh      # мониторинг (systemd timer)
-└── state/                  # current_tag, previous_tag, deploy.log, lock
+└── state/                  # current_tag, previous_tag, deploy.log, lock, backend-release.lock
 ```
 
 Docker volumes `brenvio_caddy_data` / `brenvio_caddy_config` хранят сертификаты и ACME-аккаунт. Не удаляйте их: повторный выпуск упирается в лимиты Let's Encrypt.
 
 ## Первичная установка (выполняется один раз под root)
+
+Перед первым выпуском с общей блокировкой root обновляет установленный скрипт Web и создаёт в каталоге Web `state/backend-release.lock` как принадлежащую root символьную ссылку на существующий файл блокировки релизов backend. Сверьте номер устройства и inode файла backend и ссылки Web командой `stat -Lc '%d:%i'`. Сохраняйте общий inode между релизами.
 
 ```bash
 # 1. Код и файлы развёртывания
@@ -49,6 +51,7 @@ install -m 755 /opt/brenvio-web/src/deploy/bin/*.sh /opt/brenvio-web/bin/
 install -m 600 /opt/brenvio-web/src/deploy/env.example /opt/brenvio-web/.env   # затем отредактировать
 
 # 2. Образ (сборка на сервере — только для первого запуска; дальше образы приходят из CI)
+# До deploy должна быть установлена описанная выше ссылка state/backend-release.lock.
 cd /opt/brenvio-web/src
 TAG=$(git rev-parse --short=12 HEAD)
 nice -n 10 docker build --build-arg SITE_URL=https://$DOMAIN --build-arg APP_VERSION=$TAG -t brenvio-web:$TAG .
@@ -76,6 +79,8 @@ nice -n 10 docker build --build-arg SITE_URL=https://$(sed -n 's/^BRENVIO_DOMAIN
 ```
 
 `remote.sh deploy` переключает тег в `.env`, пересоздаёт контейнер `brenvio-web` и проверяет ID запущенного образа, состояние `healthy` и ответ `/api/health`. При сбое скрипт восстанавливает предыдущий образ. Если публичный smoke-тест не прошёл, CI запрашивает `rollback-current` с тегом своей выкладки. Сервер проверяет активный тег под тем же `flock`, который защищает выкладку и ручной откат. Если активный тег уже сменился, сервер пропускает откат. Очистка оставляет пять самых новых образов `brenvio-web:*` и сохраняет текущий и предыдущий образы.
+
+`deploy`, `rollback` и `rollback-current` сначала берут общую блокировку релиза, затем локальную блокировку Web. При занятой общей блокировке операция завершается с кодом 75 до изменения состояния Web. При отсутствующей или недействительной ссылке операция завершается с кодом 78. `status` использует только локальную блокировку.
 
 ## Включение кабинета F4
 
