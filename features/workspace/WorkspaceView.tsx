@@ -60,12 +60,15 @@ interface PreviewWorkspace {
   account: Pick<ReturnType<typeof useAccount>, "demoView" | "setDemoView">;
 }
 
-export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor }: {
+type AssistantMessageView = Extract<ThreadMessageView, { role: "assistant" }>;
+
+export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor, renderDocument }: {
   selectedProjectId: string | null;
   selectProject: (id: string | null) => void;
   preview?: PreviewWorkspace;
   imagesEnabled?: boolean;
   renderMentor?: (messageId: string) => ReactNode;
+  renderDocument?: (projectId: string, message: AssistantMessageView) => ReactNode;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -368,6 +371,8 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               canAct={projectView?.canSubmit ?? false}
               controller={controller}
               renderMentor={renderMentor}
+              renderDocument={projectView?.canEdit && project?.status !== "archived" && renderDocument
+                ? (message) => renderDocument(summary.projectId, message) : undefined}
             />
           )}
           {viewStatus === "ready" && !notFound && threadId && !detail && <ChatSkeleton />}
@@ -536,6 +541,7 @@ function ThreadMessages({
   canAct,
   controller,
   renderMentor,
+  renderDocument,
 }: {
   threadId: string;
   fixture: boolean;
@@ -544,6 +550,7 @@ function ThreadMessages({
   canAct: boolean;
   controller: WorkspaceV2Controller | null;
   renderMentor?: (messageId: string) => ReactNode;
+  renderDocument?: (message: AssistantMessageView) => ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLLIElement>(null);
@@ -610,6 +617,7 @@ function ThreadMessages({
               message={m}
               fixture={fixture}
               onReopen={m.role === "assistant" ? () => void controller?.openResult(threadId, m.id) : undefined}
+              documentAction={m.role === "assistant" ? renderDocument?.(m) : null}
               mentor={m.role === "assistant" && m.result.status === "available" && m.result.mentorAvailable ? renderMentor?.(m.id) : null}
               clarification={
                 m.role === "assistant" &&
@@ -633,8 +641,8 @@ function ThreadMessages({
   );
 }
 
-function MessageView({ message, fixture, onReopen, clarification, mentor }: {
-  message: ThreadMessageView; fixture: boolean; onReopen?: () => void; clarification: ReactNode; mentor?: ReactNode;
+function MessageView({ message, fixture, onReopen, clarification, mentor, documentAction }: {
+  message: ThreadMessageView; fixture: boolean; onReopen?: () => void; clarification: ReactNode; mentor?: ReactNode; documentAction?: ReactNode;
 }) {
   if (message.role === "user") {
     return (
@@ -676,6 +684,7 @@ function MessageView({ message, fixture, onReopen, clarification, mentor }: {
       <WorkspaceResultCard view={message.result} onReopen={onReopen} fixture={fixture}>
         {clarification}
         {mentor}
+        {documentAction}
       </WorkspaceResultCard>
     </div>
   );

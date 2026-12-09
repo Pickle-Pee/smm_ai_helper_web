@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 118cca0aaa304ea6b2454178a8952b8d5c3fc6ea4beabcd91992980385e3146d).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 2927f1eb63a0938b2ad43bee4466295608373d60ede3116eb2dcf78e0376882a).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -646,6 +646,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/projects/{project_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's documents
+         * @description Documents are ordered by update time, newest first. Title search is case-insensitive.
+         */
+        get: operations["listDocuments"];
+        put?: never;
+        /**
+         * Create a project document
+         * @description Replaying the same Idempotency-Key and payload returns the existing document. A source must be a supported result in the same project.
+         */
+        post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Read the current document */
+        get: operations["getDocument"];
+        /**
+         * Save the next document revision
+         * @description The expected version prevents lost updates.
+         */
+        put: operations["saveDocument"];
+        post?: never;
+        /**
+         * Soft-delete a document
+         * @description An already deleted document with the same version can be deleted again.
+         */
+        delete: operations["deleteDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List document revisions
+         * @description Revisions are ordered newest first.
+         */
+        get: operations["listDocumentVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        /** Read a document revision */
+        get: operations["getDocumentVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a document revision
+         * @description Restores an older revision by appending a new revision.
+         */
+        post: operations["restoreDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the current document
+         * @description Returns an attachment in the requested format. Markdown is the default.
+         */
+        get: operations["exportDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/projects/{project_id}/threads": {
         parameters: {
             query?: never;
@@ -1098,7 +1238,7 @@ export interface components {
          *     core receipt is `ambiguous`, which `/v2` reports as the durable state `ambiguous`, not as an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
+        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
         /**
          * @description The only error body of `/v2`. It never echoes submitted values and has no free-text message: the UI
          *     maps `code` to localized text. `owned_site` mirrors the existing `copilot_api.v1` error field and is
@@ -1295,8 +1435,88 @@ export interface components {
             email_login: boolean;
             /** @description `WEB_BRAND_REIMPORT_ENABLED`. False until OQ-1 is decided. */
             brand_reimport: boolean;
-            /** @description Always false in this contract; the Documents section stays mock-only. */
+            /** @description True when WEB_DOCUMENTS_ENABLED enables the authenticated document workspace. */
             documents: boolean;
+        };
+        DocumentVersion: number;
+        DocumentCreate: {
+            title: string;
+            /** @default  */
+            markdown: string;
+            /** Format: uuid */
+            source_result_id?: string | null;
+        };
+        DocumentSave: {
+            title: string;
+            markdown: string;
+            expected_version: components["schemas"]["DocumentVersion"];
+        };
+        DocumentRestore: {
+            expected_version: components["schemas"]["DocumentVersion"];
+        };
+        DocumentSummary: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            org_id: string;
+            /** Format: uuid */
+            project_id: string;
+            title: string;
+            version: components["schemas"]["DocumentVersion"];
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            updated_at: components["schemas"]["Timestamp"];
+            can_edit: boolean;
+            /** Format: uuid */
+            source_result_id: string | null;
+            source_payload_sha256: string | null;
+        };
+        Document: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            org_id: string;
+            /** Format: uuid */
+            project_id: string;
+            title: string;
+            version: components["schemas"]["DocumentVersion"];
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            updated_at: components["schemas"]["Timestamp"];
+            can_edit: boolean;
+            /** Format: uuid */
+            source_result_id: string | null;
+            source_payload_sha256: string | null;
+            markdown: string;
+        };
+        DocumentList: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            items: components["schemas"]["DocumentSummary"][];
+            next_cursor: string | null;
+        };
+        RevisionSummary: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            version: components["schemas"]["DocumentVersion"];
+            title: string;
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            restored_from: number | null;
+        };
+        Revision: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            version: components["schemas"]["DocumentVersion"];
+            title: string;
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            restored_from: number | null;
+            markdown: string;
+        };
+        RevisionList: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            items: components["schemas"]["RevisionSummary"][];
+            next_before: number | null;
         };
         Organization: {
             /** Format: uuid */
@@ -2462,6 +2682,12 @@ export interface components {
         Limit: number;
         /** @description Opaque keyset cursor from `next_cursor`. Not a stable export cursor across deletions. */
         Cursor: string;
+        DocumentCursor: string;
+        DocumentTitleQuery: string;
+        ExpectedDocumentVersion: components["schemas"]["DocumentVersion"];
+        BeforeDocumentVersion: components["schemas"]["DocumentVersion"];
+        DocumentId: string;
+        DocumentVersionPath: components["schemas"]["DocumentVersion"];
         /**
          * @description Client-generated UUID that makes a create safe to retry after a lost response. Scoped to the
          *     principal. Recommended for every create; without it a retried create can produce a duplicate.
@@ -3522,6 +3748,308 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listDocuments: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                cursor?: components["parameters"]["DocumentCursor"];
+                title?: components["parameters"]["DocumentTitleQuery"];
+            };
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated UUID that makes a create safe to retry after a lost response. Scoped to the
+                 *     principal. Recommended for every create; without it a retried create can produce a duplicate.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentCreate"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Document created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    saveDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentSave"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteDocument: {
+        parameters: {
+            query: {
+                expected_version: components["parameters"]["ExpectedDocumentVersion"];
+            };
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document deleted. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listDocumentVersions: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                before?: components["parameters"]["BeforeDocumentVersion"];
+            };
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    restoreDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRestore"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportDocument: {
+        parameters: {
+            query?: {
+                format?: "markdown" | "docx" | "pdf";
+            };
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                    "application/pdf": string;
+                    "text/markdown": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["InvalidRequest"];
             503: components["responses"]["Unavailable"];
         };

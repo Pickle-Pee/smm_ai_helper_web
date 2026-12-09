@@ -34,6 +34,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   env: {
     CABINET_ENABLED: process.env.CABINET_ENABLED === "true" ? "true" : "false",
+    DOCUMENTS_UI_ENABLED: process.env.DOCUMENTS_UI_ENABLED === "true" ? "true" : "false",
     WORKSPACE_UI_ENABLED: process.env.WORKSPACE_UI_ENABLED === "true" ? "true" : "false",
     WORKSPACE_IMAGES_UI_ENABLED: process.env.WORKSPACE_IMAGES_UI_ENABLED === "true" ? "true" : "false",
     EMAIL_AUTH_UI_ENABLED: process.env.EMAIL_AUTH_UI_ENABLED === "true" ? "true" : "false",

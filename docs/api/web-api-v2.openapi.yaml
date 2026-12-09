@@ -52,6 +52,8 @@ tags:
     description: Tenant boundary. Internal beta = one personal organization per user.
   - name: projects
     description: SaaS projects and their brand (`project_brands`), separate from the legacy Telegram `brand_profiles`.
+  - name: documents
+    description: Versioned documents and Markdown export for authenticated projects.
   - name: workspace
     description: Threads, AI requests, execution state and recovery.
   - name: results
@@ -122,6 +124,10 @@ x-error-catalog:
     status: 409
     retry: never
     meaning: 'expected_version does not match the stored project or brand version; reload and re-apply.'
+  stale_document:
+    status: 409
+    retry: never
+    meaning: 'The expected version differs from the stored document version.'
   idempotency_conflict:
     status: 409
     retry: never
@@ -1348,6 +1354,306 @@ paths:
         '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/projects/{project_id}/documents:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+    get:
+      tags: [documents]
+      operationId: listDocuments
+      summary: List a project's documents
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      description: >-
+        Documents are ordered by update time, newest first. Title search is case-insensitive.
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/DocumentCursor'}
+        - {$ref: '#/components/parameters/DocumentTitleQuery'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentList'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+    post:
+      tags: [documents]
+      operationId: createDocument
+      summary: Create a project document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        Replaying the same Idempotency-Key and payload returns the existing document. A source must be a supported result in the same project.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [idempotency_conflict, result_format_unsupported], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable, result_corrupted]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentCreate'}
+      responses:
+        '201':
+          description: Document created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '200':
+          description: Idempotent replay.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [documents]
+      operationId: getDocument
+      summary: Read the current document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+    put:
+      tags: [documents]
+      operationId: saveDocument
+      summary: Save the next document revision
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        The expected version prevents lost updates.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [stale_document], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentSave'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+    delete:
+      tags: [documents]
+      operationId: deleteDocument
+      summary: Soft-delete a document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        An already deleted document with the same version can be deleted again.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [stale_document], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - {$ref: '#/components/parameters/ExpectedDocumentVersion'}
+      responses:
+        '204':
+          description: Document deleted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/versions:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [documents]
+      operationId: listDocumentVersions
+      summary: List document revisions
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      description: >-
+        Revisions are ordered newest first.
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/BeforeDocumentVersion'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RevisionList'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/versions/{version}:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+      - {$ref: '#/components/parameters/DocumentVersionPath'}
+    get:
+      tags: [documents]
+      operationId: getDocumentVersion
+      summary: Read a document revision
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Revision'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/versions/{version}/restore:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+      - {$ref: '#/components/parameters/DocumentVersionPath'}
+    post:
+      tags: [documents]
+      operationId: restoreDocumentVersion
+      summary: Restore a document revision
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        Restores an older revision by appending a new revision.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [stale_document], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentRestore'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/export:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [documents]
+      operationId: exportDocument
+      summary: Download the current document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      description: >-
+        Returns an attachment in the requested format. Markdown is the default.
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - in: query
+          name: format
+          schema: {type: string, enum: [markdown, docx, pdf], default: markdown}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Content-Disposition: {schema: {type: string}}
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: {type: string, format: binary}
+            application/pdf:
+              schema: {type: string, format: binary}
+            text/markdown:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/projects/{project_id}/threads:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -2235,6 +2541,42 @@ components:
       in: query
       description: Opaque keyset cursor from `next_cursor`. Not a stable export cursor across deletions.
       schema: {type: string, minLength: 1, maxLength: 512, pattern: '^[A-Za-z0-9_-]+$'}
+    DocumentCursor:
+      in: query
+      name: cursor
+      required: false
+      schema: {type: string, maxLength: 512, pattern: '^[A-Za-z0-9_-]+$'}
+
+    DocumentTitleQuery:
+      in: query
+      name: title
+      required: false
+      schema: {type: string, maxLength: 200}
+
+    ExpectedDocumentVersion:
+      in: query
+      name: expected_version
+      required: true
+      schema: {$ref: '#/components/schemas/DocumentVersion'}
+
+    BeforeDocumentVersion:
+      in: query
+      name: before
+      required: false
+      schema: {$ref: '#/components/schemas/DocumentVersion'}
+
+    DocumentId:
+      in: path
+      name: document_id
+      required: true
+      schema: {type: string, format: uuid}
+
+    DocumentVersionPath:
+      in: path
+      name: version
+      required: true
+      schema: {$ref: '#/components/schemas/DocumentVersion'}
+
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -2426,6 +2768,7 @@ components:
         - thread_busy
         - stale_thread
         - stale_project
+        - stale_document
         - idempotency_conflict
         - confirmation_changed
         - confirmation_unavailable
@@ -2763,11 +3106,131 @@ components:
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}
         email_login: {type: boolean, description: '`WEB_EMAIL_LOGIN_ENABLED` (B2e). False in the internal technical beta.'}
         brand_reimport: {type: boolean, description: '`WEB_BRAND_REIMPORT_ENABLED`. False until OQ-1 is decided.'}
-        documents: {type: boolean, description: Always false in this contract; the Documents section stays mock-only.}
+        documents: {type: boolean, description: True when WEB_DOCUMENTS_ENABLED enables the authenticated document workspace.}
 
     # ------------------------------------------------------------------
     # Organizations & projects (proposed)
     # ------------------------------------------------------------------
+    DocumentVersion:
+      x-status: proposed
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+
+    DocumentCreate:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        markdown: {type: string, maxLength: 100000, default: ''}
+        source_result_id: {type: [string, 'null'], format: uuid}
+
+    DocumentSave:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [title, markdown, expected_version]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        markdown: {type: string, maxLength: 100000}
+        expected_version: {$ref: '#/components/schemas/DocumentVersion'}
+
+    DocumentRestore:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version: {$ref: '#/components/schemas/DocumentVersion'}
+
+    DocumentSummary:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, id, org_id, project_id, title, version, created_by, created_at, updated_at, can_edit, source_result_id, source_payload_sha256]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        id: {type: string, format: uuid}
+        org_id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 200}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+        can_edit: {type: boolean}
+        source_result_id: {type: [string, 'null'], format: uuid}
+        source_payload_sha256: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+
+    Document:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, id, org_id, project_id, title, version, created_by, created_at, updated_at, can_edit, source_result_id, source_payload_sha256, markdown]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        id: {type: string, format: uuid}
+        org_id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 200}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+        can_edit: {type: boolean}
+        source_result_id: {type: [string, 'null'], format: uuid}
+        source_payload_sha256: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+        markdown: {type: string, maxLength: 100000}
+
+    DocumentList:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, items, next_cursor]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        items: {type: array, items: {$ref: '#/components/schemas/DocumentSummary'}}
+        next_cursor: {type: [string, 'null']}
+
+    RevisionSummary:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, version, title, created_by, created_at, restored_from]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        title: {type: string, minLength: 1, maxLength: 200}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        restored_from: {type: [integer, 'null'], minimum: 1, maximum: 9007199254740991}
+
+    Revision:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, version, title, created_by, created_at, restored_from, markdown]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        title: {type: string, minLength: 1, maxLength: 200}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        restored_from: {type: [integer, 'null'], minimum: 1, maximum: 9007199254740991}
+        markdown: {type: string, maxLength: 100000}
+
+    RevisionList:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, items, next_before]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        items: {type: array, items: {$ref: '#/components/schemas/RevisionSummary'}}
+        next_before: {type: [integer, 'null'], minimum: 1, maximum: 9007199254740991}
+
     Organization:
       x-status: proposed
       type: object

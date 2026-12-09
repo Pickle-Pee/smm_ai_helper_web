@@ -15,8 +15,8 @@ export const primaryNav: NavItem[] = [
   { href: "/documents", label: "Документы", short: "Файлы", icon: Files },
 ];
 
-export function cabinetNav(workspaceAvailable: boolean): NavItem[] {
-  return primaryNav.filter(({ href }) => href !== "/documents" && (href !== "/workspace" || workspaceAvailable));
+export function cabinetNav(workspaceAvailable: boolean, documentsAvailable = false): NavItem[] {
+  return primaryNav.filter(({ href }) => (href !== "/documents" || documentsAvailable) && (href !== "/workspace" || workspaceAvailable));
 }
 
 export const settingsNav: NavItem = { href: "/settings", label: "Настройки", short: "Настройки", icon: Settings };

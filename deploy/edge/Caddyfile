@@ -48,6 +48,26 @@
 		method PATCH DELETE
 		path_regexp workspace_thread_manage ^/api/v2/threads/[0-9a-fA-F-]{36}$
 	}
+	@documents_list {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method GET POST
+		path_regexp documents_list ^/api/v2/projects/[0-9a-fA-F-]{36}/documents$
+	}
+	@document_detail {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method GET PUT DELETE
+		path_regexp document_detail ^/api/v2/documents/[0-9a-fA-F-]{36}$
+	}
+	@document_read {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path_regexp document_read ^/api/v2/documents/[0-9a-fA-F-]{36}/(versions(/[1-9][0-9]{0,15})?|export)$
+	}
+	@document_restore {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method POST
+		path_regexp document_restore ^/api/v2/documents/[0-9a-fA-F-]{36}/versions/[1-9][0-9]{0,15}/restore$
+	}
 	@private path /api/v2 /api/v2/* /v2 /v2/* /internal /internal/* /api/internal /api/internal/*
 
 	log_skip @private
@@ -105,6 +125,35 @@
 		}
 
 		handle @workspace_thread_manage {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @documents_list {
+			uri strip_prefix /api
+			request_body {
+				max_size 610000
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @document_detail {
+			uri strip_prefix /api
+			request_body {
+				max_size 610000
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @document_read {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @document_restore {
 			uri strip_prefix /api
 			request_body {
 				max_size 4096

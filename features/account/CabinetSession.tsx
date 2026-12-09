@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
+import { clearDocumentDrafts } from "@/features/documents/drafts";
 import type { Me } from "@/lib/api/v2/types";
 import { clearPendingRequestsForUser } from "@/lib/api/v2/pending-store";
 import { LOGIN_PATH } from "@/lib/cabinet-mode";
@@ -66,7 +67,10 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   async function logout() {
     await api.getCsrfToken();
     await api.logout();
-    if (me) await clearPendingRequestsForUser(String(me.user.id)).catch(() => undefined);
+    if (me) {
+      clearDocumentDrafts(me.user.id);
+      await clearPendingRequestsForUser(String(me.user.id)).catch(() => undefined);
+    }
     endSession();
   }
 

@@ -9,7 +9,8 @@ import { useCabinetSession } from "@/features/account/CabinetSession";
 import { useCabinetProjects } from "@/features/projects/cabinet";
 import { selectPendingRequestStore, webLocksThreadLock } from "@/lib/api/v2/pending-store";
 import { scopeOf } from "@/lib/api/v2/pending-store-idb";
-import { WORKSPACE_IMAGES_UI_ENABLED } from "@/lib/cabinet-mode";
+import { DOCUMENTS_UI_ENABLED, WORKSPACE_IMAGES_UI_ENABLED } from "@/lib/cabinet-mode";
+import { SaveResultDocument } from "@/features/documents/SaveResultDocument";
 import { WorkspaceScreen } from "./WorkspaceView";
 import { WorkspaceMentor } from "./components/WorkspaceMentor";
 import { WorkspaceV2Controller } from "./v2/controller";
@@ -64,6 +65,9 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
           selectedProjectId={selectedProjectId}
           selectProject={selectProject}
           imagesEnabled={WORKSPACE_IMAGES_UI_ENABLED}
+          renderDocument={DOCUMENTS_UI_ENABLED && me.features.documents ? (projectId, message) =>
+            message.result.status === "available" ? <SaveResultDocument projectId={projectId} orgId={orgId} messageId={message.id} result={message.result} /> : null
+            : undefined}
           renderMentor={me.features.mentor ? (messageId) => <WorkspaceMentor api={api} messageId={messageId} /> : undefined}
         />
       </ToastProvider>

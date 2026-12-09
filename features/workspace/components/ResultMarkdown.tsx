@@ -9,7 +9,7 @@ export function ResultSourceLink({ url, children }: { url?: string | null; child
   return <a href={href} target="_blank" rel="noopener noreferrer" className={styles.sourceLink}>{children}</a>;
 }
 
-function httpsSourceUrl(value: string): string | undefined {
+export function httpsSourceUrl(value: string): string | undefined {
   if (!/^https:\/\//i.test(value)) return;
   try {
     const url = new URL(value);

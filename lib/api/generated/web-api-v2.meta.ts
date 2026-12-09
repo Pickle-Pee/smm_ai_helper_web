@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 118cca0aaa304ea6b2454178a8952b8d5c3fc6ea4beabcd91992980385e3146d).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 2927f1eb63a0938b2ad43bee4466295608373d60ede3116eb2dcf78e0376882a).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "118cca0aaa304ea6b2454178a8952b8d5c3fc6ea4beabcd91992980385e3146d",
+  specSha256: "2927f1eb63a0938b2ad43bee4466295608373d60ede3116eb2dcf78e0376882a",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -28,6 +28,7 @@ export const ERROR_CATALOG = {
   thread_busy: { status: 409, retry: "after_delay" },
   stale_thread: { status: 409, retry: "never" },
   stale_project: { status: 409, retry: "never" },
+  stale_document: { status: 409, retry: "never" },
   idempotency_conflict: { status: 409, retry: "never" },
   confirmation_changed: { status: 409, retry: "never" },
   confirmation_unavailable: { status: 409, retry: "never" },
@@ -83,6 +84,15 @@ export const OPERATIONS = {
   getProjectBrand: { method: "GET", path: "/v2/projects/{project_id}/brand", status: "proposed", unsafe: false },
   updateProjectBrand: { method: "PATCH", path: "/v2/projects/{project_id}/brand", status: "proposed", unsafe: true },
   importTelegramBrand: { method: "POST", path: "/v2/projects/{project_id}/brand/import-telegram", status: "proposed", unsafe: true },
+  listDocuments: { method: "GET", path: "/v2/projects/{project_id}/documents", status: "proposed", unsafe: false },
+  createDocument: { method: "POST", path: "/v2/projects/{project_id}/documents", status: "proposed", unsafe: true },
+  getDocument: { method: "GET", path: "/v2/documents/{document_id}", status: "proposed", unsafe: false },
+  saveDocument: { method: "PUT", path: "/v2/documents/{document_id}", status: "proposed", unsafe: true },
+  deleteDocument: { method: "DELETE", path: "/v2/documents/{document_id}", status: "proposed", unsafe: true },
+  listDocumentVersions: { method: "GET", path: "/v2/documents/{document_id}/versions", status: "proposed", unsafe: false },
+  getDocumentVersion: { method: "GET", path: "/v2/documents/{document_id}/versions/{version}", status: "proposed", unsafe: false },
+  restoreDocumentVersion: { method: "POST", path: "/v2/documents/{document_id}/versions/{version}/restore", status: "proposed", unsafe: true },
+  exportDocument: { method: "GET", path: "/v2/documents/{document_id}/export", status: "proposed", unsafe: false },
   listThreads: { method: "GET", path: "/v2/projects/{project_id}/threads", status: "proposed", unsafe: false },
   createThread: { method: "POST", path: "/v2/projects/{project_id}/threads", status: "proposed", unsafe: true },
   getThread: { method: "GET", path: "/v2/threads/{thread_id}", status: "proposed", unsafe: false },
