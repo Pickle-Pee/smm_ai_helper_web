@@ -714,6 +714,7 @@ function ThreadMessages({
 function MessageView({ message, fixture, onReopen, clarification, mentor, documentAction }: {
   message: ThreadMessageView; fixture: boolean; onReopen?: () => void; clarification: ReactNode; mentor?: ReactNode; documentAction?: ReactNode;
 }) {
+  const source = message.sourceChannel === "telegram" ? <span className={styles.messageSource}>Telegram</span> : null;
   if (message.role === "user") {
     return (
       <div className={styles.userMessage}>
@@ -733,6 +734,7 @@ function MessageView({ message, fixture, onReopen, clarification, mentor, docume
         </div>
         <div className={styles.messageMeta}>
           <span>{message.author.isSelf ? "Вы" : (message.author.displayName ?? "Участник")}</span>
+          {source}
           <time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
         </div>
       </div>
@@ -744,6 +746,7 @@ function MessageView({ message, fixture, onReopen, clarification, mentor, docume
       <div className={styles.aiHeader}>
         <LogoMark size={26} />
         <span className={styles.aiName}>Brenvio Copilot</span>
+        {source}
         {fixture && <Badge tone="outline" size="sm" icon={FlaskConical} title={FIXTURE_LABEL}>
           Тестовые данные
         </Badge>}

@@ -3888,6 +3888,7 @@ components:
         thread_id: {type: string, format: uuid}
         seq: {type: integer, format: int64, minimum: 1}
         role: {type: string, const: user}
+        source_channel: {type: string, enum: [web, telegram], description: Stored channel of the request. Older responses can omit it.}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         author: {$ref: '#/components/schemas/UserRef'}
         request_key: {$ref: '#/components/schemas/RequestKey'}
@@ -3923,6 +3924,7 @@ components:
         thread_id: {type: string, format: uuid}
         seq: {type: integer, format: int64, minimum: 1}
         role: {type: string, const: assistant}
+        source_channel: {type: string, enum: [web, telegram], description: Stored channel of the request. Older responses can omit it.}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         reply_to: {type: string, format: uuid, description: Id of the user message this replies to.}
         request_key: {$ref: '#/components/schemas/RequestKey'}

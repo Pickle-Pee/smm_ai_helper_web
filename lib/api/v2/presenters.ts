@@ -171,6 +171,7 @@ export type ThreadMessageView =
       id: string;
       seq: number;
       createdAt: string;
+      sourceChannel: "web" | "telegram";
       text: string;
       revision: number;
       isLatestRevision: boolean;
@@ -187,6 +188,7 @@ export type ThreadMessageView =
       id: string;
       seq: number;
       createdAt: string;
+      sourceChannel: "web" | "telegram";
       replyTo: string;
       revision: number;
       result: ResultView;
@@ -199,6 +201,7 @@ export function presentThreadMessage(message: Schemas["ThreadMessage"]): ThreadM
       id: message.id,
       seq: message.seq,
       createdAt: message.created_at,
+      sourceChannel: message.source_channel ?? "web",
       replyTo: message.reply_to,
       revision: message.revision,
       result: presentAssistantMessage(message),
@@ -212,6 +215,7 @@ export function presentThreadMessage(message: Schemas["ThreadMessage"]): ThreadM
     id: message.id,
     seq: message.seq,
     createdAt: message.created_at,
+    sourceChannel: message.source_channel ?? "web",
     text: message.text,
     revision: message.revision,
     isLatestRevision: message.is_latest_revision,

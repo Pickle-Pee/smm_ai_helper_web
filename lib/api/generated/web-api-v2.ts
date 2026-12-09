@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 56dcec1cf85df32ae056b146b1c361ca946e03b1b790e8a7d903ff17772d81c7).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 fd5752dc72753e4fc9b00fda1d7c84611b4e1f2946a9f003910f4a08fea6624c).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -1900,6 +1900,11 @@ export interface components {
              * @enum {string}
              */
             role: "user";
+            /**
+             * @description Stored channel of the request. Older responses can omit it.
+             * @enum {string}
+             */
+            source_channel?: "web" | "telegram";
             created_at: components["schemas"]["Timestamp"];
             author: components["schemas"]["UserRef"];
             request_key: components["schemas"]["RequestKey"];
@@ -1933,6 +1938,11 @@ export interface components {
              * @enum {string}
              */
             role: "assistant";
+            /**
+             * @description Stored channel of the request. Older responses can omit it.
+             * @enum {string}
+             */
+            source_channel?: "web" | "telegram";
             created_at: components["schemas"]["Timestamp"];
             /**
              * Format: uuid
