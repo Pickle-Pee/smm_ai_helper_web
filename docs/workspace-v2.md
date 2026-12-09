@@ -157,3 +157,9 @@ thread (`setThreadScenario`): direct, module, workflow, needs-input, failed, blo
 No real sessions, so no durable pending store in the app; fixture data and unconfirmed requests reset on reload; no
 thread deletion (not in `WebApiV2`); no web chat (`kind: "chat"` disabled); Documents, teams and plans stay mock;
 Documents still show the legacy dataset. The authenticated Workspace uses the flag described above.
+
+## Доступ к сохранённому диалогу из Telegram
+
+В личном активном проекте автор может открыть сохранённый диалог для привязанного Telegram-аккаунта. Кабинет показывает действие при серверном `telegram_thread_sharing` и использует авторизованный GET, PUT и DELETE маршрута `/v2/threads/{thread_id}/telegram-share`. Бэкенд повторно проверяет email-сессию и живую привязку. Команды `/webthreads` и `/webthread` в боте читают сохранённую историю. При отзыве доступа исходный диалог остаётся в Web.
+
+Включать после развёртывания совместимой версии бэкенда и проверки существующего `WORKSPACE_EDGE_ENABLED`. Серверный флаг `WEB_SHARED_HISTORY_ENABLED` по умолчанию выключен.

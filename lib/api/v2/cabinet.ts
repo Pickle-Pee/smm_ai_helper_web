@@ -18,6 +18,7 @@ const OPERATIONS = [
 const WORKSPACE_OPERATIONS = [
   "listThreads", "createThread", "getThread", "listThreadMessages", "submitMessage", "getRequestByKey", "getMessage", "getMessageResult",
   "renameThread", "removeThread",
+  "getTelegramShare", "setTelegramShare", "removeTelegramShare",
   "getMentorExplanation", "createMentorExplanation", "listMentorQuestions", "askMentorQuestion",
 ] as const;
 

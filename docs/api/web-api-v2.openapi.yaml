@@ -1525,6 +1525,79 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/threads/{thread_id}/telegram-share:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    get:
+      tags: [workspace]
+      operationId: getTelegramShare
+      summary: Read the Telegram share for an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      responses:
+        '200':
+          description: Current status for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      tags: [workspace]
+      operationId: setTelegramShare
+      summary: Share an owned thread with the linked Telegram identity
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '200':
+          description: Current status for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [workspace]
+      operationId: removeTelegramShare
+      summary: Remove Telegram access to the owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '204':
+          description: The Telegram share is removed.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/threads/{thread_id}/messages:
     parameters:
       - $ref: '#/components/parameters/ThreadId'
@@ -2759,6 +2832,7 @@ components:
         copilot_requests: {type: boolean, description: 'Structured Copilot scenarios (strategy, competitor/positioning, calculation).'}
         mentor: {type: boolean}
         telegram_history: {type: boolean, description: True only when the principal has a Telegram identity and B11 is enabled.}
+        telegram_thread_sharing: {type: boolean, description: Availability of explicit sharing to a linked Telegram identity in this session.}
         web_chat: {type: boolean, description: '`WEB_CHAT_ENABLED`. False in the internal technical beta.'}
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}
         email_login: {type: boolean, description: '`WEB_EMAIL_LOGIN_ENABLED` (B2e). False in the internal technical beta.'}
@@ -3150,6 +3224,15 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+
+    TelegramShareState:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, active]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        active: {type: boolean}
 
     ThreadRename:
       x-status: proposed

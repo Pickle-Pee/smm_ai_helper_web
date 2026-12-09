@@ -135,6 +135,7 @@ export function presentProjectBrand(dto: ProjectBrand): BrandContextView {
 /** Thread summary for the history list (no messages: history is loaded per thread when it is opened). */
 export interface ThreadSummaryView {
   id: string;
+  createdBySelf: boolean;
   title: string;
   projectId: string;
   /** Only `copilot` threads are usable in F2; web chat is a future stage. */
@@ -150,6 +151,7 @@ export interface ThreadSummaryView {
 export function presentThreadSummary(dto: Thread): ThreadSummaryView {
   return {
     id: dto.id,
+    createdBySelf: dto.created_by.is_self,
     title: dto.title,
     projectId: dto.project_id,
     kind: dto.kind,

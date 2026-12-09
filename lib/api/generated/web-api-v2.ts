@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 118cca0aaa304ea6b2454178a8952b8d5c3fc6ea4beabcd91992980385e3146d).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 7b427687ccbe4d969e61801b53d0a6eaa33488244f4c72efdab1a3a12fb66746).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -712,6 +712,27 @@ export interface paths {
         patch: operations["renameThread"];
         trace?: never;
     };
+    "/v2/threads/{thread_id}/telegram-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        /** Read the Telegram share for an owned thread */
+        get: operations["getTelegramShare"];
+        /** Share an owned thread with the linked Telegram identity */
+        put: operations["setTelegramShare"];
+        post?: never;
+        /** Remove Telegram access to the owned thread */
+        delete: operations["removeTelegramShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/threads/{thread_id}/messages": {
         parameters: {
             query?: never;
@@ -1287,6 +1308,8 @@ export interface components {
             mentor: boolean;
             /** @description True only when the principal has a Telegram identity and B11 is enabled. */
             telegram_history: boolean;
+            /** @description Availability of explicit sharing to a linked Telegram identity in this session. */
+            telegram_thread_sharing?: boolean;
             /** @description `WEB_CHAT_ENABLED`. False in the internal technical beta. */
             web_chat: boolean;
             /** @description B10. False in the internal technical beta. */
@@ -1554,6 +1577,10 @@ export interface components {
             kind: components["schemas"]["ThreadKind"];
             /** @description Optional. Without it the server derives a bounded title from the first message. */
             title?: string;
+        };
+        TelegramShareState: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            active: boolean;
         };
         ThreadRename: {
             title: string;
@@ -3695,6 +3722,91 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current status for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setTelegramShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current status for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeTelegramShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Telegram share is removed. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["InvalidRequest"];
             503: components["responses"]["Unavailable"];
         };

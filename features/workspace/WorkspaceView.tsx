@@ -15,7 +15,7 @@ import { useAccount } from "@/features/account/store";
 import { useLegacyDemoProjects } from "@/features/projects/store";
 import { threadAttention, useProjectContext } from "@/features/projects/context";
 import type { SubmitScenario } from "@/lib/api/v2/fixture-client";
-import type { ThreadMessageView } from "@/lib/api/v2/presenters";
+import type { ThreadMessageView, ThreadSummaryView } from "@/lib/api/v2/presenters";
 import { formatTime, quoted } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import type { ID, ScenarioId } from "@/lib/types";
@@ -60,12 +60,13 @@ interface PreviewWorkspace {
   account: Pick<ReturnType<typeof useAccount>, "demoView" | "setDemoView">;
 }
 
-export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor }: {
+export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor, renderThreadShare }: {
   selectedProjectId: string | null;
   selectProject: (id: string | null) => void;
   preview?: PreviewWorkspace;
   imagesEnabled?: boolean;
   renderMentor?: (messageId: string) => ReactNode;
+  renderThreadShare?: (thread: ThreadSummaryView) => ReactNode;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -324,6 +325,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
             </div>
           </div>
           <div className={styles.chatActions}>
+            {!fixture && summary && renderThreadShare?.(summary)}
             {!fixture && controller && summary && (summary.canRename || summary.canRemove) && (
               <ThreadActions key={summary.id} thread={summary} controller={controller} onRemoved={() => {
                 if (displayedThreadId.current === summary.id) {

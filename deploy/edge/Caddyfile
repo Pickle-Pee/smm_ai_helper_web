@@ -43,6 +43,11 @@
 		method POST
 		path_regexp workspace_write ^/api/v2/(projects/[0-9a-fA-F-]{36}/threads|threads/[0-9a-fA-F-]{36}/messages|messages/[0-9a-fA-F-]{36}/mentor(/questions)?)$
 	}
+	@workspace_telegram_share {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
+		method GET PUT DELETE
+		path_regexp workspace_telegram_share ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-share$
+	}
 	@workspace_thread_manage {
 		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
 		method PATCH DELETE
@@ -102,6 +107,14 @@
 					response_header_timeout 330s
 				}
 			}
+		}
+
+		handle @workspace_telegram_share {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
 		}
 
 		handle @workspace_thread_manage {

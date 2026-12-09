@@ -320,6 +320,20 @@ export class WebApiV2Client implements WebApiV2 {
     return (await this.call<Thread>("getThread", { path: { thread_id: threadId }, signal: options?.signal })).data;
   }
 
+  async getTelegramShare(threadId: string, options?: CallOptions): Promise<Schemas["TelegramShareState"]> {
+    return (await this.call<Schemas["TelegramShareState"]>("getTelegramShare", {
+      path: { thread_id: threadId }, signal: options?.signal,
+    })).data;
+  }
+
+  async setTelegramShare(threadId: string): Promise<Schemas["TelegramShareState"]> {
+    return (await this.call<Schemas["TelegramShareState"]>("setTelegramShare", { path: { thread_id: threadId } })).data;
+  }
+
+  async removeTelegramShare(threadId: string): Promise<void> {
+    await this.call<void>("removeTelegramShare", { path: { thread_id: threadId }, expect: "empty" });
+  }
+
   async renameThread(threadId: string, body: Schemas["ThreadRename"]): Promise<Thread> {
     return (await this.call<Thread>("renameThread", { path: { thread_id: threadId }, body })).data;
   }
