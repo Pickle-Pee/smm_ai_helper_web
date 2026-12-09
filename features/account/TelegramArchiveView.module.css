@@ -37,3 +37,12 @@
 .brand dt {
   font-weight: 600;
 }
+
+.originOptions {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.originOptions :is(button, a) {
+  justify-self: start;
+}

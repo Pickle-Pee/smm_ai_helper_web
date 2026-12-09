@@ -1928,6 +1928,108 @@ paths:
         '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/projects/{project_id}/telegram-origin:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+    get:
+      tags: [workspace]
+      operationId: getTelegramOriginEligibility
+      summary: Check whether a native Telegram conversation can join a project
+      description: >-
+        A current verified Telegram link, an eligible accepted conversation, and an active owned personal project with brand context are required.
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      parameters:
+        - name: source_public_id
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/TelegramConversationPublicId'}
+      responses:
+        '200':
+          description: The authorized result.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramOriginEligibility'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    post:
+      tags: [workspace]
+      operationId: attachTelegramOrigin
+      summary: Attach and approve continuation from a native Telegram conversation
+      description: >-
+        Explicit approval attaches a canonical Workspace thread and enables Telegram read and continuation access for the current link. Replaying a known attachment returns the same thread while keeping any revocation in force.
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TelegramOriginAttach'}
+      responses:
+        '200':
+          description: The authorized result.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramOriginAttachment'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/threads/{thread_id}/telegram-origin:
+    parameters:
+      - {$ref: '#/components/parameters/ThreadId'}
+    get:
+      tags: [workspace]
+      operationId: getTelegramOriginHistory
+      summary: Read the canonical thread's native Telegram history
+      description: >-
+        Server-authorized read-only history. The source prefix is unavailable after revocation, unlink, or a change in the write grant.
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+        - name: before_id
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 2147483647}
+      responses:
+        '200':
+          description: The authorized result.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramOriginHistory'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/threads/{thread_id}/telegram-continuation:
     parameters:
       - $ref: '#/components/parameters/ThreadId'
@@ -3322,10 +3424,11 @@ components:
       properties:
         copilot_requests: {type: boolean, description: 'Structured Copilot scenarios (strategy, competitor/positioning, calculation).'}
         mentor: {type: boolean}
-        telegram_history: {type: boolean, description: True only when the principal has a Telegram identity and B11 is enabled.}
+        telegram_history: {type: boolean, description: Availability of archive reads for a verified email session when archive and account-link routes are enabled. Archive reads also check the live Telegram link.}
         usage: {type: boolean, description: Availability of tracked Workspace usage.}
         telegram_thread_sharing: {type: boolean, description: Availability of explicit sharing to a linked Telegram identity in this session.}
         telegram_thread_continuation: {type: boolean, description: Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false.}
+        telegram_origin_continuation: {type: boolean, description: Availability of explicit native Telegram conversation attachment in this verified email session. Treat an absent value as false.}
         web_chat: {type: boolean, description: True when authenticated Workspace and the approved dialogue runtime are both available.}
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}
         email_login: {type: boolean, description: '`WEB_EMAIL_LOGIN_ENABLED` (B2e). False in the internal technical beta.'}
@@ -3813,6 +3916,7 @@ components:
         id: {type: string, format: uuid}
         org_id: {type: string, format: uuid}
         project_id: {type: string, format: uuid}
+        origin_channel: {type: string, enum: [web, telegram], description: Stored origin of the thread. Omitted on older servers.}
         kind: {$ref: '#/components/schemas/ThreadKind'}
         title: {type: string, minLength: 1, maxLength: 200}
         created_by: {$ref: '#/components/schemas/UserRef'}
@@ -3837,6 +3941,72 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+
+    TelegramConversationPublicId:
+      x-status: proposed
+      type: string
+      pattern: '^c:[0-9]{1,19}$'
+
+    TelegramOriginAttach:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [source_public_id, confirm]
+      properties:
+        source_public_id: {$ref: '#/components/schemas/TelegramConversationPublicId'}
+        confirm: {type: boolean, const: true}
+
+    TelegramOriginEligibility:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, eligible, thread_id]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        eligible: {type: boolean, const: true}
+        thread_id: {type: [string, 'null'], format: uuid}
+
+    TelegramOriginAttachment:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, id, origin_channel]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        id: {type: string, format: uuid}
+        origin_channel: {type: string, const: telegram}
+
+    TelegramOriginMessage:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [id, role, text]
+      properties:
+        id: {type: integer, minimum: 1, maximum: 2147483647}
+        role: {type: string, enum: [user, assistant]}
+        text: {type: string}
+
+    TelegramOriginHistory:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, thread_id, source_public_id, source_author, items, previous_before_id]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        thread_id: {type: string, format: uuid}
+        source_public_id: {$ref: '#/components/schemas/TelegramConversationPublicId'}
+        source_author:
+          type: object
+          additionalProperties: false
+          required: [id, display_name]
+          properties:
+            id: {type: integer, minimum: 1}
+            display_name: {type: [string, 'null']}
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/TelegramOriginMessage'}
+        previous_before_id: {type: [integer, 'null'], minimum: 1, maximum: 2147483647}
 
     TelegramShareState:
       x-status: proposed

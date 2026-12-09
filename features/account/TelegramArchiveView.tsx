@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
+import { WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import type { Schemas } from "@/lib/api/v2/types";
+import { TelegramOriginAttach } from "./TelegramOriginAttach";
 import { useCabinetSession } from "./CabinetSession";
 import styles from "./TelegramArchiveView.module.css";
 
@@ -81,6 +83,8 @@ export function TelegramArchiveView() {
             const isConversation = item.source_type === "legacy" || item.source_type === "conversation";
             const isOpen = selected?.id === item.public_id && selected.type === "main";
             const discussionOpen = selected?.id === item.public_id && selected.type === "discussion";
+            const canCheckOrigin = WORKSPACE_UI_ENABLED && me.features.telegram_origin_continuation &&
+              item.source_type === "conversation" && /^c:[0-9]{1,19}$/.test(item.public_id);
             return (
               <li key={item.public_id}>
                 <Card padded>
@@ -100,6 +104,7 @@ export function TelegramArchiveView() {
                     )}
                   </div>
                   {isOpen && (isConversation ? <Conversation publicId={item.public_id} /> : <SavedResult publicId={item.public_id} />)}
+                  {isOpen && canCheckOrigin && <TelegramOriginAttach sourceId={item.public_id} title={item.title} />}
                   {discussionOpen && <Discussion publicId={item.public_id} />}
                 </Card>
               </li>

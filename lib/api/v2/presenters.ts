@@ -138,6 +138,7 @@ export interface ThreadSummaryView {
   createdBySelf: boolean;
   title: string;
   projectId: string;
+  originChannel: "web" | "telegram";
   /** Only `copilot` threads are usable in F2; web chat is a future stage. */
   kind: Thread["kind"];
   createdAt: string;
@@ -154,6 +155,7 @@ export function presentThreadSummary(dto: Thread): ThreadSummaryView {
     createdBySelf: dto.created_by.is_self,
     title: dto.title,
     projectId: dto.project_id,
+    originChannel: dto.origin_channel ?? "web",
     kind: dto.kind,
     createdAt: dto.created_at,
     updatedAt: dto.updated_at,

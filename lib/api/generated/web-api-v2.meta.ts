@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 722c76f55b0c5610554ea463393e0c95f10db555da8fd2e8f84b45c4b5d5e74b).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 3ba9a59c3217eef8f79f4cb3e3391bfd43a5ad91a659ad9cd82c29dbbee6872b).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "722c76f55b0c5610554ea463393e0c95f10db555da8fd2e8f84b45c4b5d5e74b",
+  specSha256: "3ba9a59c3217eef8f79f4cb3e3391bfd43a5ad91a659ad9cd82c29dbbee6872b",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -102,6 +102,9 @@ export const OPERATIONS = {
   getTelegramShare: { method: "GET", path: "/v2/threads/{thread_id}/telegram-share", status: "proposed", unsafe: false },
   setTelegramShare: { method: "PUT", path: "/v2/threads/{thread_id}/telegram-share", status: "proposed", unsafe: true },
   removeTelegramShare: { method: "DELETE", path: "/v2/threads/{thread_id}/telegram-share", status: "proposed", unsafe: true },
+  getTelegramOriginEligibility: { method: "GET", path: "/v2/projects/{project_id}/telegram-origin", status: "proposed", unsafe: false },
+  attachTelegramOrigin: { method: "POST", path: "/v2/projects/{project_id}/telegram-origin", status: "proposed", unsafe: true },
+  getTelegramOriginHistory: { method: "GET", path: "/v2/threads/{thread_id}/telegram-origin", status: "proposed", unsafe: false },
   getTelegramContinuation: { method: "GET", path: "/v2/threads/{thread_id}/telegram-continuation", status: "proposed", unsafe: false },
   setTelegramContinuation: { method: "PUT", path: "/v2/threads/{thread_id}/telegram-continuation", status: "proposed", unsafe: true },
   removeTelegramContinuation: { method: "DELETE", path: "/v2/threads/{thread_id}/telegram-continuation", status: "proposed", unsafe: true },

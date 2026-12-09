@@ -57,6 +57,16 @@
 		method GET PUT DELETE
 		path_regexp workspace_telegram_continuation ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-continuation$
 	}
+	@workspace_telegram_origin_attach {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED:false}" == "true"`
+		method GET POST
+		path_regexp workspace_telegram_origin_attach ^/api/v2/projects/[0-9a-fA-F-]{36}/telegram-origin$
+	}
+	@workspace_telegram_origin_read {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path_regexp workspace_telegram_origin_read ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-origin$
+	}
 	@workspace_thread_manage {
 		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
 		method PATCH DELETE
@@ -156,6 +166,19 @@
 			request_body {
 				max_size 4096
 			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_telegram_origin_attach {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_telegram_origin_read {
+			uri strip_prefix /api
 			reverse_proxy 127.0.0.1:8000
 		}
 

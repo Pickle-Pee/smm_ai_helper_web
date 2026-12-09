@@ -5,11 +5,13 @@ import { WebApiError } from "@/lib/api/v2/errors";
 import { TelegramArchiveView } from "./TelegramArchiveView";
 
 const session = vi.hoisted(() => ({
-  me: { user: { id: 1 } },
+  me: { user: { id: 1 }, features: { telegram_origin_continuation: false } },
   api: { listTelegramHistory: vi.fn(), getTelegramArchiveConversation: vi.fn(),
     getTelegramArchiveBrand: vi.fn(), getTelegramHistoryItem: vi.fn(), getTelegramArchiveDiscussion: vi.fn() },
 }));
 vi.mock("./CabinetSession", () => ({ useCabinetSession: () => session }));
+vi.mock("./TelegramOriginAttach", () => ({ TelegramOriginAttach: () => <button>Продолжить в AI Workspace…</button> }));
+vi.mock("@/lib/cabinet-mode", () => ({ WORKSPACE_UI_ENABLED: true }));
 
 const item = {
   public_id: "l:chat",
@@ -25,6 +27,7 @@ const page = { schema_version: "web_api.v2", next_offset: null, items: [item] };
 describe("Telegram archive", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    session.me.features.telegram_origin_continuation = false;
     session.api.getTelegramArchiveBrand.mockRejectedValue(new WebApiError({
       kind: "http", status: 404, operation: "getTelegramArchiveBrand", code: "not_found",
     }));
@@ -48,6 +51,22 @@ describe("Telegram archive", () => {
     fireEvent(window, new Event("focus"));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Подключите Telegram/);
     expect(screen.queryByText("Сохранённое сообщение")).toBeNull();
+  });
+
+  it("keeps the legacy generic conversation read-only and shows attachment only for opened native conversations", async () => {
+    session.me.features.telegram_origin_continuation = true;
+    session.api.listTelegramHistory.mockResolvedValue({
+      ...page,
+      items: [item, { ...item, public_id: "c:10342", source_type: "conversation", title: "Нативный диалог" }],
+    });
+    session.api.getTelegramArchiveConversation.mockResolvedValue({ schema_version: "web_api.v2", older_messages_omitted: false, messages: [] });
+    render(<TelegramArchiveView />);
+    const [legacy, native] = await screen.findAllByRole("button", { name: "Открыть диалог" });
+    fireEvent.click(legacy);
+    expect(screen.queryByRole("button", { name: "Продолжить в AI Workspace…" })).toBeNull();
+    fireEvent.click(native);
+    expect(screen.getByRole("button", { name: "Продолжить в AI Workspace…" })).toBeTruthy();
+    expect(session.api.getTelegramArchiveConversation).toHaveBeenLastCalledWith("c:10342", expect.anything());
   });
 
   it("uses the server-provided next offset", async () => {

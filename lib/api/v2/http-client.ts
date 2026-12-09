@@ -397,6 +397,24 @@ export class WebApiV2Client implements WebApiV2 {
     await this.call<void>("removeTelegramShare", { path: { thread_id: threadId }, expect: "empty" });
   }
 
+  async getTelegramOriginEligibility(projectId: string, sourceId: string, options?: CallOptions): Promise<Schemas["TelegramOriginEligibility"]> {
+    return (await this.call<Schemas["TelegramOriginEligibility"]>("getTelegramOriginEligibility", {
+      path: { project_id: projectId }, query: { source_public_id: sourceId }, signal: options?.signal,
+    })).data;
+  }
+
+  async attachTelegramOrigin(projectId: string, body: Schemas["TelegramOriginAttach"]): Promise<Schemas["TelegramOriginAttachment"]> {
+    return (await this.call<Schemas["TelegramOriginAttachment"]>("attachTelegramOrigin", {
+      path: { project_id: projectId }, body,
+    })).data;
+  }
+
+  async getTelegramOriginHistory(threadId: string, query?: QueryOf<"getTelegramOriginHistory">, options?: CallOptions): Promise<Schemas["TelegramOriginHistory"]> {
+    return (await this.call<Schemas["TelegramOriginHistory"]>("getTelegramOriginHistory", {
+      path: { thread_id: threadId }, query, signal: options?.signal,
+    })).data;
+  }
+
   async getTelegramContinuation(threadId: string, options?: CallOptions): Promise<Schemas["TelegramShareState"]> {
     return (await this.call<Schemas["TelegramShareState"]>("getTelegramContinuation", {
       path: { thread_id: threadId }, signal: options?.signal,

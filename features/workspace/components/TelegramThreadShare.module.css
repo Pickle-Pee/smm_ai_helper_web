@@ -13,3 +13,22 @@
 .continuation button {
   justify-self: start;
 }
+
+.sourceMessages {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.sourceMessages p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sourcePagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

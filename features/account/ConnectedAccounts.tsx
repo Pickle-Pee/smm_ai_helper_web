@@ -72,7 +72,7 @@ export function ConnectedAccounts() {
       {status?.linked === false && <ButtonLink href="/link">Подключить Telegram</ButtonLink>}
       {status?.linked && <>
         <p>Telegram подключён.</p>
-        <ButtonLink href="/telegram-archive">Открыть архив Telegram</ButtonLink>
+        {me.features.telegram_history && <ButtonLink href="/telegram-archive">Открыть архив Telegram</ButtonLink>}
         {attachedEmail ? (EMAIL_ATTACHMENT_UI_ENABLED && <ButtonLink href="/attach-email/unlink">Отключить email</ButtonLink>) : confirm ? (
           <form method="post" className={styles.authForm} onSubmit={unlink}>
             <p>Доступ через связь будет закрыт, а действующие веб-сессии завершатся.</p>

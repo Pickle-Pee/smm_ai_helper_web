@@ -801,3 +801,9 @@ dialog .threadsHead {
     margin-bottom: 0;
   }
 }
+
+.telegramActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

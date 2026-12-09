@@ -96,6 +96,28 @@ describe("WebApiV2Client — transport policy", () => {
 });
 
 describe("WebApiV2Client — CSRF", () => {
+  it("preflights Telegram origin eligibility independently and only attaches through CSRF-protected POST", async () => {
+    const eligibility = { schema_version: "web_api.v2", eligible: true, thread_id: null };
+    const attached = { schema_version: "web_api.v2", id: THREAD, origin_channel: "telegram" };
+    const history = { schema_version: "web_api.v2", thread_id: THREAD, source_public_id: "c:10342", items: [], previous_before_id: null };
+    const { fetch, calls } = fakeFetch(() => json(200, eligibility), csrf, () => json(200, attached), () => json(200, history));
+    const client = new WebApiV2Client({ fetch });
+    const body = { source_public_id: "c:10342", confirm: true } as const;
+    await expect(client.getTelegramOriginEligibility("project", body.source_public_id)).resolves.toEqual(eligibility);
+    await expect(client.attachTelegramOrigin("project", body)).resolves.toEqual(attached);
+    await expect(client.getTelegramOriginHistory(THREAD, { before_id: 8, limit: 20 })).resolves.toEqual(history);
+    expect(calls.map(({ init, url }) => [init.method, url])).toEqual([
+      ["GET", "/api/v2/projects/project/telegram-origin?source_public_id=c%3A10342"],
+      ["GET", "/api/v2/auth/csrf"],
+      ["POST", "/api/v2/projects/project/telegram-origin"],
+      ["GET", "/api/v2/threads/" + THREAD + "/telegram-origin?before_id=8&limit=20"],
+    ]);
+    expect(calls[2].body).toEqual(body);
+    expect(calls[2].headers["x-csrf-token"]).toBe(fixtures.responses.authCsrf().csrf_token);
+    expect(calls[2].init.credentials).toBe("same-origin");
+    expect(calls[2].headers["x-telegram-user-id"]).toBeUndefined();
+  });
+
   it("uses a separate authenticated endpoint for Telegram continuation consent", async () => {
     const off = { schema_version: "web_api.v2", active: false };
     const on = { ...off, active: true };

@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 722c76f55b0c5610554ea463393e0c95f10db555da8fd2e8f84b45c4b5d5e74b).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 3ba9a59c3217eef8f79f4cb3e3391bfd43a5ad91a659ad9cd82c29dbbee6872b).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -892,6 +892,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/projects/{project_id}/telegram-origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Check whether a native Telegram conversation can join a project
+         * @description A current verified Telegram link, an eligible accepted conversation, and an active owned personal project with brand context are required.
+         */
+        get: operations["getTelegramOriginEligibility"];
+        put?: never;
+        /**
+         * Attach and approve continuation from a native Telegram conversation
+         * @description Explicit approval attaches a canonical Workspace thread and enables Telegram read and continuation access for the current link. Replaying a known attachment returns the same thread while keeping any revocation in force.
+         */
+        post: operations["attachTelegramOrigin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/threads/{thread_id}/telegram-origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the canonical thread's native Telegram history
+         * @description Server-authorized read-only history. The source prefix is unavailable after revocation, unlink, or a change in the write grant.
+         */
+        get: operations["getTelegramOriginHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/threads/{thread_id}/telegram-continuation": {
         parameters: {
             query?: never;
@@ -1527,7 +1575,7 @@ export interface components {
             /** @description Structured Copilot scenarios (strategy, competitor/positioning, calculation). */
             copilot_requests: boolean;
             mentor: boolean;
-            /** @description True only when the principal has a Telegram identity and B11 is enabled. */
+            /** @description Availability of archive reads for a verified email session when archive and account-link routes are enabled. Archive reads also check the live Telegram link. */
             telegram_history: boolean;
             /** @description Availability of tracked Workspace usage. */
             usage?: boolean;
@@ -1535,6 +1583,8 @@ export interface components {
             telegram_thread_sharing?: boolean;
             /** @description Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false. */
             telegram_thread_continuation?: boolean;
+            /** @description Availability of explicit native Telegram conversation attachment in this verified email session. Treat an absent value as false. */
+            telegram_origin_continuation?: boolean;
             /** @description True when authenticated Workspace and the approved dialogue runtime are both available. */
             web_chat: boolean;
             /** @description B10. False in the internal technical beta. */
@@ -1868,6 +1918,11 @@ export interface components {
             org_id: string;
             /** Format: uuid */
             project_id: string;
+            /**
+             * @description Stored origin of the thread. Omitted on older servers.
+             * @enum {string}
+             */
+            origin_channel?: "web" | "telegram";
             kind: components["schemas"]["ThreadKind"];
             title: string;
             created_by: components["schemas"]["UserRef"];
@@ -1882,6 +1937,44 @@ export interface components {
             kind: components["schemas"]["ThreadKind"];
             /** @description Optional. Without it the server derives a bounded title from the first message. */
             title?: string;
+        };
+        TelegramConversationPublicId: string;
+        TelegramOriginAttach: {
+            source_public_id: components["schemas"]["TelegramConversationPublicId"];
+            /** @constant */
+            confirm: true;
+        };
+        TelegramOriginEligibility: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** @constant */
+            eligible: true;
+            /** Format: uuid */
+            thread_id: string | null;
+        };
+        TelegramOriginAttachment: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            origin_channel: "telegram";
+        };
+        TelegramOriginMessage: {
+            id: number;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            text: string;
+        };
+        TelegramOriginHistory: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            thread_id: string;
+            source_public_id: components["schemas"]["TelegramConversationPublicId"];
+            source_author: {
+                id: number;
+                display_name: string | null;
+            };
+            items: components["schemas"]["TelegramOriginMessage"][];
+            previous_before_id: number | null;
         };
         TelegramShareState: {
             schema_version: components["schemas"]["SchemaVersion"];
@@ -4458,6 +4551,102 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramOriginEligibility: {
+        parameters: {
+            query: {
+                source_public_id: components["schemas"]["TelegramConversationPublicId"];
+            };
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The authorized result. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramOriginEligibility"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    attachTelegramOrigin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelegramOriginAttach"];
+            };
+        };
+        responses: {
+            /** @description The authorized result. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramOriginAttachment"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramOriginHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_id?: number;
+            };
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The authorized result. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramOriginHistory"];
+                };
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];

@@ -20,6 +20,7 @@ const WORKSPACE_OPERATIONS = [
   "renameThread", "removeThread",
   "getTelegramShare", "setTelegramShare", "removeTelegramShare",
   "getTelegramContinuation", "setTelegramContinuation", "removeTelegramContinuation",
+  "getTelegramOriginEligibility", "attachTelegramOrigin", "getTelegramOriginHistory",
   "getMentorExplanation", "createMentorExplanation", "listMentorQuestions", "askMentorQuestion",
 ] as const;
 

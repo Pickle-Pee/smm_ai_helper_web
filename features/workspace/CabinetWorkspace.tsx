@@ -16,10 +16,12 @@ import { documentHref } from "@/features/documents/routes";
 import { OfferDocumentSuggestion } from "@/features/documents/OfferDocumentSuggestion";
 import { SaveResultDocument } from "@/features/documents/SaveResultDocument";
 import { WorkspaceScreen } from "./WorkspaceView";
+import { TelegramOriginHistory } from "./components/TelegramOriginHistory";
 import { TelegramThreadShare } from "./components/TelegramThreadShare";
 import { WorkspaceMentor } from "./components/WorkspaceMentor";
 import { WorkspaceV2Controller } from "./v2/controller";
 import { CabinetWorkspaceControllerProvider } from "./v2/provider";
+import styles from "./Workspace.module.css";
 
 export function CabinetWorkspace() {
   const { me } = useCabinetSession();
@@ -87,8 +89,12 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
           imagesEnabled={WORKSPACE_IMAGES_UI_ENABLED}
           renderThreadShare={me.features.telegram_thread_sharing && organization?.organization.kind === "personal"
             ? (thread) => thread.createdBySelf && thread.canRename && controller.projectById(thread.projectId)?.project.status === "active"
-              ? <TelegramThreadShare key={thread.id} api={api} threadId={thread.id}
-                continuation={me.features.telegram_thread_continuation ? api : undefined} /> : null
+              ? <div key={thread.id} className={styles.telegramActions}>
+                {thread.originChannel === "telegram" && me.features.telegram_origin_continuation &&
+                  <TelegramOriginHistory api={api} threadId={thread.id} />}
+                <TelegramThreadShare api={api} threadId={thread.id}
+                  continuation={me.features.telegram_thread_continuation ? api : undefined} />
+              </div> : null
             : undefined}
           documentEdit={draft}
           renderDocument={DOCUMENTS_UI_ENABLED && me.features.documents ? (projectId, message) => {
