@@ -2,7 +2,7 @@ name: Frontend checks
 
 on:
   push:
-    branches: [main, feat/saas-web-foundation, codex/brenvio-wsec-qualification, codex/brenvio-web-security-closure]
+    branches: [main, feat/saas-web-foundation, codex/brenvio-wsec-qualification, codex/brenvio-web-security-closure, codex/brenvio-web-final-acceptance-324]
   pull_request:
 
 permissions:
