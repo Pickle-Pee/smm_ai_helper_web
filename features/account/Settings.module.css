@@ -171,3 +171,26 @@
     padding: var(--space-4);
   }
 }
+
+.sessions {
+  display: grid;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.sessions li,
+.sessionActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.sessions li {
+  justify-content: space-between;
+}
+
+.sessions li p {
+  margin: 0;
+}
