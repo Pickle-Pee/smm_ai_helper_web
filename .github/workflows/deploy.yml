@@ -56,6 +56,10 @@ jobs:
           RELEASE_SHA: ${{ inputs.release_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ "$CABINET_ENABLED" != true ]]; then
+            echo 'Production deploy requires the authenticated cabinet build.' >&2
+            exit 1
+          fi
           if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ || "$RELEASE_SHA" != "$GITHUB_SHA" ]]; then
             echo 'release_sha must equal the full SHA checked out from main' >&2
             exit 1

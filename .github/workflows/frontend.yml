@@ -13,6 +13,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  edge-config:
+    name: Caddy configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: |
+          image=$(awk '$1 == "image:" && $2 ~ /^caddy:/ {print $2}' deploy/edge/compose.yaml)
+          [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+          docker run --rm --network none \
+            -e BRENVIO_DOMAIN=web.example.test -e WORKSPACE_EDGE_ENABLED=true \
+            -e WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED=true -e WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED=true \
+            -e DOCUMENTS_EDGE_ENABLED=true -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
   supply-chain:
     name: Supply-chain security
     runs-on: ubuntu-latest
@@ -106,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # Backend baseline the `existing` DTOs were projected from (info.x-backend-baseline). Read-only.
-      BACKEND_BASELINE: 9623f01b57a314a3b28313bf4dbef34ae207f6a5
+      BACKEND_BASELINE: b07107129c68287277b87b5e3cc42ca21c3677f1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5

@@ -15,6 +15,7 @@
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
 		# Preview deployment: keep out of search engines (the app sends the same header).
 		X-Robots-Tag "noindex, nofollow"
 		-Server
@@ -25,9 +26,22 @@
 	# 	{$BRENVIO_BASIC_AUTH_USER} {$BRENVIO_BASIC_AUTH_HASH}
 	# }
 
-	@auth path /api/v2/auth/telegram/challenge /api/v2/auth/telegram/exchange
-	@email_auth path /api/v2/auth/email/register /api/v2/auth/email/resend-verification /api/v2/auth/email/verify /api/v2/auth/email/login /api/v2/auth/email/forgot-password /api/v2/auth/email/reset-password /api/v2/auth/email/change-password /api/v2/account-links/status /api/v2/account-links/start /api/v2/account-links/prove-email /api/v2/account-links/preview /api/v2/account-links/confirm /api/v2/account-links/unlink
-	@email_attach path /api/v2/auth/email/attachment/start /api/v2/auth/email/attachment/confirm /api/v2/auth/email/attachment/unlink
+	@auth {
+		method POST
+		path /api/v2/auth/telegram/challenge /api/v2/auth/telegram/exchange
+	}
+	@email_auth {
+		method POST
+		path /api/v2/auth/email/register /api/v2/auth/email/resend-verification /api/v2/auth/email/verify /api/v2/auth/email/login /api/v2/auth/email/forgot-password /api/v2/auth/email/reset-password /api/v2/auth/email/change-password /api/v2/account-links/start /api/v2/account-links/prove-email /api/v2/account-links/preview /api/v2/account-links/confirm /api/v2/account-links/unlink
+	}
+	@email_link_status {
+		method GET
+		path /api/v2/account-links/status
+	}
+	@email_attach {
+		method POST
+		path /api/v2/auth/email/attachment/start /api/v2/auth/email/attachment/confirm /api/v2/auth/email/attachment/unlink
+	}
 	@cabinet path_regexp cabinet ^/api/v2/(auth/(csrf|logout)|me|orgs(/[0-9a-fA-F-]{36}/projects)?|projects/[0-9a-fA-F-]{36}(/brand(/import-telegram)?)?)$
 	@telegram_archive {
 		method GET
@@ -94,7 +108,11 @@
 	}
 	@private path /api/v2 /api/v2/* /v2 /v2/* /internal /internal/* /api/internal /api/internal/*
 
+	# Apply after proxying so even upstream errors and exports are client-private.
+	header @private >Cache-Control "private, no-store"
 	log_skip @private
+	@private_page path /login /register /verify-email /forgot-password /reset-password /auth/telegram /link /attach-email /attach-email/* /workspace /projects /projects/* /documents /settings /telegram-archive
+	log_skip @private_page
 
 	route {
 		handle @auth {
@@ -105,6 +123,13 @@
 		}
 
 		handle @email_auth {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8101 {
+				header_up X-Brenvio-Client {remote_host}
+			}
+		}
+
+		handle @email_link_status {
 			uri strip_prefix /api
 			reverse_proxy 127.0.0.1:8101 {
 				header_up X-Brenvio-Client {remote_host}
