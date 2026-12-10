@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Onest } from "next/font/google";
+import { connection } from "next/server";
 import { allowIndexing, brand, siteUrl } from "@/lib/site";
 import "@/styles/tokens.css";
 import "./globals.css";
@@ -36,7 +37,8 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  await connection();
   return (
     <html lang="ru" className={onest.variable}>
       <body>{children}</body>

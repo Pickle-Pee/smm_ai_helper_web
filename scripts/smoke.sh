@@ -51,7 +51,7 @@ check_requires_session() {
 check_private_headers() {
   local path="$1" headers
   headers=$(curl -sS -D - -o /dev/null -m 10 "$BASE$path" | tr -d '\r' | tr 'A-Z' 'a-z') || true
-  [[ "$headers" == *"cache-control: private, no-store"* ]] && ok "$path disables caching" || bad "$path missing no-store"
+  grep -Eq '^cache-control:.*(private.*no-store|no-store.*private)' <<< "$headers" && ok "$path disables caching" || bad "$path missing no-store"
   [[ "$headers" == *"referrer-policy: no-referrer"* ]] && ok "$path suppresses referrers" || bad "$path missing no-referrer"
 }
 
@@ -143,6 +143,9 @@ for h in "x-robots-tag: noindex" "x-content-type-options: nosniff" "x-frame-opti
   [[ "$headers" == *"$h"* ]] && ok "header $h" || bad "header '$h' missing"
 done
 [[ "$headers" == *"x-powered-by"* ]] && bad "x-powered-by header exposed" || ok "no x-powered-by"
+script_policy=$(sed -nE 's/^content-security-policy: .*script-src ([^;]+).*/\1/p' <<< "$headers")
+[[ "$script_policy" =~ \'nonce-[^\']+\' && "$script_policy" != *"unsafe-inline"* && "$script_policy" != *"unsafe-eval"* ]] && \
+  ok "CSP uses a production script nonce" || bad "script CSP is missing its nonce or permits unsafe scripts"
 if [[ "$BASE" == https://* ]]; then
   [[ "$headers" == *"strict-transport-security:"* ]] && ok "HSTS" || bad "HSTS missing"
 fi
