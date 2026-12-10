@@ -2,7 +2,7 @@
 # Brenvio web — production image (Next.js standalone output).
 # Build:  docker build --build-arg SITE_URL=https://app.example.com --build-arg APP_VERSION=$(git rev-parse --short HEAD) -t brenvio-web:local .
 
-ARG NODE_IMAGE=node:22-alpine
+ARG NODE_IMAGE=node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 
 # ---------- 1. Dependencies (reproducible: package-lock.json + npm ci) ----------
 FROM ${NODE_IMAGE} AS deps

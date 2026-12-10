@@ -48,7 +48,7 @@ jobs:
       name: production
       url: ${{ vars.SITE_URL || 'https://app.24rubridge.ru' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Verify the accepted revision and its CI
         if: inputs.action == 'deploy'
@@ -106,7 +106,7 @@ jobs:
           status=$(ssh target status)
           grep -Fxq 'rollback-current: supported' <<< "$status"
           grep -Fxq 'rollback-current: forwarded' <<< "$status"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         if: inputs.action == 'deploy'
         with:
           node-version: '22'
@@ -114,7 +114,7 @@ jobs:
       - name: Checks
         if: inputs.action == 'deploy'
         run: npm ci --no-audit --no-fund && npm run lint && npm test
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         if: inputs.action == 'deploy'
       - name: Build image
         if: inputs.action == 'deploy'
