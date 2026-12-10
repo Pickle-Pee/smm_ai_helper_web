@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 ac38b658bd67eb739868a26b77ba9f98b9b4b4b60f66d9107b4393d186fabffb).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 07e186e97fb05dabf4f95e0b554d3bfbaccc7dd887dc5e7f943d04e1f8418f2a).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "ac38b658bd67eb739868a26b77ba9f98b9b4b4b60f66d9107b4393d186fabffb",
+  specSha256: "07e186e97fb05dabf4f95e0b554d3bfbaccc7dd887dc5e7f943d04e1f8418f2a",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -70,6 +70,10 @@ export const OPERATIONS = {
   exchangeTelegramLoginToken: { method: "POST", path: "/v2/auth/telegram/exchange", status: "proposed", unsafe: true },
   getCsrfToken: { method: "GET", path: "/v2/auth/csrf", status: "proposed", unsafe: false },
   logout: { method: "POST", path: "/v2/auth/logout", status: "proposed", unsafe: true },
+  listSessions: { method: "GET", path: "/v2/auth/sessions", status: "proposed", unsafe: false },
+  revokeSession: { method: "DELETE", path: "/v2/auth/sessions/{session_id}", status: "proposed", unsafe: true },
+  revokeOtherSessions: { method: "POST", path: "/v2/auth/sessions/revoke-others", status: "proposed", unsafe: true },
+  revokeAllSessions: { method: "POST", path: "/v2/auth/sessions/revoke-all", status: "proposed", unsafe: true },
   getMe: { method: "GET", path: "/v2/me", status: "proposed", unsafe: false },
   listTelegramHistory: { method: "GET", path: "/v2/me/telegram-history", status: "proposed", unsafe: false },
   getTelegramArchiveConversation: { method: "GET", path: "/v2/me/telegram-history/{public_id}/conversation", status: "proposed", unsafe: false },

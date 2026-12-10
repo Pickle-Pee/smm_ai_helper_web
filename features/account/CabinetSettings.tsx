@@ -7,6 +7,7 @@ import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { OrganizationSelector } from "@/features/projects/CabinetProjectsView";
 import { ACCOUNT_LINK_UI_ENABLED, EMAIL_ATTACHMENT_UI_ENABLED, EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
 import { CabinetUsage } from "./CabinetUsage";
+import { SessionManagement } from "./SessionManagement";
 import { useCabinetSession } from "./CabinetSession";
 import { ConnectedAccounts } from "./ConnectedAccounts";
 import { EmailPasswordSettings } from "./EmailPasswordSettings";
@@ -42,6 +43,7 @@ export function CabinetSettings() {
         <Button disabled={busy} onClick={() => void signOut()}>Выйти из аккаунта</Button>
         {failed && <p role="alert">Не удалось завершить сессию. Проверьте подключение и повторите.</p>}
       </Card>
+      <SessionManagement />
       <section id="workspace" aria-label="Организация"><OrganizationSelector /></section>
       <CabinetUsage />
       {EMAIL_AUTH_UI_ENABLED && me.features.email_login && <EmailPasswordSettings />}

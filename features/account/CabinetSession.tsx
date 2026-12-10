@@ -10,7 +10,7 @@ import { clearPendingRequestsForUser } from "@/lib/api/v2/pending-store";
 import { LOGIN_PATH } from "@/lib/cabinet-mode";
 import styles from "./TelegramLogin.module.css";
 
-type Session = { api: CabinetApi; me: Me; logout: () => Promise<void> };
+type Session = { api: CabinetApi; me: Me; logout: () => Promise<void>; completeLogout: () => void };
 const SessionContext = createContext<Session | null>(null);
 const SESSION_CHANNEL = "brenvio:cabinet-session";
 
@@ -124,6 +124,10 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   async function logout() {
     await api.getCsrfToken();
     await api.logout();
+    completeLogout();
+  }
+
+  function completeLogout() {
     try {
       channel.current?.postMessage("logout");
     } catch {
@@ -142,7 +146,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
 
   if (!me) return <main className={styles.page}>{verification}</main>;
   return <>
-    <SessionContext.Provider key={String(me.user.id)} value={{ api, me, logout }}>
+    <SessionContext.Provider key={String(me.user.id)} value={{ api, me, logout, completeLogout }}>
       {/* Preserve unsent edits across temporary verification failures while keeping the cabinet inaccessible. */}
       <div ref={privatePanel} hidden={blocked} inert={blocked}>{children}</div>
     </SessionContext.Provider>

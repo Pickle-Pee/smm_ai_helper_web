@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@9623f01b57a314a3b28313bf4dbef34ae207f6a5
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@4f72bd77a7727b3348579fbe6e91510da73a1099
   x-response-schema-version: web_api.v2
 
 servers:
@@ -845,6 +845,104 @@ paths:
           headers:
             Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
             Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/sessions:
+    get:
+      tags: [auth]
+      operationId: listSessions
+      summary: List active sessions for the authenticated account
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+        - name: before_id
+          in: query
+          schema: {$ref: '#/components/schemas/ActiveSessionId'}
+      responses:
+        '200':
+          description: A page of active sessions ordered by descending ID.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActiveSessions'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/sessions/{session_id}:
+    delete:
+      tags: [auth]
+      operationId: revokeSession
+      summary: Revoke a single session belonging to the authenticated account
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/ActiveSessionId'}
+      responses:
+        '204':
+          description: Session revoked. Revoking the current session also clears the cookie.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/sessions/revoke-others:
+    post:
+      tags: [auth]
+      operationId: revokeOtherSessions
+      summary: Revoke the other sessions and preserve the current session
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '204':
+          description: Other sessions revoked.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/sessions/revoke-all:
+    post:
+      tags: [auth]
+      operationId: revokeAllSessions
+      summary: Revoke all sessions belonging to the authenticated account
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '204':
+          description: All sessions revoked and the current session cookie cleared.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
@@ -3353,6 +3451,40 @@ components:
           type: string
           enum: [telegram, email, oidc]
         linked_at: {$ref: '#/components/schemas/Timestamp'}
+
+    ActiveSessionId:
+      x-status: proposed
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+
+    ActiveSession:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [id, proof_method, issued_at, idle_expires_at, absolute_expires_at, is_current]
+      properties:
+        id: {$ref: '#/components/schemas/ActiveSessionId'}
+        proof_method: {type: string, enum: [telegram, email]}
+        issued_at: {$ref: '#/components/schemas/Timestamp'}
+        idle_expires_at: {$ref: '#/components/schemas/Timestamp'}
+        absolute_expires_at: {$ref: '#/components/schemas/Timestamp'}
+        is_current: {type: boolean}
+
+    ActiveSessions:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, items, next_before_id]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ActiveSession'}
+        next_before_id:
+          oneOf:
+            - {$ref: '#/components/schemas/ActiveSessionId'}
+            - {type: 'null'}
 
     SessionInfo:
       x-status: proposed

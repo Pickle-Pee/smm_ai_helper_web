@@ -152,3 +152,51 @@ test("revoked cabinet session returns to sign-in with a safe notice", async ({ b
   await expect(page.getByText("Сессия завершилась. Войдите снова.")).toBeVisible();
   await expect(page.getByText(me.user.display_name)).toHaveCount(0);
 });
+
+test("session settings paginate and revoke only after an explicit confirmation", async ({ baseURL, context, page }) => {
+  await context.addCookies([{
+    name: "__Host-brenvio_session", value: "test-session-marker",
+    domain: new URL(baseURL!).hostname, path: "/", secure: true, httpOnly: true,
+  }]);
+  await context.route("**/api/v2/me", (route) => route.fulfill({ json: me }));
+  await context.route("**/api/v2/orgs", (route) => route.fulfill({ json: orgs }));
+  await context.route(/\/api\/v2\/orgs\/[^/]+\/(?:projects|usage)(?:\?|$)/, (route) =>
+    route.fulfill({ json: { schema_version: "web_api.v2", items: [] } }));
+  const token = "c".repeat(43);
+  await context.route("**/api/v2/auth/csrf", (route) =>
+    route.fulfill({ json: { schema_version: "web_api.v2", csrf_token: token } }));
+  const active = { ...me.session, id: "9007199254740993", proof_method: "email", is_current: true };
+  const other = { ...active, id: "9007199254740992", proof_method: "telegram", is_current: false };
+  let revoked = false;
+  await context.route(/\/api\/v2\/auth\/sessions(?:\?|$)/, (route) => {
+    const next = new URL(route.request().url()).searchParams.get("before_id");
+    return route.fulfill({ json: {
+      schema_version: "web_api.v2",
+      items: next === active.id ? [other] : [active],
+      next_before_id: next || revoked ? null : active.id,
+    } });
+  });
+  await context.route("**/api/v2/auth/sessions/" + other.id, async (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    expect(route.request().headers()["x-csrf-token"]).toBe(token);
+    revoked = true;
+    await route.fulfill({ status: 204 });
+  });
+  await context.route("**/api/v2/auth/sessions/revoke-all", (route) =>
+    route.fulfill({ status: 204, headers: { "Set-Cookie": "__Host-brenvio_session=; Path=/; Max-Age=0; Secure; HttpOnly" } }));
+
+  await page.goto("/settings");
+  const sessions = page.getByRole("region", { name: "Активные сессии" });
+  await expect(sessions.getByText("Текущая сессия")).toBeVisible();
+  await sessions.getByRole("button", { name: "Следующая страница" }).click();
+  await expect(sessions.getByText("Вход через Telegram")).toBeVisible();
+  await sessions.getByRole("button", { name: "Завершить", exact: true }).click();
+  expect(revoked).toBe(false);
+  await page.getByRole("dialog").getByRole("button", { name: "Подтвердить" }).click();
+  await expect(sessions.getByText("Сессия завершена.")).toBeVisible();
+  await expect(sessions.getByText("Текущая сессия")).toBeVisible();
+
+  await sessions.getByRole("button", { name: "Завершить все сессии" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Подтвердить" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});

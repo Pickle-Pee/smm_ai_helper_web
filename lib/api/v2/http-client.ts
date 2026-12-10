@@ -271,6 +271,27 @@ export class WebApiV2Client implements WebApiV2 {
     }
   }
 
+  async listSessions(query?: QueryOf<"listSessions">, options?: CallOptions): Promise<Schemas["ActiveSessions"]> {
+    return (await this.call<Schemas["ActiveSessions"]>("listSessions", { query, signal: options?.signal })).data;
+  }
+
+  async revokeSession(id: string): Promise<void> {
+    await this.revokeSessions("revokeSession", { session_id: id });
+  }
+
+  async revokeOtherSessions(): Promise<void> {
+    await this.revokeSessions("revokeOtherSessions");
+  }
+
+  async revokeAllSessions(): Promise<void> {
+    await this.revokeSessions("revokeAllSessions");
+  }
+
+  private async revokeSessions(operation: "revokeSession" | "revokeOtherSessions" | "revokeAllSessions", path?: CallSpec["path"]) {
+    const { status } = await this.call<void>(operation, { path, expect: "empty" });
+    if (status !== 204) throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+  }
+
   async getMe(options?: CallOptions): Promise<Me> {
     const { data } = await this.call<Me>("getMe", { signal: options?.signal });
     if (!Number.isSafeInteger(data.user?.id) || data.user.id <= 0) {
