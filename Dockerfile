@@ -40,7 +40,10 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     APP_VERSION=${APP_VERSION}
 
-RUN addgroup -S -g 1001 brenvio && adduser -S -u 1001 -G brenvio -H brenvio
+# The standalone server runs directly with Node. Package managers are build-time only.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+    && addgroup -S -g 1001 brenvio && adduser -S -u 1001 -G brenvio -H brenvio
 
 COPY --from=build --chown=brenvio:brenvio /app/.next/standalone ./
 COPY --from=build --chown=brenvio:brenvio /app/.next/static ./.next/static
