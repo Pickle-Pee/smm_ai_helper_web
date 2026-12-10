@@ -8,6 +8,7 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { exceedsMarkdownBudget, MarkdownText } from "@/components/ui/MarkdownText";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input, Textarea } from "@/components/ui/Form";
 import { ErrorState } from "@/components/ui/States";
@@ -24,6 +25,7 @@ const exportOptions = { markdown: ["Markdown", "md"], docx: ["DOCX", "docx"], pd
 
 export function DocumentMarkdown({ markdown }: { markdown: string }) {
   if (!markdown.trim()) return <p className={styles.muted}>Документ пока пуст.</p>;
+  if (exceedsMarkdownBudget(markdown)) return <MarkdownText text={markdown} />;
   return <div className={styles.markdown}>
     <Markdown skipHtml disallowedElements={["img"]} remarkPlugins={[remarkGfm]} urlTransform={httpsSourceUrl}
       components={{

@@ -33,6 +33,7 @@ describe("production workflow", () => {
     const steps = deploy.jobs.deploy.steps;
     const gate = steps.find((step: { name?: string }) => step.name === "Verify the accepted revision and its CI");
     expect(gate.if).toBe("inputs.action == 'deploy'");
+    expect(gate.run).toContain('"$CABINET_ENABLED" != true');
     expect(gate.env.RELEASE_SHA).toBe("${{ inputs.release_sha }}");
     expect(gate.run).toContain('"$RELEASE_SHA" != "$GITHUB_SHA"');
     expect(gate.run).toContain('--branch main --event push --commit "$RELEASE_SHA"');
