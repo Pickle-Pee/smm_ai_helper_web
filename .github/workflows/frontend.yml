@@ -176,6 +176,8 @@ jobs:
           docker run --rm -v "$RUNNER_TEMP/brenvio-web-image.tar:/image.tar:ro" \
             ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --timeout 5m
+      - name: Runtime image omits package managers
+        run: docker run --rm --entrypoint sh brenvio-web:ci -c '! command -v npm && ! command -v npx && ! command -v yarn && ! command -v corepack'
       - name: Image runs as non-root
         run: test "$(docker image inspect -f '{{.Config.User}}' brenvio-web:ci)" = "brenvio"
       - name: Start container (same hardening as production)
