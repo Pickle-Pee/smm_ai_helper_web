@@ -28,6 +28,21 @@
   white-space: pre-wrap;
 }
 
+.images {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-4) 0 0;
+}
+
+.image {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 40rem;
+  object-fit: contain;
+}
+
 .brand dd {
   margin-inline-start: 0;
   white-space: pre-line;

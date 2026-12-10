@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 a975541d1f3522e0cbd0bb0f4247e5310e28781cbb1ba6b4b4f3d793c2206690).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f452aa1f0290a47f709e58ba5c45f112caaa86a41a3a69c780dd4f680749de5d).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -573,6 +573,29 @@ export interface paths {
         };
         /** Read an authorized saved result from Telegram */
         get: operations["getTelegramHistoryItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-history/{public_id}/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+                image_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a saved Telegram Archive PNG
+         * @description Requires current Telegram archive access and an image identifier from the specified workflow's saved result.
+         */
+        get: operations["getTelegramArchiveImage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2905,6 +2928,8 @@ export interface components {
         };
         ArchiveSavedResult: {
             schema_version: components["schemas"]["SchemaVersion"];
+            /** @default [] */
+            image_ids: components["schemas"]["ImageArtifactId"][];
             sections: {
                 heading: string;
                 text: string;
@@ -3964,6 +3989,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArchiveSavedResult"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+                image_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved private PNG. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             401: components["responses"]["Unauthenticated"];

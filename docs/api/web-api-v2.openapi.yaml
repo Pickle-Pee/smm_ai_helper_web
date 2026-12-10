@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@06fd662a50560401b07b57c786cb0dafbc9aa4e8
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@6b6281b7b6edd3f6edb42c57dd5be0f8b981d820
   x-response-schema-version: web_api.v2
 
 servers:
@@ -1186,6 +1186,41 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ArchiveSavedResult'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/telegram-history/{public_id}/images/{image_id}:
+    parameters:
+      - name: public_id
+        in: path
+        required: true
+        schema: {type: string, pattern: '^w:[0-9a-f]{32}$'}
+      - name: image_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ImageArtifactId'}
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveImage
+      summary: Read a saved Telegram Archive PNG
+      description: Requires current Telegram archive access and an image identifier from the specified workflow's saved result.
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: The saved private PNG.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            image/png:
+              schema: {type: string, format: binary}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -5572,6 +5607,12 @@ components:
       required: [schema_version, sections]
       properties:
         schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        image_ids:
+          type: array
+          default: []
+          maxItems: 3
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ImageArtifactId'}
         sections:
           type: array
           minItems: 1

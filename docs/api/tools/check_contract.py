@@ -422,6 +422,29 @@ def backend_checks(repo, ref):
         confirm = session.ConfirmPersonalDataErasure.model_json_schema()["properties"]["confirm"]
         check("backend: erasure requires explicit affirmative confirmation",
               confirm["const"] is schemas["PrivacyEraseConfirmation"]["properties"]["confirm"]["const"] is True)
+    if "image_ids" in schemas["ArchiveSavedResult"]["properties"]:
+        src = subprocess.run(["git", "-C", repo, "show", f"{ref}:app/web_telegram_archive_dto.py"],
+                             check=True, capture_output=True).stdout
+        (pkg / "web_telegram_archive_dto.py").write_bytes(
+            src.replace(b"from app.web_session_dto", b"from bk.web_session_dto")
+        )
+        from bk.web_telegram_archive_dto import ArchiveResult  # noqa: E402
+        contract = schemas["ArchiveSavedResult"]
+        projected = ArchiveResult.model_json_schema(mode="serialization")
+        check("backend: saved archive result fields",
+              set(contract["properties"]) == set(projected["properties"]))
+        image_list = contract["properties"]["image_ids"]
+        projected_list = projected["properties"]["image_ids"]
+        check("backend: archive PNG per-result count", image_list["maxItems"] == projected_list["maxItems"])
+        payload = {"sections": [{"heading": "Saved result", "text": "QA"}]}
+        check("backend: historical text-only result has no image references",
+              ArchiveResult.model_validate(payload).image_ids == image_list["default"] == [])
+        backend_pattern = projected_list["items"]["pattern"]
+        contract_pattern = schemas["ImageArtifactId"]["pattern"]
+        for image_id in ("0a" * 16, "0A" * 16, "0" * 31, "0" * 33, "!" * 32):
+            check("backend: archive PNG identifier pattern",
+                  bool(re.fullmatch(backend_pattern, image_id)) == bool(re.fullmatch(contract_pattern, image_id)))
+
     usage_schema = schemas["Usage"]
     for name, contract, model in (
         ("Features", schemas["Features"], session.Features),

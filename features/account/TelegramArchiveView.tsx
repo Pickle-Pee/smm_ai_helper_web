@@ -23,6 +23,8 @@ const typeLabels: Record<Schemas["LegacySourceType"], string> = {
   conversation: "Диалог",
 };
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium" });
+const WORKFLOW_ID = /^w:[0-9a-f]{32}$/;
+const PNG_ID = /^[0-9a-f]{32}$/;
 
 function archiveError(reason: unknown) {
   if (isWebApiError(reason)) {
@@ -171,6 +173,9 @@ function SavedResult({ publicId }: { publicId: string }) {
   }, [api, publicId]);
   if (error) return <p role="alert">{error}</p>;
   if (!result) return <p role="status">Загружаем результат…</p>;
+  const imageIds = publicId.length === 34 && WORKFLOW_ID.test(publicId) && Array.isArray(result.image_ids)
+    ? [...new Set(result.image_ids.filter((id) => typeof id === "string" && id.length === 32 && PNG_ID.test(id)))].slice(0, 3)
+    : [];
   return (
     <div className={styles.messages}>
       {result.sections.map(({ heading, text }, index) => (
@@ -179,8 +184,29 @@ function SavedResult({ publicId }: { publicId: string }) {
           <p>{text}</p>
         </section>
       ))}
+      {imageIds.length > 0 && (
+        <ul className={styles.images} aria-label="Сохранённые изображения">
+          {imageIds.map((id, index) => (
+            <li key={id}><ArchiveImage publicId={publicId} imageId={id} index={index} /></li>
+          ))}
+        </ul>
+      )}
     </div>
   );
+}
+
+function ArchiveImage({ publicId, imageId, index }: { publicId: string; imageId: string; index: number }) {
+  const [unavailable, setUnavailable] = useState(false);
+  if (unavailable) return <p role="status">Сохранённое изображение недоступно.</p>;
+  // The same-origin resource requires the caller's current session and must bypass image optimization.
+  return <img
+    className={styles.image}
+    src={`/api/v2/me/telegram-history/${encodeURIComponent(publicId)}/images/${imageId}`}
+    alt={`Изображение из результата ${index + 1}`}
+    referrerPolicy="no-referrer"
+    decoding="async"
+    onError={() => setUnavailable(true)}
+  />;
 }
 
 function Conversation({ publicId }: { publicId: string }) {

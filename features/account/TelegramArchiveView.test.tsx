@@ -95,6 +95,58 @@ describe("Telegram archive", () => {
     expect(session.api.getTelegramHistoryItem).toHaveBeenCalledWith("t:123", expect.anything());
   });
 
+  it("reopens a historical PNG with its own result and accepts only archive image IDs", async () => {
+    const publicId = "w:" + "1".repeat(32);
+    const imageId = "2".repeat(32);
+    session.api.listTelegramHistory.mockResolvedValue({
+      ...page, items: [{ ...item, source_type: "workflow", status: "completed", public_id: publicId }],
+    });
+    session.api.getTelegramHistoryItem.mockResolvedValue({
+      schema_version: "web_api.v2",
+      sections: [{ heading: "Сохранённый результат", text: "Исторический текст" }],
+      image_ids: [imageId, imageId, "not-an-image-id"],
+    });
+    const first = render(<TelegramArchiveView />);
+    await screen.findByRole("button", { name: "Открыть результат" });
+    expect(screen.queryByRole("img")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Открыть результат" }));
+    const image = await screen.findByRole("img", { name: "Изображение из результата 1" });
+    expect(image.getAttribute("src")).toBe("/api/v2/me/telegram-history/" + encodeURIComponent(publicId) + "/images/" + imageId);
+    expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    first.unmount();
+
+    render(<TelegramArchiveView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть результат" }));
+    expect(await screen.findByRole("img")).toBeTruthy();
+    expect(session.api.getTelegramHistoryItem).toHaveBeenLastCalledWith(publicId, expect.anything());
+  });
+
+  it("keeps the saved text if the PNG is missing and clears the result when access is revoked", async () => {
+    const publicId = "w:" + "3".repeat(32);
+    session.api.listTelegramHistory.mockResolvedValueOnce({
+      ...page, items: [{ ...item, source_type: "workflow", status: "completed", public_id: publicId }],
+    }).mockRejectedValueOnce(new WebApiError({
+      kind: "http", status: 409, operation: "listTelegramHistory", code: "telegram_identity_required",
+    }));
+    session.api.getTelegramHistoryItem.mockResolvedValue({
+      schema_version: "web_api.v2",
+      sections: [{ heading: "Сохранённый результат", text: "Текст без файла" }],
+      image_ids: ["4".repeat(32)],
+    });
+    render(<TelegramArchiveView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть результат" }));
+    fireEvent.error(await screen.findByRole("img"));
+    expect(screen.getByText("Текст без файла")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("Сохранённое изображение недоступно.");
+    expect(screen.queryByRole("img")).toBeNull();
+
+    fireEvent(window, new Event("focus"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Подключите Telegram/);
+    expect(screen.queryByText("Текст без файла")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("reads project discussion on demand without requesting a generation result", async () => {
     session.api.listTelegramHistory.mockResolvedValue({
       ...page, items: [{ ...item, source_type: "task", status: "done", public_id: "t:123" }],
