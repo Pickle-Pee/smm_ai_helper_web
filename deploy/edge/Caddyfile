@@ -42,6 +42,21 @@
 		method POST
 		path /api/v2/auth/email/attachment/start /api/v2/auth/email/attachment/confirm /api/v2/auth/email/attachment/unlink
 	}
+	@session_list {
+		expression `"{$WEB_SESSION_MANAGEMENT_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path /api/v2/auth/sessions
+	}
+	@session_revoke {
+		expression `"{$WEB_SESSION_MANAGEMENT_EDGE_ENABLED:false}" == "true"`
+		method DELETE
+		path_regexp session_id ^/api/v2/auth/sessions/[1-9][0-9]{0,18}$
+	}
+	@session_revoke_group {
+		expression `"{$WEB_SESSION_MANAGEMENT_EDGE_ENABLED:false}" == "true"`
+		method POST
+		path /api/v2/auth/sessions/revoke-others /api/v2/auth/sessions/revoke-all
+	}
 	@cabinet path_regexp cabinet ^/api/v2/(auth/(csrf|logout)|me|orgs(/[0-9a-fA-F-]{36}/projects)?|projects/[0-9a-fA-F-]{36}(/brand(/import-telegram)?)?)$
 	@telegram_archive {
 		method GET
@@ -141,6 +156,21 @@
 			reverse_proxy 127.0.0.1:8101 {
 				header_up X-Brenvio-Client {remote_host}
 			}
+		}
+
+		handle @session_list {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @session_revoke {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @session_revoke_group {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
 		}
 
 		handle @cabinet {

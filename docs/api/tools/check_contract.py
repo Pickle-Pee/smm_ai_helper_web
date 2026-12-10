@@ -395,6 +395,11 @@ def backend_checks(repo, ref):
                              check=True, capture_output=True).stdout
         (pkg / f"{name}.py").write_bytes(src.replace(b"from app.web_session_dto", b"from bk.web_session_dto"))
     from bk import web_session_dto as session, web_usage_dto as usage  # noqa: E402
+    if "ActiveSessions" in schemas:
+        for name, model in (("ActiveSession", session.ActiveSession), ("ActiveSessions", session.ActiveSessions)):
+            projection = model.model_json_schema(mode="serialization")
+            check(f"backend: {name} field names", set(schemas[name]["properties"]) == set(projection["properties"]))
+            check(f"backend: {name} required fields are serialized", set(schemas[name]["required"]) == set(projection["required"]))
     usage_schema = schemas["Usage"]
     for name, contract, model in (
         ("Features", schemas["Features"], session.Features),
