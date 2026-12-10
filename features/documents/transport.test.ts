@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { WebApiV2Client } from "@/lib/api/v2/http-client";
 
 const project = "eff9d746-0239-4560-b18b-c707a80fa9b2";
 const document = "f92ba6aa-f4d2-4856-8840-38240c5420b8";
-const key = "597e28a8-c66a-4af0-ad2e-05e46bcc104c";
+const key = randomUUID();
 const headers = { "content-type": "application/json" };
 const envelope = { schema_version: "web_api.v2" };
 

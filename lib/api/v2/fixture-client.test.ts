@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_IDS, fixtures } from "./fixtures";
 import { FixtureWebApiV2Client } from "./fixture-client";
@@ -114,7 +115,7 @@ describe("threads, history and snapshots", () => {
 
   it("Idempotency-Key on createThread replays the same thread and rejects a changed payload", async () => {
     const api = new FixtureWebApiV2Client();
-    const key = "5f0b8a3e-2d7c-4a1b-9e3f-6c5d4b3a2f10";
+    const key = randomUUID();
     const a = await api.createThread(FIXTURE_IDS.projectId, { kind: "copilot", title: "A" }, { idempotencyKey: key });
     const b = await api.createThread(FIXTURE_IDS.projectId, { kind: "copilot", title: "A" }, { idempotencyKey: key });
     expect(b.id).toBe(a.id);

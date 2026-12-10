@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebApiV2Client, assertSameOriginBasePath, type FetchLike } from "./http-client";
 import { WebApiError } from "./errors";
@@ -83,7 +84,8 @@ describe("WebApiV2Client — transport policy", () => {
   it("never sends Authorization, bot token, cookies or X-Telegram-User-ID", async () => {
     const { fetch, calls } = fakeFetch(csrf, () => json(201, fixtures.responses.threadCreated()));
     const client = new WebApiV2Client({ fetch });
-    await client.createThread("a1f59d0c-9838-523f-a412-b7eeb76d5954", { kind: "copilot" }, { idempotencyKey: "0d7f3f9e-7d0e-4c1a-9d65-1f1c0f6f3a11" });
+    const key = randomUUID();
+    await client.createThread("a1f59d0c-9838-523f-a412-b7eeb76d5954", { kind: "copilot" }, { idempotencyKey: key });
     for (const call of calls) {
       const names = Object.keys(call.headers);
       expect(names).not.toContain("authorization");
@@ -91,7 +93,7 @@ describe("WebApiV2Client — transport policy", () => {
       expect(names).not.toContain("cookie");
       expect(JSON.stringify(call)).not.toMatch(/BOT_BACKEND_TOKEN|telegram-user/i);
     }
-    expect(calls[1].headers["idempotency-key"]).toBe("0d7f3f9e-7d0e-4c1a-9d65-1f1c0f6f3a11");
+    expect(calls[1].headers["idempotency-key"]).toBe(key);
   });
 });
 
@@ -169,7 +171,7 @@ describe("WebApiV2Client — CSRF", () => {
       () => json(200, fixtures.responses.projectBrand()),
     );
     const client = new WebApiV2Client({ fetch });
-    const key = "0d7f3f9e-7d0e-4c1a-9d65-1f1c0f6f3a11";
+    const key = randomUUID();
     await client.createProject("org", { name: "Проект", status: "active" }, key);
     await client.updateProject("p1", { expected_version: 2, name: "Новое название" });
     await client.updateProjectBrand("p1", { expected_version: 6, audience: "Покупатели" });
