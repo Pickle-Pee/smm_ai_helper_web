@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
 import { fixtures } from "@/lib/api/v2/fixtures";
+import { openPendingDb } from "@/lib/api/v2/pending-store-idb";
 import type { Me } from "@/lib/api/v2/types";
-import { CabinetSession } from "./CabinetSession";
+import { CabinetSession, useCabinetSession } from "./CabinetSession";
 
 const api = vi.hoisted(() => ({ getMe: vi.fn(), close: vi.fn(), getCsrfToken: vi.fn(), logout: vi.fn() }));
 const navigation = vi.hoisted(() => ({ revoke: () => {} }));
@@ -19,7 +21,7 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 });
 beforeEach(() => api.getMe.mockReset());
-afterEach(() => { cleanup(); sessionStorage.clear(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("cabinet session revalidation", () => {
   it("keeps a form mounted through a transient focus failure while the cabinet is inaccessible", async () => {
@@ -76,4 +78,49 @@ describe("cabinet session revalidation", () => {
     fireEvent.focus(window);
     await waitFor(() => expect(api.getMe).toHaveBeenCalledTimes(2));
   });
+});
+
+it("clears the signed-out principal's queued data across organizations after a server-confirmed sign-out", async () => {
+  const factory = new IDBFactory();
+  vi.stubGlobal("indexedDB", factory);
+  const me = fixtures.responses.me();
+  const userId = String(me.user.id);
+  const otherId = String(me.user.id + 1);
+  const db = await openPendingDb(factory);
+  try {
+    const seed = db.transaction("records", "readwrite");
+    const complete = new Promise<void>((resolve, reject) => {
+      seed.oncomplete = () => resolve();
+      seed.onabort = () => reject(seed.error);
+    });
+    for (const [ownerId, org] of [[userId, "first"], [userId, "second"], [otherId, "first"]]) {
+      seed.objectStore("records").put({
+        scope: `u:${ownerId}|o:${org}`,
+        userId: ownerId,
+        requestKey: "synthetic-pending-record",
+      });
+    }
+    await complete;
+
+    api.getMe.mockResolvedValueOnce(me);
+    function ConfirmedSignOut() {
+      const session = useCabinetSession();
+      return <button onClick={session.completeLogout}>Подтвердить выход</button>;
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<CabinetSession><ConfirmedSignOut /></CabinetSession>);
+    fireEvent.click(await screen.findByRole("button", { name: "Подтвердить выход" }));
+
+    expect(screen.queryByRole("button", { name: "Подтвердить выход" })).toBeNull();
+    await waitFor(async () => {
+      const request = db.transaction("records").objectStore("records").getAll();
+      const rows = await new Promise<Array<{ userId: string }>>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      expect(rows.map((row) => row.userId)).toEqual([otherId]);
+    });
+  } finally {
+    db.close();
+  }
 });

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const allowIndexing = process.env.ALLOW_INDEXING === "true";
+const appVersion = process.env.APP_VERSION?.trim() ?? "";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -23,6 +24,8 @@ const nextConfig: NextConfig = {
   },
   skipMiddlewareUrlNormalize: true,
   output: "standalone",
+  // Release images use the commit as their build ID. Ad hoc builds keep the Next.js default.
+  generateBuildId: async () => /^[a-f0-9]{40}$/.test(appVersion) ? appVersion : null,
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {

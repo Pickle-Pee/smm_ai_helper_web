@@ -208,6 +208,32 @@ jobs:
           [ "$(docker inspect -f '{{.State.Health.Status}}' web)" = healthy ]
       - name: Smoke test
         run: bash scripts/smoke.sh http://127.0.0.1:3100 "${{ github.sha }}"
+      - name: Scan the cabinet image's shipped browser assets
+        if: matrix.mode == 'workspace'
+        run: |
+          mkdir -p "$RUNNER_TEMP/brenvio-shipped-assets"
+          docker cp web:/app/.next/static/. "$RUNNER_TEMP/brenvio-shipped-assets"
+          test -z "$(find "$RUNNER_TEMP/brenvio-shipped-assets" -type f -name '*.map' -print -quit)"
+          if ! docker run --rm --network none \
+            -v "$RUNNER_TEMP/brenvio-shipped-assets:/source:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact=100 --no-banner /source > "$RUNNER_TEMP/brenvio-image-assets-scan.log" 2>&1; then
+            echo 'Credential scan failed for assets shipped in the cabinet image.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: matrix.mode == 'workspace'
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Browser security against the scanned cabinet image
+        if: matrix.mode == 'workspace'
+        env:
+          BROWSER_TEST_CONTAINER: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run test:browser
       - name: Graceful shutdown on SIGTERM
         run: |
           start=$(date +%s); docker stop -t 20 web; took=$(( $(date +%s) - start ))
