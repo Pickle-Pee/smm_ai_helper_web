@@ -29,13 +29,13 @@ export function EmailPasswordSettings() {
         current_password: String(fields.get("current_password") ?? ""),
         new_password: String(fields.get("new_password") ?? ""),
       });
-      form.reset();
       setSuccess(true);
     } catch (reason) {
       setError(isWebApiError(reason) && reason.code === "forbidden"
         ? "Проверьте текущий пароль."
         : "Не удалось изменить пароль. Попробуйте ещё раз.");
     } finally {
+      form.reset();
       pending.current = false;
       setBusy(false);
     }

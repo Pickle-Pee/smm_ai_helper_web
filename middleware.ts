@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const authPath = /^\/(?:login|register|verify-email|forgot-password|reset-password|auth\/telegram|link|attach-email(?:\/.*)?)\/?$/;
+import { isAuthPage } from "@/lib/security/auth-page";
 
 export function middleware(request: NextRequest) {
-  const auth = authPath.test(request.nextUrl.pathname);
+  const auth = isAuthPage(request.nextUrl.pathname);
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   const csp = [
     "default-src 'self'",

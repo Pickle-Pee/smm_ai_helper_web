@@ -114,3 +114,41 @@ test("signing out clears private UI and tab-scoped drafts in both cabinet tabs",
     await expect(tab.getByRole("button", { name: "Выйти из аккаунта" })).toHaveCount(0);
   }
 });
+
+test("auth password fields clear on a completed rejected submission and when the page is left", async ({ page }) => {
+  await page.route("**/api/v2/auth/email/login", (route) =>
+    route.fulfill({ status: 401, json: { ...invalidProof, code: "unauthenticated" } }));
+  await page.goto("/login");
+  const password = page.getByLabel("Пароль");
+  await expect(password).toHaveAttribute("autocomplete", "current-password");
+  await page.getByLabel("Email").fill("synthetic@example.test");
+  await password.fill("Synthetic browser password");
+  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Проверьте email и пароль" })).toBeVisible();
+  await expect(password).toHaveValue("");
+  await password.fill("Synthetic retry password");
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
+  await expect(password).toHaveValue("");
+});
+
+test("revoked cabinet session returns to sign-in with a safe notice", async ({ baseURL, context, page }) => {
+  await context.addCookies([{
+    name: "__Host-brenvio_session", value: "test-session-marker",
+    domain: new URL(baseURL!).hostname, path: "/", secure: true, httpOnly: true,
+  }]);
+  let revoked = false;
+  await context.route("**/api/v2/me", (route) => revoked
+    ? route.fulfill({ status: 401, json: { ...invalidProof, code: "unauthenticated" } })
+    : route.fulfill({ json: me }));
+  await context.route("**/api/v2/orgs", (route) => route.fulfill({ json: orgs }));
+  await context.route(/\/api\/v2\/orgs\/[^/]+\/(?:projects|usage)(?:\?|$)/, (route) =>
+    route.fulfill({ json: { schema_version: "web_api.v2", items: [] } }));
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: "Выйти из аккаунта" })).toBeVisible();
+
+  revoked = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page).toHaveURL(/\/login\?session=ended$/);
+  await expect(page.getByText("Сессия завершилась. Войдите снова.")).toBeVisible();
+  await expect(page.getByText(me.user.display_name)).toHaveCount(0);
+});

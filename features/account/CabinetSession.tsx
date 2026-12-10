@@ -31,21 +31,22 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   const [check, setCheck] = useState(0);
   const [api] = useState(() => createCabinetApi(endSession));
 
-  function endSession() {
+  function endSession(serverEnded = true) {
     if (ended.current) return;
     ended.current = true;
     api.close();
     setMe(undefined);
     setFailed(false);
+    const destination = serverEnded ? LOGIN_PATH + "?session=ended" : LOGIN_PATH;
     const userId = principal.current;
     if (userId === null) {
-      window.location.replace(LOGIN_PATH);
+      window.location.replace(destination);
       return;
     }
 
     clearDocumentDrafts(userId);
     clearDocumentAiIntents(userId);
-    void clearPendingRequestsForUser(String(userId)).catch(() => undefined).finally(() => window.location.replace(LOGIN_PATH));
+    void clearPendingRequestsForUser(String(userId)).catch(() => undefined).finally(() => window.location.replace(destination));
   }
 
   useEffect(() => {
@@ -112,7 +113,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     }
     channel.current = broadcast;
     broadcast.onmessage = ({ data }) => {
-      if (data === "logout") endSession();
+      if (data === "logout") endSession(false);
     };
     return () => {
       channel.current = null;
@@ -128,7 +129,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     } catch {
       // Other tabs still revalidate when they regain focus.
     } finally {
-      endSession();
+      endSession(false);
     }
   }
 

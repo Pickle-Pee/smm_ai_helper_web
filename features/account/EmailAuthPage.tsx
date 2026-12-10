@@ -33,7 +33,7 @@ function errorMessage(error: unknown, mode: Mode) {
   return "Не удалось выполнить запрос. Попробуйте ещё раз.";
 }
 
-export function EmailAuthPage({ mode, startWithResend = false }: { mode: Mode; startWithResend?: boolean }) {
+export function EmailAuthPage({ mode, startWithResend = false, sessionEnded = false }: { mode: Mode; startWithResend?: boolean; sessionEnded?: boolean }) {
   const router = useRouter();
   const [api] = useState(() => createCabinetApi());
   const pending = useRef(false);
@@ -104,6 +104,8 @@ export function EmailAuthPage({ mode, startWithResend = false }: { mode: Mode; s
       }
       setError(errorMessage(reason, mode));
     } finally {
+      const field = form.elements.namedItem("password");
+      if (field instanceof HTMLInputElement) field.value = "";
       pending.current = false;
       setBusy(false);
     }
@@ -129,6 +131,7 @@ export function EmailAuthPage({ mode, startWithResend = false }: { mode: Mode; s
       <Card padded className={styles.card} aria-labelledby="email-auth-title">
         <Logo />
         <h1 id="email-auth-title">{AUTH_TITLES[mode]}</h1>
+        {sessionEnded && !accepted && <p role="status">Сессия завершилась. Войдите снова.</p>}
         {error && <p role="alert" className={styles.error}>{error}</p>}
         {accepted ? (
           <>
