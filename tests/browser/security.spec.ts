@@ -84,3 +84,33 @@ test("verification clears the fragment and offers explicit recovery after a reje
   expect(resends).toBe(1);
   expect(violations).toEqual([]);
 });
+
+test("signing out clears private UI and tab-scoped drafts in both cabinet tabs", async ({ baseURL, context, page }) => {
+  await context.addCookies([{
+    name: "__Host-brenvio_session", value: "test-session-marker",
+    domain: new URL(baseURL!).hostname, path: "/", secure: true, httpOnly: true,
+  }]);
+  await context.route("**/api/v2/me", (route) => route.fulfill({ json: me }));
+  await context.route("**/api/v2/orgs", (route) => route.fulfill({ json: orgs }));
+  await context.route(/\/api\/v2\/orgs\/[^/]+\/(?:projects|usage)(?:\?|$)/, (route) =>
+    route.fulfill({ json: { schema_version: "web_api.v2", items: [] } }));
+  await context.route("**/api/v2/auth/csrf", (route) =>
+    route.fulfill({ json: { schema_version: "web_api.v2", csrf_token: "c".repeat(43) } }));
+  await context.route("**/api/v2/auth/logout", (route) =>
+    route.fulfill({ status: 204, headers: { "Set-Cookie": "__Host-brenvio_session=; Path=/; Max-Age=0; Secure; HttpOnly" } }));
+
+  const second = await context.newPage();
+  const draftKey = "brenvio:document-draft:" + me.user.id + ":org:project:document";
+  for (const tab of [page, second]) {
+    await tab.goto("/settings");
+    await expect(tab.getByRole("button", { name: "Выйти из аккаунта" })).toBeVisible();
+    await tab.evaluate((key) => sessionStorage.setItem(key, "Synthetic tab draft"), draftKey);
+  }
+
+  await page.getByRole("button", { name: "Выйти из аккаунта" }).click();
+  for (const tab of [page, second]) {
+    await expect(tab).toHaveURL(/\/login$/);
+    expect(await tab.evaluate((key) => sessionStorage.getItem(key), draftKey)).toBeNull();
+    await expect(tab.getByRole("button", { name: "Выйти из аккаунта" })).toHaveCount(0);
+  }
+});
