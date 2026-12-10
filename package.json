@@ -10,7 +10,8 @@
     "test": "vitest run",
     "generate:api": "node scripts/generate-api-types.mjs",
     "check:api": "node scripts/generate-api-types.mjs --check",
-    "check:contract": "python docs/api/tools/check_contract.py"
+    "check:contract": "python docs/api/tools/check_contract.py",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
@@ -26,6 +27,7 @@
     }
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.3.0",
     "@types/node": "^22.0.0",

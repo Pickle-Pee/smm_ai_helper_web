@@ -1,0 +1,86 @@
+import { expect, test } from "@playwright/test";
+import invalidProof from "../../docs/api/fixtures/errors/login-token-invalid.401.json";
+import me from "../../docs/api/fixtures/responses/me.200.json";
+import orgs from "../../docs/api/fixtures/responses/orgs.200.json";
+
+test("production renders a fresh script nonce and keeps static assets cacheable", async ({ page, request }) => {
+  const policies = [];
+  for (const path of ["/login", "/auth/telegram", "/register", "/forgot-password", "/verify-email", "/reset-password", "/link", "/attach-email/confirm"]) {
+    const response = await request.get(path);
+    expect(response.ok(), path).toBe(true);
+    expect(response.headers()["referrer-policy"], path).toBe("no-referrer");
+    expect(response.headers()["cache-control"], path).toContain("no-store");
+    const policy = response.headers()["content-security-policy"];
+    const script = policy.split(";").find((rule) => rule.trimStart().startsWith("script-src "));
+    expect(script, path).toMatch(/'nonce-[A-Za-z0-9+/=]+'/);
+    expect(script, path).not.toMatch(/unsafe-inline|unsafe-eval/);
+    policies.push(policy);
+  }
+  expect(new Set(policies).size).toBe(policies.length);
+
+  const response = await page.goto("/login");
+  const nonce = (await response!.headerValue("content-security-policy"))!.match(/'nonce-([^']+)'/)![1];
+  const scripts = await page.locator("script").evaluateAll((nodes) =>
+    nodes.map((node) => ({ inline: !(node as HTMLScriptElement).src, nonce: (node as HTMLScriptElement).nonce })));
+  const inlineScripts = scripts.filter((script) => script.inline);
+  expect(inlineScripts.length).toBeGreaterThan(0);
+  expect(inlineScripts.every((script) => script.nonce === nonce)).toBe(true);
+
+  const src = await page.locator("script[src^='/_next/static/']").first().getAttribute("src");
+  const asset = await request.get(src!);
+  expect(asset.ok()).toBe(true);
+  expect(asset.headers()["cache-control"]).toContain("immutable");
+});
+
+test("cabinet redirects before rendering and waits for a verified principal", async ({ baseURL, context, page, request }) => {
+  const denied = await request.get("/documents", { maxRedirects: 0 });
+  expect(denied.status()).toBe(307);
+  expect(denied.headers().location).toBe("/login");
+  expect(denied.headers()["cache-control"]).toContain("no-store");
+
+  await context.addCookies([{ name: "__Host-brenvio_session", value: "test-session-marker", domain: new URL(baseURL!).hostname, path: "/", secure: true, httpOnly: true }]);
+  await page.route("**/api/v2/me", (route) => route.fulfill({ json: { ...me, features: { ...me.features, documents: true } } }));
+  await page.route("**/api/v2/orgs", (route) => route.fulfill({ json: orgs }));
+  await page.route(/\/api\/v2\/orgs\/[^/]+\/projects(?:\?|$)/, (route) => route.fulfill({ json: { schema_version: "web_api.v2", items: [] } }));
+  const response = await page.goto("/documents");
+  expect(response?.status()).toBe(200);
+  expect(await response?.headerValue("cache-control")).toContain("no-store");
+  expect(await response?.text()).not.toContain(me.user.display_name);
+  await expect(page.getByRole("heading", { name: "Документы", exact: true })).toBeVisible();
+});
+
+test("verification clears the fragment and offers explicit recovery after a rejected proof", async ({ page }) => {
+  const violations: string[] = [];
+  page.on("console", (event) => {
+    if (event.type() === "error" && /content security policy/i.test(event.text())) violations.push(event.text());
+  });
+  let attempts = 0;
+  let resends = 0;
+  await page.route("**/api/v2/auth/email/verify", async (route) => {
+    attempts++;
+    expect(route.request().method()).toBe("POST");
+    await route.fulfill({ status: 401, json: invalidProof });
+  });
+  await page.route("**/api/v2/auth/email/resend-verification", async (route) => {
+    resends++;
+    await route.fulfill({ status: 202, json: { schema_version: "web_api.v2", accepted: true } });
+  });
+
+  await page.goto("/verify-email#t=" + "a".repeat(43));
+  await expect(page.getByLabel("Пароль")).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-email$/);
+  await page.getByLabel("Пароль").fill("Synthetic browser password");
+  await page.getByRole("button", { name: "Подтвердить почту" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Запросите новое письмо" })).toBeVisible();
+  await expect(page.getByLabel("Пароль")).toHaveCount(0);
+  expect(attempts).toBe(1);
+  expect(resends).toBe(0);
+  await page.getByRole("link", { name: "Запросить новое письмо в этом браузере" }).click();
+  await page.getByLabel("Имя").fill("Тест");
+  await page.getByLabel("Email").fill("synthetic@example.test");
+  await page.getByLabel("Пароль").fill("Synthetic browser password");
+  await page.getByRole("button", { name: "Запросить письмо ещё раз" }).click();
+  await expect(page.getByRole("status")).toContainText("Если для этого адреса доступна регистрация");
+  expect(resends).toBe(1);
+  expect(violations).toEqual([]);
+});

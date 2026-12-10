@@ -47,6 +47,40 @@ jobs:
           path: ${{ runner.temp }}/brenvio-web.cdx.json
           retention-days: 7
 
+  browser-security:
+    name: Browser security (production build)
+    runs-on: ubuntu-latest
+    env:
+      CABINET_ENABLED: 'true'
+      EMAIL_AUTH_UI_ENABLED: 'true'
+      ACCOUNT_LINK_UI_ENABLED: 'true'
+      EMAIL_ATTACHMENT_UI_ENABLED: 'true'
+      WORKSPACE_UI_ENABLED: 'true'
+      DOCUMENTS_UI_ENABLED: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Verify the shipped browser assets
+        run: |
+          test -z "$(find .next/static -type f -name '*.map' -print -quit)"
+          if ! docker run --rm --network none -v "$PWD/.next/static:/source:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact=100 --no-banner /source > "$RUNNER_TEMP/brenvio-bundle-scan.log" 2>&1; then
+            echo 'Browser asset credential scan failed.' >&2
+            exit 1
+          fi
+      - run: cp -R .next/static .next/standalone/.next/static
+      - run: npm run test:browser
+
   build:
     runs-on: ubuntu-latest
     steps:
