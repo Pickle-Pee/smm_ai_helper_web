@@ -14,3 +14,7 @@ deploy
 !.env.example
 Dockerfile
 .dockerignore
+
+.audit
+test-results
+playwright-report
