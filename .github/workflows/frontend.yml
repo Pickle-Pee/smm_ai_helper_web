@@ -26,7 +26,7 @@ jobs:
           docker run --rm --network none \
             -e BRENVIO_DOMAIN=web.example.test -e WORKSPACE_EDGE_ENABLED=true \
             -e WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED=true -e WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED=true \
-            -e DOCUMENTS_EDGE_ENABLED=true -e WEB_SESSION_MANAGEMENT_EDGE_ENABLED=true -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e DOCUMENTS_EDGE_ENABLED=true -e WEB_SESSION_MANAGEMENT_EDGE_ENABLED=true -e WEB_PRIVACY_EDGE_ENABLED=true -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
             "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
   supply-chain:
@@ -71,6 +71,7 @@ jobs:
       EMAIL_AUTH_UI_ENABLED: 'true'
       ACCOUNT_LINK_UI_ENABLED: 'true'
       EMAIL_ATTACHMENT_UI_ENABLED: 'true'
+      PRIVACY_UI_ENABLED: 'true'
       WORKSPACE_UI_ENABLED: 'true'
       DOCUMENTS_UI_ENABLED: 'true'
       NEXT_TELEMETRY_DISABLED: '1'
@@ -164,6 +165,7 @@ jobs:
       EMAIL_AUTH_UI_ENABLED: ${{ matrix.email }}
       ACCOUNT_LINK_UI_ENABLED: ${{ matrix.linking }}
       EMAIL_ATTACHMENT_UI_ENABLED: ${{ matrix.attachment }}
+      PRIVACY_UI_ENABLED: ${{ matrix.mode == 'workspace' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
@@ -183,6 +185,7 @@ jobs:
             EMAIL_AUTH_UI_ENABLED=${{ matrix.email }}
             ACCOUNT_LINK_UI_ENABLED=${{ matrix.linking }}
             EMAIL_ATTACHMENT_UI_ENABLED=${{ matrix.attachment }}
+            PRIVACY_UI_ENABLED=${{ env.PRIVACY_UI_ENABLED }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Scan the cabinet image for critical and high vulnerabilities

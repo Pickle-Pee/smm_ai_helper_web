@@ -38,6 +38,7 @@ env:
   WORKSPACE_IMAGES_UI_ENABLED: ${{ vars.WORKSPACE_IMAGES_UI_ENABLED == 'true' && 'true' || 'false' }}
   ACCOUNT_LINK_UI_ENABLED: ${{ vars.ACCOUNT_LINK_UI_ENABLED == 'true' && 'true' || 'false' }}
   EMAIL_ATTACHMENT_UI_ENABLED: ${{ vars.EMAIL_ATTACHMENT_UI_ENABLED == 'true' && 'true' || 'false' }}
+  PRIVACY_UI_ENABLED: ${{ vars.PRIVACY_UI_ENABLED == 'true' && 'true' || 'false' }}
 
 jobs:
   deploy:
@@ -134,7 +135,8 @@ jobs:
             --build-arg WORKSPACE_IMAGES_UI_ENABLED="$WORKSPACE_IMAGES_UI_ENABLED" \
             --build-arg EMAIL_AUTH_UI_ENABLED="$EMAIL_AUTH_UI_ENABLED" \
             --build-arg ACCOUNT_LINK_UI_ENABLED="$ACCOUNT_LINK_UI_ENABLED" \
-            --build-arg EMAIL_ATTACHMENT_UI_ENABLED="$EMAIL_ATTACHMENT_UI_ENABLED" .
+            --build-arg EMAIL_ATTACHMENT_UI_ENABLED="$EMAIL_ATTACHMENT_UI_ENABLED" \
+            --build-arg PRIVACY_UI_ENABLED="$PRIVACY_UI_ENABLED" .
       - name: Pre-deploy smoke test (local container)
         if: inputs.action == 'deploy'
         run: |

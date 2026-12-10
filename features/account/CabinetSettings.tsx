@@ -5,8 +5,9 @@ import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { OrganizationSelector } from "@/features/projects/CabinetProjectsView";
-import { ACCOUNT_LINK_UI_ENABLED, EMAIL_ATTACHMENT_UI_ENABLED, EMAIL_AUTH_UI_ENABLED } from "@/lib/cabinet-mode";
+import { ACCOUNT_LINK_UI_ENABLED, EMAIL_ATTACHMENT_UI_ENABLED, EMAIL_AUTH_UI_ENABLED, PRIVACY_UI_ENABLED } from "@/lib/cabinet-mode";
 import { CabinetUsage } from "./CabinetUsage";
+import { PrivacySettings } from "./PrivacySettings";
 import { SessionManagement } from "./SessionManagement";
 import { useCabinetSession } from "./CabinetSession";
 import { ConnectedAccounts } from "./ConnectedAccounts";
@@ -44,6 +45,7 @@ export function CabinetSettings() {
         {failed && <p role="alert">Не удалось завершить сессию. Проверьте подключение и повторите.</p>}
       </Card>
       <SessionManagement />
+      {PRIVACY_UI_ENABLED && <PrivacySettings />}
       <section id="workspace" aria-label="Организация"><OrganizationSelector /></section>
       <CabinetUsage />
       {EMAIL_AUTH_UI_ENABLED && me.features.email_login && <EmailPasswordSettings />}

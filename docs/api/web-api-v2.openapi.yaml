@@ -172,6 +172,16 @@ x-error-catalog:
     status: 422
     retry: never
     meaning: 'Validation failed. Submitted values are never echoed.'
+  fresh_auth_required:
+    status: 403
+    retry: reauthenticate
+    x-status: proposed
+    description: A recent sign-in is required for this personal data operation.
+  privacy_scope_requires_review:
+    status: 409
+    retry: never
+    x-status: proposed
+    description: The account cannot be erased through the automatic self-service operation.
   weak_password:
     status: 422
     retry: never
@@ -948,6 +958,75 @@ paths:
             Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/privacy/export:
+    get:
+      operationId: exportPersonalData
+      tags: [auth]
+      summary: Download a page of personal data for the current account
+      x-status: proposed
+      x-stage: BSEC-11
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [fresh_auth_required], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - name: section
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/PrivacySection'}
+        - name: after
+          in: query
+          description: The previous page's next_after cursor. Not used for profile.
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: A bounded JSON attachment. A null cursor indicates the last page.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Content-Disposition:
+              schema: {type: string}
+              description: attachment with the server-selected Brenvio section filename.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyExportPage'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/privacy/erase:
+    post:
+      operationId: erasePersonalData
+      tags: [auth]
+      summary: Confirm erasure of the current account
+      x-status: proposed
+      x-stage: BSEC-11
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, fresh_auth_required], '409': [privacy_scope_requires_review], '422': [invalid_request], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivacyEraseConfirmation'}
+      responses:
+        '204':
+          description: Erasure confirmed. All sessions are revoked and the current session and attempt cookies are cleared.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: The account requires separate review before erasure.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v2/me:
@@ -3157,6 +3236,8 @@ components:
         - payload_too_large
         - invalid_request
         - weak_password
+        - fresh_auth_required
+        - privacy_scope_requires_review
         - invalid_confirmation
         - rate_limited
         - quota_exceeded
@@ -3490,6 +3571,34 @@ components:
           oneOf:
             - {$ref: '#/components/schemas/ActiveSessionId'}
             - {type: 'null'}
+
+    PrivacySection:
+      x-status: proposed
+      type: string
+      enum: [profile, projects, documents, history]
+
+    PrivacyExportPage:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, section, items, next_after]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        section: {$ref: '#/components/schemas/PrivacySection'}
+        items:
+          type: array
+          items: {type: object, additionalProperties: true}
+        next_after:
+          type: [string, 'null']
+          format: uuid
+
+    PrivacyEraseConfirmation:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [confirm]
+      properties:
+        confirm: {type: boolean, const: true}
 
     SessionInfo:
       x-status: proposed

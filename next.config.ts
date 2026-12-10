@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
     EMAIL_AUTH_UI_ENABLED: process.env.EMAIL_AUTH_UI_ENABLED === "true" ? "true" : "false",
     ACCOUNT_LINK_UI_ENABLED: process.env.ACCOUNT_LINK_UI_ENABLED === "true" ? "true" : "false",
     EMAIL_ATTACHMENT_UI_ENABLED: process.env.EMAIL_ATTACHMENT_UI_ENABLED === "true" ? "true" : "false",
+    PRIVACY_UI_ENABLED: process.env.PRIVACY_UI_ENABLED === "true" ? "true" : "false",
   },
   skipMiddlewareUrlNormalize: true,
   output: "standalone",

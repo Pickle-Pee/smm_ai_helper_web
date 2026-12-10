@@ -21,6 +21,7 @@ describe("production workflow", () => {
       "EMAIL_AUTH_UI_ENABLED",
       "ACCOUNT_LINK_UI_ENABLED",
       "EMAIL_ATTACHMENT_UI_ENABLED",
+      "PRIVACY_UI_ENABLED",
       "WORKSPACE_UI_ENABLED",
       "WORKSPACE_IMAGES_UI_ENABLED",
     ]) {

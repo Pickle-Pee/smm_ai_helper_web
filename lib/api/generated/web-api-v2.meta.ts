@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 6fa87442969532609ca1f32f92d8f0763f2acb765ec8d33940957b435df535f9).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 b08a13c64379497a7b4160079429cdea52c7123d8bc056ffc171aa37f776cd3a).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "6fa87442969532609ca1f32f92d8f0763f2acb765ec8d33940957b435df535f9",
+  specSha256: "b08a13c64379497a7b4160079429cdea52c7123d8bc056ffc171aa37f776cd3a",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -40,6 +40,8 @@ export const ERROR_CATALOG = {
   result_gone: { status: 410, retry: "explicit_new_key" },
   payload_too_large: { status: 413, retry: "never" },
   invalid_request: { status: 422, retry: "never" },
+  fresh_auth_required: { status: 403, retry: "reauthenticate" },
+  privacy_scope_requires_review: { status: 409, retry: "never" },
   weak_password: { status: 422, retry: "never" },
   invalid_confirmation: { status: 422, retry: "never" },
   rate_limited: { status: 429, retry: "after_delay" },
@@ -75,6 +77,8 @@ export const OPERATIONS = {
   revokeSession: { method: "DELETE", path: "/v2/auth/sessions/{session_id}", status: "proposed", unsafe: true },
   revokeOtherSessions: { method: "POST", path: "/v2/auth/sessions/revoke-others", status: "proposed", unsafe: true },
   revokeAllSessions: { method: "POST", path: "/v2/auth/sessions/revoke-all", status: "proposed", unsafe: true },
+  exportPersonalData: { method: "GET", path: "/v2/me/privacy/export", status: "proposed", unsafe: false },
+  erasePersonalData: { method: "POST", path: "/v2/me/privacy/erase", status: "proposed", unsafe: true },
   getMe: { method: "GET", path: "/v2/me", status: "proposed", unsafe: false },
   listTelegramHistory: { method: "GET", path: "/v2/me/telegram-history", status: "proposed", unsafe: false },
   getTelegramArchiveConversation: { method: "GET", path: "/v2/me/telegram-history/{public_id}/conversation", status: "proposed", unsafe: false },

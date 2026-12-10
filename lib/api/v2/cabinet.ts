@@ -4,6 +4,7 @@ import type { WebApiV2 } from "./contract";
 
 const OPERATIONS = [
   "startTelegramLoginChallenge", "exchangeTelegramLoginToken", "getMe", "getCsrfToken", "logout",
+  "exportPersonalData", "erasePersonalData",
   "listSessions", "revokeSession", "revokeOtherSessions", "revokeAllSessions",
   "registerEmail", "resendEmailVerification", "verifyEmailRegistration", "loginWithEmail",
   "requestEmailPasswordReset", "resetEmailPassword", "changeEmailPassword",

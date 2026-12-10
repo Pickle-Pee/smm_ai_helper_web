@@ -42,6 +42,16 @@
 		method POST
 		path /api/v2/auth/email/attachment/start /api/v2/auth/email/attachment/confirm /api/v2/auth/email/attachment/unlink
 	}
+	@privacy_export {
+		expression `"{$WEB_PRIVACY_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path /api/v2/me/privacy/export
+	}
+	@privacy_erase {
+		expression `"{$WEB_PRIVACY_EDGE_ENABLED:false}" == "true"`
+		method POST
+		path /api/v2/me/privacy/erase
+	}
 	@session_list {
 		expression `"{$WEB_SESSION_MANAGEMENT_EDGE_ENABLED:false}" == "true"`
 		method GET
@@ -156,6 +166,19 @@
 			reverse_proxy 127.0.0.1:8101 {
 				header_up X-Brenvio-Client {remote_host}
 			}
+		}
+
+		handle @privacy_export {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @privacy_erase {
+			uri strip_prefix /api
+			request_body {
+				max_size 4KB
+			}
+			reverse_proxy 127.0.0.1:8000
 		}
 
 		handle @session_list {

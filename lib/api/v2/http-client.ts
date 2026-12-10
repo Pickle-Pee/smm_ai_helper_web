@@ -292,6 +292,32 @@ export class WebApiV2Client implements WebApiV2 {
     if (status !== 204) throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
   }
 
+  async exportPersonalData(query: QueryOf<"exportPersonalData">, options?: CallOptions) {
+    const operation = "exportPersonalData";
+    const { status, data: file } = await this.call<Blob>(operation, {
+      query, fileType: "application/json", signal: options?.signal,
+    });
+    let payload: Partial<Schemas["PrivacyExportPage"]>;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+    }
+    const cursor = payload?.next_after;
+    if (status !== 200 || payload?.schema_version !== "web_api.v2" || payload.section !== query.section ||
+        !Array.isArray(payload.items) || (cursor !== null && (query.section === "profile" || typeof cursor !== "string" ||
+        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cursor) || cursor === query.after))) {
+      throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+    }
+    return { file, nextAfter: cursor };
+  }
+
+  async erasePersonalData(body: Schemas["PrivacyEraseConfirmation"]): Promise<void> {
+    const operation = "erasePersonalData";
+    const { status } = await this.call<void>(operation, { body, expect: "empty", csrfRetry: false });
+    if (status !== 204) throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+  }
+
   async getMe(options?: CallOptions): Promise<Me> {
     const { data } = await this.call<Me>("getMe", { signal: options?.signal });
     if (!Number.isSafeInteger(data.user?.id) || data.user.id <= 0) {

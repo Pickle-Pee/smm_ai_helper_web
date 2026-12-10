@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 6fa87442969532609ca1f32f92d8f0763f2acb765ec8d33940957b435df535f9).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 b08a13c64379497a7b4160079429cdea52c7123d8bc056ffc171aa37f776cd3a).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -440,6 +440,40 @@ export interface paths {
         put?: never;
         /** Revoke all sessions belonging to the authenticated account */
         post: operations["revokeAllSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/privacy/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a page of personal data for the current account */
+        get: operations["exportPersonalData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/privacy/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm erasure of the current account */
+        post: operations["erasePersonalData"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1421,7 +1455,7 @@ export interface components {
          *     core receipt is `ambiguous`, which `/v2` reports as the durable state `ambiguous`, not as an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "weak_password" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
+        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "weak_password" | "fresh_auth_required" | "privacy_scope_requires_review" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
         /**
          * @description The only error body of `/v2`. It never echoes submitted values and has no free-text message: the UI
          *     maps `code` to localized text. `owned_site` mirrors the existing `copilot_api.v1` error field and is
@@ -1609,6 +1643,21 @@ export interface components {
             schema_version: components["schemas"]["SchemaVersion"];
             items: components["schemas"]["ActiveSession"][];
             next_before_id: components["schemas"]["ActiveSessionId"] | null;
+        };
+        /** @enum {string} */
+        PrivacySection: "profile" | "projects" | "documents" | "history";
+        PrivacyExportPage: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            section: components["schemas"]["PrivacySection"];
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** Format: uuid */
+            next_after: string | null;
+        };
+        PrivacyEraseConfirmation: {
+            /** @constant */
+            confirm: true;
         };
         SessionInfo: {
             issued_at: components["schemas"]["Timestamp"];
@@ -3704,6 +3753,75 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportPersonalData: {
+        parameters: {
+            query: {
+                section: components["schemas"]["PrivacySection"];
+                /** @description The previous page's next_after cursor. Not used for profile. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A bounded JSON attachment. A null cursor indicates the last page. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    /** @description attachment with the server-selected Brenvio section filename. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyExportPage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    erasePersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyEraseConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Erasure confirmed. All sessions are revoked and the current session and attempt cookies are cleared. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionClearCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description The account requires separate review before erasure. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: components["responses"]["InvalidRequest"];
             503: components["responses"]["Unavailable"];
         };
     };
