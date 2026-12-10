@@ -400,6 +400,28 @@ def backend_checks(repo, ref):
             projection = model.model_json_schema(mode="serialization")
             check(f"backend: {name} field names", set(schemas[name]["properties"]) == set(projection["properties"]))
             check(f"backend: {name} required fields are serialized", set(schemas[name]["required"]) == set(projection["required"]))
+    if "PrivacyExportPage" in schemas:
+        for name, mode, model in (
+            ("PrivacyExportPage", "serialization", session.PersonalDataExport),
+            ("PrivacyEraseConfirmation", "validation", session.ConfirmPersonalDataErasure),
+        ):
+            contract = schemas[name]
+            projected = model.model_json_schema(mode=mode)
+            check(f"backend: {name} field names", set(contract["properties"]) == set(projected["properties"]))
+            check(f"backend: {name} required fields", set(contract["required"]) == set(projected["required"]))
+        export_properties = session.PersonalDataExport.model_json_schema(mode="serialization")["properties"]
+        check("backend: privacy export sections",
+              set(schemas["PrivacySection"]["enum"]) == set(export_properties["section"]["enum"]))
+        check("backend: privacy export page size",
+              schemas["PrivacyExportPage"]["properties"]["items"]["maxItems"] == export_properties["items"]["maxItems"])
+        check("backend: privacy export cursor",
+              {"type": "string", "format": "uuid"} in export_properties["next_after"]["anyOf"]
+              and {"type": "null"} in export_properties["next_after"]["anyOf"]
+              and set(schemas["PrivacyExportPage"]["properties"]["next_after"]["type"]) == {"string", "null"}
+              and schemas["PrivacyExportPage"]["properties"]["next_after"]["format"] == "uuid")
+        confirm = session.ConfirmPersonalDataErasure.model_json_schema()["properties"]["confirm"]
+        check("backend: erasure requires explicit affirmative confirmation",
+              confirm["const"] is schemas["PrivacyEraseConfirmation"]["properties"]["confirm"]["const"] is True)
     usage_schema = schemas["Usage"]
     for name, contract, model in (
         ("Features", schemas["Features"], session.Features),

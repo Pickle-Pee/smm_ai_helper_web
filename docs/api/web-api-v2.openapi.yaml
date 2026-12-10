@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@2e80eb6f7c61dc1cc13af48740e3204815e0cb69
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@7eb4f84e548dee47cda8b5a888be52091f0a79e0
   x-response-schema-version: web_api.v2
 
 servers:
@@ -973,8 +973,9 @@ paths:
       parameters:
         - name: section
           in: query
-          required: true
-          schema: {$ref: '#/components/schemas/PrivacySection'}
+          schema:
+            $ref: '#/components/schemas/PrivacySection'
+            default: profile
         - name: after
           in: query
           description: The previous page's next_after cursor. Not used for profile.
@@ -3587,6 +3588,7 @@ components:
         section: {$ref: '#/components/schemas/PrivacySection'}
         items:
           type: array
+          maxItems: 20
           items: {type: object, additionalProperties: true}
         next_after:
           type: [string, 'null']

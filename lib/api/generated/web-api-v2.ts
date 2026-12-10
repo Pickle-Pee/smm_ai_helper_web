@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 b08a13c64379497a7b4160079429cdea52c7123d8bc056ffc171aa37f776cd3a).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 5808847ebd63918555da98eb43dc7de7cf05fd51ed0db862ff1612ac7041f506).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -3758,8 +3758,8 @@ export interface operations {
     };
     exportPersonalData: {
         parameters: {
-            query: {
-                section: components["schemas"]["PrivacySection"];
+            query?: {
+                section?: components["schemas"]["PrivacySection"];
                 /** @description The previous page's next_after cursor. Not used for profile. */
                 after?: string;
             };
