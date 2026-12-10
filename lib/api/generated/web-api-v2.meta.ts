@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 ac38b658bd67eb739868a26b77ba9f98b9b4b4b60f66d9107b4393d186fabffb).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 df7445aaefe9ce7a2e840d41bf482a0565b3e65790aa10137a083f492737de79).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "ac38b658bd67eb739868a26b77ba9f98b9b4b4b60f66d9107b4393d186fabffb",
+  specSha256: "df7445aaefe9ce7a2e840d41bf482a0565b3e65790aa10137a083f492737de79",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -40,6 +40,7 @@ export const ERROR_CATALOG = {
   result_gone: { status: 410, retry: "explicit_new_key" },
   payload_too_large: { status: 413, retry: "never" },
   invalid_request: { status: 422, retry: "never" },
+  weak_password: { status: 422, retry: "never" },
   invalid_confirmation: { status: 422, retry: "never" },
   rate_limited: { status: 429, retry: "after_delay" },
   quota_exceeded: { status: 429, retry: "after_reset" },

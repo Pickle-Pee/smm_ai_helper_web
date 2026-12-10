@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@9623f01b57a314a3b28313bf4dbef34ae207f6a5
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@656858adb1922e9597e20bb03578530971b13313
   x-response-schema-version: web_api.v2
 
 servers:
@@ -172,6 +172,10 @@ x-error-catalog:
     status: 422
     retry: never
     meaning: 'Validation failed. Submitted values are never echoed.'
+  weak_password:
+    status: 422
+    retry: never
+    meaning: 'A new password matches the locally maintained common or compromised password blocklist.'
   invalid_confirmation:
     status: 422
     retry: never
@@ -208,7 +212,7 @@ paths:
       x-availability: internal-beta
       x-min-role: public
       x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
-      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
       security: []
       requestBody:
         required: true
@@ -239,7 +243,7 @@ paths:
       x-availability: internal-beta
       x-min-role: public
       x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
-      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
       security: []
       requestBody:
         required: true
@@ -270,7 +274,7 @@ paths:
       x-availability: internal-beta
       x-min-role: public
       x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
-      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
       security:
         - emailAttemptCookie: []
       requestBody:
@@ -365,7 +369,7 @@ paths:
       x-availability: internal-beta
       x-min-role: public
       x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
-      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
       security: []
       requestBody:
         required: true
@@ -393,7 +397,7 @@ paths:
       x-availability: internal-beta
       x-min-role: authenticated
       x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
-      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
       security:
         - sessionCookie: []
           csrfHeader: []
@@ -460,7 +464,7 @@ paths:
       x-availability: internal-beta
       x-min-role: authenticated
       x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED, WEB_TELEGRAM_LOGIN_ENABLED, WEB_EMAIL_ATTACHMENT_ENABLED
-      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
       security:
         - sessionCookie: []
           csrfHeader: []
@@ -3054,6 +3058,7 @@ components:
         - result_gone
         - payload_too_large
         - invalid_request
+        - weak_password
         - invalid_confirmation
         - rate_limited
         - quota_exceeded
@@ -3151,7 +3156,7 @@ components:
       properties:
         name: {type: string, minLength: 1, maxLength: 120}
         email: {type: string, format: email, maxLength: 254}
-        password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+        password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
 
     EmailLogin:
       x-status: proposed
@@ -3169,7 +3174,7 @@ components:
       required: [token, password]
       properties:
         token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
-        password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+        password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
 
     EmailPasswordChange:
       x-status: proposed
@@ -3178,7 +3183,7 @@ components:
       required: [current_password, new_password]
       properties:
         current_password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
-        new_password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+        new_password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
 
     EmailAuthAccepted:
       x-status: proposed
@@ -3195,7 +3200,7 @@ components:
       required: [token, password, confirm]
       properties:
         token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
-        password: {type: string, format: password, minLength: 12, maxLength: 256, writeOnly: true}
+        password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
         confirm: {type: boolean, const: true}
 
     AccountLinkPassword:
