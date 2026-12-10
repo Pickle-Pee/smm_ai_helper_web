@@ -191,7 +191,8 @@ jobs:
       - name: Scan the cabinet image for critical and high vulnerabilities
         if: matrix.mode == 'workspace'
         run: |
-          docker save -o "$RUNNER_TEMP/brenvio-web-image.tar" brenvio-web:ci
+          docker image tag brenvio-web:ci "brenvio-web:$GITHUB_SHA"
+          docker save -o "$RUNNER_TEMP/brenvio-web-image.tar" "brenvio-web:$GITHUB_SHA"
           docker run --rm -v "$RUNNER_TEMP/brenvio-web-image.tar:/image.tar:ro" \
             ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --timeout 5m
@@ -243,6 +244,31 @@ jobs:
           code=$(docker inspect -f '{{.State.ExitCode}}' web)
           echo "stopped in ${took}s, exit code $code"
           [ "$took" -lt 15 ] && { [ "$code" = 0 ] || [ "$code" = 143 ]; }
+      - name: Package the qualified workspace image
+        if: matrix.mode == 'workspace' && github.event_name == 'push'
+        run: |
+          cd "$RUNNER_TEMP"
+          label=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' brenvio-web:ci)
+          test "$label" = "$GITHUB_SHA"
+          docker image inspect -f '{{.Id}}' brenvio-web:ci > brenvio-web-image-id.txt
+          gzip -1 brenvio-web-image.tar
+          sha256sum brenvio-web-image.tar.gz > brenvio-web-image.tar.gz.sha256
+          {
+            echo "Workspace image: $(cat brenvio-web-image-id.txt)"
+            echo "Archive digest: $(cut -d' ' -f1 brenvio-web-image.tar.gz.sha256)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the qualified workspace image
+        if: matrix.mode == 'workspace' && github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qualified-workspace-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/brenvio-web-image.tar.gz
+            ${{ runner.temp }}/brenvio-web-image.tar.gz.sha256
+            ${{ runner.temp }}/brenvio-web-image-id.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       - name: Container logs
         if: always()
         run: docker logs web 2>&1 | tail -50 || true
