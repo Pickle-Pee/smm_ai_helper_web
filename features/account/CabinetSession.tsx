@@ -12,6 +12,7 @@ import styles from "./TelegramLogin.module.css";
 
 type Session = { api: CabinetApi; me: Me; logout: () => Promise<void> };
 const SessionContext = createContext<Session | null>(null);
+const SESSION_CHANNEL = "brenvio:cabinet-session";
 
 export function useCabinetSession() {
   const session = useContext(SessionContext);
@@ -24,15 +25,27 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const [blocked, setBlocked] = useState(true);
   const ended = useRef(false);
+  const principal = useRef<number | null>(null);
+  const privatePanel = useRef<HTMLDivElement>(null);
+  const channel = useRef<BroadcastChannel>(null);
   const [check, setCheck] = useState(0);
   const [api] = useState(() => createCabinetApi(endSession));
 
   function endSession() {
     if (ended.current) return;
     ended.current = true;
+    api.close();
     setMe(undefined);
     setFailed(false);
-    window.location.replace(LOGIN_PATH);
+    const userId = principal.current;
+    if (userId === null) {
+      window.location.replace(LOGIN_PATH);
+      return;
+    }
+
+    clearDocumentDrafts(userId);
+    clearDocumentAiIntents(userId);
+    void clearPendingRequestsForUser(String(userId)).catch(() => undefined).finally(() => window.location.replace(LOGIN_PATH));
   }
 
   useEffect(() => {
@@ -40,12 +53,18 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     const verify = () => {
       if (ended.current) return;
       controller?.abort();
+      setBlocked(true);
       const current = new AbortController();
       controller = current;
       void api.getMe({ signal: current.signal }).then(
         (value) => {
           if (current.signal.aborted || ended.current) return;
+          principal.current = value.user.id;
           setMe(value);
+          if (privatePanel.current) {
+            privatePanel.current.hidden = false;
+            privatePanel.current.inert = false;
+          }
           setBlocked(false);
           setFailed(false);
         },
@@ -57,30 +76,60 @@ export function CabinetSession({ children }: { children: ReactNode }) {
       );
     };
     const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) {
-        setBlocked(true);
-        verify();
+      if (event.persisted) verify();
+    };
+    const prepareForHistory = () => {
+      // Hide the current view before the browser can snapshot it for back/forward navigation.
+      if (privatePanel.current) {
+        privatePanel.current.hidden = true;
+        privatePanel.current.inert = true;
       }
+    };
+    const checkVisibility = () => {
+      if (document.visibilityState === "visible") verify();
     };
     verify();
     window.addEventListener("focus", verify);
+    window.addEventListener("pagehide", prepareForHistory);
     window.addEventListener("pageshow", restore);
+    document.addEventListener("visibilitychange", checkVisibility);
     return () => {
       controller?.abort();
       window.removeEventListener("focus", verify);
+      window.removeEventListener("pagehide", prepareForHistory);
       window.removeEventListener("pageshow", restore);
+      document.removeEventListener("visibilitychange", checkVisibility);
     };
   }, [api, check]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    let broadcast: BroadcastChannel;
+    try {
+      broadcast = new BroadcastChannel(SESSION_CHANNEL);
+    } catch {
+      return;
+    }
+    channel.current = broadcast;
+    broadcast.onmessage = ({ data }) => {
+      if (data === "logout") endSession();
+    };
+    return () => {
+      channel.current = null;
+      broadcast.close();
+    };
+  }, [api]);
 
   async function logout() {
     await api.getCsrfToken();
     await api.logout();
-    if (me) {
-      clearDocumentDrafts(me.user.id);
-      clearDocumentAiIntents(me.user.id);
-      await clearPendingRequestsForUser(String(me.user.id)).catch(() => undefined);
+    try {
+      channel.current?.postMessage("logout");
+    } catch {
+      // Other tabs still revalidate when they regain focus.
+    } finally {
+      endSession();
     }
-    endSession();
   }
 
   const verification = failed ? (
@@ -94,7 +143,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   return <>
     <SessionContext.Provider key={String(me.user.id)} value={{ api, me, logout }}>
       {/* Preserve unsent edits across temporary verification failures while keeping the cabinet inaccessible. */}
-      <div hidden={blocked} inert={blocked}>{children}</div>
+      <div ref={privatePanel} hidden={blocked} inert={blocked}>{children}</div>
     </SessionContext.Provider>
     {blocked && <SessionVerificationDialog>{verification}</SessionVerificationDialog>}
   </>;

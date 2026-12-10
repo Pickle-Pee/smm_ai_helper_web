@@ -32,7 +32,7 @@ const DOCUMENT_OPERATIONS = [
 export type DocumentApi = Pick<WebApiV2Client, (typeof DOCUMENT_OPERATIONS)[number]>;
 export type CabinetApi = Pick<WebApiV2Client, (typeof OPERATIONS | typeof WORKSPACE_OPERATIONS)[number]> & WebApiV2 & DocumentApi;
 
-export function createCabinetApi(onUnauthenticated?: WebApiV2ClientOptions["onUnauthenticated"]): CabinetApi {
+export function createCabinetApi(onUnauthenticated?: WebApiV2ClientOptions["onUnauthenticated"]): CabinetApi & Pick<WebApiV2Client, "close"> {
   return new WebApiV2Client({
     fetch: (url, init) => window.fetch(url, init),
     onUnauthenticated,

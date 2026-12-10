@@ -116,6 +116,7 @@ export class WebApiV2Client implements WebApiV2 {
   private readonly submitTimeoutMs: number;
   private readonly onUnauthenticated?: () => void;
   private readonly allowedOperations?: ReadonlySet<OperationId>;
+  private readonly lifetime = new AbortController();
   private userId: number | null = null;
   /** Session-bound CSRF token. Memory only: never persisted, never logged. */
   private csrfToken: string | null = null;
@@ -129,6 +130,16 @@ export class WebApiV2Client implements WebApiV2 {
     this.submitTimeoutMs = options.submitTimeoutMs ?? DEFAULT_SUBMIT_TIMEOUT_MS;
     this.onUnauthenticated = options.onUnauthenticated;
     this.allowedOperations = options.allowedOperations && new Set(options.allowedOperations);
+  }
+
+  close() {
+    this.csrfToken = null;
+    this.lifetime.abort();
+  }
+
+  private notifySessionLost() {
+    this.csrfToken = null;
+    this.onUnauthenticated?.();
   }
 
   /* ---------------- auth ---------------- */
@@ -262,9 +273,11 @@ export class WebApiV2Client implements WebApiV2 {
 
   async getMe(options?: CallOptions): Promise<Me> {
     const { data } = await this.call<Me>("getMe", { signal: options?.signal });
+    if (!Number.isSafeInteger(data.user?.id) || data.user.id <= 0) {
+      throw new WebApiError({ kind: "invalid_response", operation: "getMe", status: null, code: null });
+    }
     if (this.userId !== null && this.userId !== data.user.id) {
-      this.csrfToken = null;
-      this.onUnauthenticated?.();
+      this.notifySessionLost();
       throw new WebApiError({ kind: "http", operation: "getMe", status: 401, code: "unauthenticated" });
     }
     if (this.allowedOperations) this.userId = data.user.id;
@@ -563,7 +576,7 @@ export class WebApiV2Client implements WebApiV2 {
     const url = this.buildUrl(operation, spec);
     const timeoutMs = spec.timeoutMs ?? this.timeoutMs;
     // Cancelled before sending: nothing leaves the browser.
-    if (spec.signal?.aborted) throw new WebApiError({ kind: "aborted", operation, status: null, code: null });
+    if (spec.signal?.aborted || this.lifetime.signal.aborted) throw new WebApiError({ kind: "aborted", operation, status: null, code: null });
 
     const controller = new AbortController();
     let cause: "timeout" | "caller" | null = null;
@@ -571,6 +584,7 @@ export class WebApiV2Client implements WebApiV2 {
       cause = "caller";
       controller.abort(spec.signal?.reason);
     };
+    this.lifetime.signal.addEventListener("abort", onCallerAbort, { once: true });
     if (spec.signal?.aborted) onCallerAbort();
     else spec.signal?.addEventListener("abort", onCallerAbort, { once: true });
     const timer = setTimeout(() => {
@@ -594,12 +608,13 @@ export class WebApiV2Client implements WebApiV2 {
           redirect: "error",
           signal: controller.signal,
         });
-      } catch (error) {
-        if (cause === "caller") throw fail("aborted", { cause: error });
-        if (cause === "timeout") throw fail("timeout", { cause: error });
-        throw fail("network", { cause: error });
+      } catch {
+        if (cause === "caller") throw fail("aborted");
+        if (cause === "timeout") throw fail("timeout");
+        throw fail("network");
       }
 
+      if (controller.signal.aborted) throw fail(cause === "timeout" ? "timeout" : "aborted");
       const headerRequestId = response.headers.get("x-request-id");
       const headerRetryAfter = parseRetryAfter(response.headers.get("retry-after"));
       const contentType = response.headers.get("content-type");
@@ -609,15 +624,18 @@ export class WebApiV2Client implements WebApiV2 {
           if (contentType?.split(";")[0].trim().toLowerCase() !== spec.fileType) {
             throw fail("invalid_response", { status: response.status, requestId: headerRequestId });
           }
-          return { status: response.status, data: await response.blob() as T };
+          const data = await response.blob();
+          if (controller.signal.aborted) throw fail(cause === "timeout" ? "timeout" : "aborted");
+          return { status: response.status, data: data as T };
         }
         text = await response.text();
       } catch (error) {
         if (error instanceof WebApiError) throw error;
-        if (cause === "caller") throw fail("aborted", { status: response.status, cause: error });
-        if (cause === "timeout") throw fail("timeout", { status: response.status, cause: error });
-        throw fail("network", { status: response.status, cause: error });
+        if (cause === "caller") throw fail("aborted", { status: response.status });
+        if (cause === "timeout") throw fail("timeout", { status: response.status });
+        throw fail("network", { status: response.status });
       }
+      if (controller.signal.aborted) throw fail(cause === "timeout" ? "timeout" : "aborted");
       const parsed = parseJson(text, contentType);
 
       if (response.ok) {
@@ -629,8 +647,7 @@ export class WebApiV2Client implements WebApiV2 {
       }
 
       if (response.status === 401 && !PRE_SESSION_OPERATIONS.has(operation)) {
-        this.csrfToken = null;
-        this.onUnauthenticated?.();
+        this.notifySessionLost();
       }
 
       if (parsed.ok && isErrorResponse(parsed.value)) {
@@ -658,6 +675,7 @@ export class WebApiV2Client implements WebApiV2 {
     } finally {
       clearTimeout(timer);
       spec.signal?.removeEventListener("abort", onCallerAbort);
+      this.lifetime.signal.removeEventListener("abort", onCallerAbort);
     }
   }
 }

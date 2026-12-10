@@ -435,3 +435,21 @@ describe("WebApiV2Client — cancellation and timeouts", () => {
     expect(await pending).toMatchObject({ kind: "timeout", operation: "submitMessage" });
   });
 });
+
+it("discards a late response and blocks new requests after the cabinet transport closes", async () => {
+  let finish!: (response: Response) => void;
+  const { fetch, calls } = fakeFetch(() => new Promise<Response>((resolve) => { finish = resolve; }));
+  const client = new WebApiV2Client({ fetch });
+  const result = client.getMe();
+  client.close();
+  expect(calls[0].init.signal?.aborted).toBe(true);
+  finish(json(200, fixtures.responses.me()));
+  await expect(result).rejects.toMatchObject({ kind: "aborted" });
+  await expect(client.getMe()).rejects.toMatchObject({ kind: "aborted" });
+  expect(calls).toHaveLength(1);
+});
+
+it("rejects a session response without a valid principal", async () => {
+  const { fetch } = fakeFetch(() => json(200, { schema_version: "web_api.v2" }));
+  await expect(new WebApiV2Client({ fetch }).getMe()).rejects.toMatchObject({ kind: "invalid_response" });
+});
