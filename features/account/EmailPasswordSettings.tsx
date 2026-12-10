@@ -6,6 +6,7 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Form";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import { useCabinetSession } from "./CabinetSession";
+import { NEW_PASSWORD_LENGTH_HINT, validPasswordLength, WEAK_PASSWORD_MESSAGE } from "./passwordPolicy";
 import styles from "./TelegramLogin.module.css";
 
 export function EmailPasswordSettings() {
@@ -20,21 +21,31 @@ export function EmailPasswordSettings() {
     if (pending.current) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
+    const currentPassword = String(fields.get("current_password") ?? "");
+    const newPassword = String(fields.get("new_password") ?? "");
+    setSuccess(false);
+    if (!validPasswordLength(currentPassword, false) || !validPasswordLength(newPassword, true)) {
+      setError("Введите текущий пароль и новый пароль длиной от 15 до 256 символов.");
+      return;
+    }
     pending.current = true;
     setBusy(true);
     setError("");
-    setSuccess(false);
     try {
       await api.changeEmailPassword({
-        current_password: String(fields.get("current_password") ?? ""),
-        new_password: String(fields.get("new_password") ?? ""),
+        current_password: currentPassword,
+        new_password: newPassword,
       });
       form.reset();
       setSuccess(true);
     } catch (reason) {
-      setError(isWebApiError(reason) && reason.code === "forbidden"
-        ? "Проверьте текущий пароль."
-        : "Не удалось изменить пароль. Попробуйте ещё раз.");
+      if (isWebApiError(reason) && reason.code === "forbidden") {
+        setError("Проверьте текущий пароль.");
+      } else if (isWebApiError(reason) && reason.code === "weak_password") {
+        setError(WEAK_PASSWORD_MESSAGE);
+      } else {
+        setError("Не удалось изменить пароль. Попробуйте ещё раз.");
+      }
     } finally {
       pending.current = false;
       setBusy(false);
@@ -50,10 +61,10 @@ export function EmailPasswordSettings() {
       {me.identities.some(({ provider }) => provider === "email") && (
         <form method="post" className={styles.authForm} onSubmit={submit}>
           <Field label="Текущий пароль" required>{(props) => (
-            <Input {...props} name="current_password" type="password" autoComplete="current-password" maxLength={256} required />
+            <Input {...props} name="current_password" type="password" autoComplete="current-password" required />
           )}</Field>
-          <Field label="Новый пароль" hint="От 12 до 256 символов" required>{(props) => (
-            <Input {...props} name="new_password" type="password" autoComplete="new-password" minLength={12} maxLength={256} required />
+          <Field label="Новый пароль" hint={NEW_PASSWORD_LENGTH_HINT} required>{(props) => (
+            <Input {...props} name="new_password" type="password" autoComplete="new-password" required />
           )}</Field>
           <div><Button type="submit" disabled={busy}>Изменить пароль</Button></div>
           {error && <p role="alert" className={styles.error}>{error}</p>}

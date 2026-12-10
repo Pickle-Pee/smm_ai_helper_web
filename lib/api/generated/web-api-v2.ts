@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 ac38b658bd67eb739868a26b77ba9f98b9b4b4b60f66d9107b4393d186fabffb).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 8c6a0c64d6c4a653448467c4d8af52dc20de6fde5fa581838e68191b0e0b5247).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -1353,7 +1353,7 @@ export interface components {
          *     core receipt is `ambiguous`, which `/v2` reports as the durable state `ambiguous`, not as an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
+        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "weak_password" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
         /**
          * @description The only error body of `/v2`. It never echoes submitted values and has no free-text message: the UI
          *     maps `code` to localized text. `owned_site` mirrors the existing `copilot_api.v1` error field and is

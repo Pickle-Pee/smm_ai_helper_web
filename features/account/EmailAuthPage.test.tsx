@@ -34,6 +34,32 @@ describe("email auth forms", () => {
     expect(screen.getByLabelText(/^Пароль/).closest("form")?.method).toBe("post");
   });
 
+  it("explains a blocked password and keeps the browser-bound proof for a new choice", async () => {
+    const token = "A".repeat(43);
+    window.history.replaceState(null, "", "/verify-email#t=" + token);
+    fetch.mockResolvedValueOnce(json(422, {
+      schema_version: "web_api.v2",
+      kind: "ERROR",
+      code: "weak_password",
+      request_id: "fixture-password-policy",
+    })).mockResolvedValueOnce(json(200, fixtures.responses.authExchange()))
+      .mockResolvedValueOnce(json(200, fixtures.responses.me()));
+    render(<EmailAuthPage mode="verify" />);
+    const submit = screen.getByRole("button", { name: "Подтвердить почту" });
+    const input = screen.getByLabelText(/^Пароль/);
+    fireEvent.change(input, { target: { value: "🧭".repeat(14) } });
+    fireEvent.click(submit);
+    expect(fetch).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: password } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("встречался в утечках"));
+    const replacement = "🧭".repeat(200);
+    fireEvent.change(input, { target: { value: replacement } });
+    fireEvent.click(submit);
+    expect(await screen.findByRole("link", { name: "Настроить позже" })).toBeTruthy();
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ token, password: replacement });
+  });
+
   it("signs in with email, validates the session cookie and keeps Telegram as an alternative", async () => {
     fetch.mockResolvedValueOnce(json(200, fixtures.responses.authExchange())).mockResolvedValueOnce(json(200, fixtures.responses.me()));
     render(<EmailAuthPage mode="login" />);
