@@ -2,16 +2,39 @@
 
 ## Базовая пара на 2026-12-10
 
-| Сторона | Кандидат | Состояние |
+| Сторона | Кандидат на начало аудита | Свидетельство |
 | --- | --- | --- |
-| Web | `150df9371dc2d03ddd73aa40cb6e64ee650194e3` | Draft #60, верхушка цепочки #53 → #55 → #56 → #57 → #58 → #59 → #60. 36 открытых Web PR. [PR](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/60) · [CI](https://github.com/Pickle-Pee/smm_ai_helper_web/actions/runs/48421142918) |
-| Backend | `b07107129c68287277b87b5e3cc42ca21c3677f1` | Draft #302 поверх #301, 89 открытых backend PR. [PR](https://github.com/Pickle-Pee/smm_ai_helper/pull/302) · [CI](https://github.com/Pickle-Pee/smm_ai_helper/actions/runs/48432090576) |
+| Web | `150df9371dc2d03ddd73aa40cb6e64ee650194e3` | Draft #60, верхушка цепочки #53 → #55 → #56 → #57 → #58 → #59 → #60. На начало аудита открыто 36 Web PR. [PR](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/60) · [CI](https://github.com/Pickle-Pee/smm_ai_helper_web/actions/runs/48421142918) |
+| Backend | `b07107129c68287277b87b5e3cc42ca21c3677f1` | Draft #302 поверх #301. На начало аудита открыто 89 Backend PR. [PR](https://github.com/Pickle-Pee/smm_ai_helper/pull/302) · [CI](https://github.com/Pickle-Pee/smm_ai_helper/actions/runs/48432090576) |
 
-Web #60 на момент начала проверялся в CI с backend `9623f01b57a314a3b28313bf4dbef34ae207f6a5`; Backend #302 на пять коммитов новее. Точный PR-head Backend #302 имеет зелёный Python и container CI. Web #60 имеет зелёный build, contract и пять Docker smoke jobs. Описанный в Backend #302 совместный прогон работал на предыдущих backend SHA и остаётся продуктовым свидетельством. Отдельная открытая ветка Backend Security Hardening 1.0 в списке PR не обнаружена.
+Изначально CI Web #60 проверял DTO на backend `9623f01b57a314a3b28313bf4dbef34ae207f6a5`, на пять коммитов раньше #302. Все локальные 1 016 контрактных проверок прошли на точном SHA #302. В ходе работы появились отдельные BSEC PR. Парольная политика и управление сессиями проверены на двух отдельных backend SHA. [BSEC-00](https://github.com/Pickle-Pee/smm_ai_helper/pull/303) · [BSEC-01](https://github.com/Pickle-Pee/smm_ai_helper/pull/306) · [BSEC-03](https://github.com/Pickle-Pee/smm_ai_helper/pull/308)
 
-## Текущие результаты
+## Изменения для независимого review
 
-- npm audit baseline: полный lockfile — 2 critical и 2 moderate в разработческих зависимостях. Runtime-only аудит — 0 на момент проверки.
-- Browser end-to-end, повторение email HTTP 401 на точной паре, DAST и WSEC-15 — открыты.
-- BSEC-03 / 07 / 11 / 13 / 17 — согласование и финальное доказательство открыты.
-- Frontend Security **NO-GO**. Cross-Stack Security **NO-GO**. Production и публичная регистрация остаются за отдельным решением.
+| Web PR | Точный head | Изменение |
+| --- | --- | --- |
+| [#62](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/62) | `5c84763a157d2e093a6bd11a82383c8f4bbde8e0` | Обновление зависимостей, immutable pins, полный npm audit, сканирование исходников и runtime-образа, SBOM. |
+| [#63](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/63) | `b4c7a5a4057226bad66609c1c57a501353f98e19` | CSP nonce, referrer и cache policy, серверный переход на вход и блокирующая Chromium-проверка. |
+| [#64](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/64) | `c8b3432adbb4eb1ed64d2dd09011e0812ff31927` | Пределы Markdown preview и текстовое отображение длинных документов и результатов. |
+| [#65](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/65) | `37bdebbb80adebf98c2d4599b51601b11aba7f77` | Остановка запросов и уборка приватного состояния, общая сигнализация о logout между вкладками, очистка паролей и сообщение при завершении сессии. |
+| [#66](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/66) | `2d6d1a4db7f6866f296cecacf89b6e359829b908` | Edge allowlist методов, cache и log policy, Caddy validation, запрет fixture-сборки в production deploy и точный базовый DTO SHA. |
+| [#67](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/67) | `e09a8addd590b8747dfdc294cd6c648dae608b7f` | Существующий парный PR команды backend для BSEC-01, включён в сборку квалификации. |
+| [#68](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/68) | `b54a726884adc31df7c71f645b97eb507f920724` | Кабинет показывает активные сессии и отзывает их через BSEC-03. Маршруты edge включаются явно. |
+
+## Проверки и артефакты
+
+**Объединённая квалификация Web `a2d9fed41d4cd005b5a2869b4659fb22f1619f24` / Backend BSEC-01 `656858adb1922e9597e20bb03578530971b13313`.** Прошли локальные lint/typecheck, API generation check, 404 unit tests, production build и 1 016 проверок OpenAPI/DTO с 61 fixture. Полный npm audit вернул 0. Hosted CI подтвердил Caddy, Gitleaks для tracked source и browser assets, отсутствие публичных source maps, SBOM, Trivy без High/Critical в финальном runtime-образе и пять Docker smoke-профилей. [Web CI](https://github.com/Pickle-Pee/smm_ai_helper_web/actions/runs/48531907799) · [BSEC-01 CI](https://github.com/Pickle-Pee/smm_ai_helper/actions/runs/48531016255)
+
+**Browser evidence.** Playwright 1.65.2 / Chromium 159, standalone production build, synthetic same-origin API responses. Шесть сценариев прошли локально и в Web CI. Покрыты nonce и кэширование хэшированных ресурсов, серверный переход к входу, ожидание проверенного principal перед выводом данных, безопасное восстановление после синтетического 401, очистка пароля, отзыв сессии и logout двух вкладок. [Browser CI](https://github.com/Pickle-Pee/smm_ai_helper_web/actions/runs/48531907799/job/149101182412) · [Browser tests](https://github.com/Pickle-Pee/smm_ai_helper_web/blob/a2d9fed41d4cd005b5a2869b4659fb22f1619f24/tests/browser/security.spec.ts)
+
+**Session management Web #68 / Backend BSEC-03 `4f72bd77a7727b3348579fbe6e91510da73a1099`.** Локально прошли 1 041 проверки контракта, Caddy validate с включённым флагом и семь браузерных сценариев. Дополнительный сценарий проверяет пагинацию, точные строковые ID сессий, подтверждение отзыва, CSRF для DELETE и выход после отзыва всех сессий. [Web #68](https://github.com/Pickle-Pee/smm_ai_helper_web/pull/68) · [Web CI](https://github.com/Pickle-Pee/smm_ai_helper_web/actions/runs/48533131167) · [Backend BSEC-03 CI](https://github.com/Pickle-Pee/smm_ai_helper/actions/runs/48532098544)
+
+**Edge.** Caddy 2.10.2 прошёл validate. Пять локальных HTTP assertions на отдельном loopback proxy с synthetic upstream проверили допустимые методы, принудительный no-store для приватных ответов, сохранение public cache и nosniff. Исходная проверка образа выявила 1 Critical и 34 High в зависимости npm внутри базового слоя. При отсутствии менеджеров пакетов в финальном runtime-образе повторный Trivy прошёл. Изолированная сборочная стадия всё ещё использует npm. [Первичный Trivy](https://github.com/Pickle-Pee/smm_ai_helper_web/actions/runs/48530012556/job/149095527123) · [Повторная проверка](https://github.com/Pickle-Pee/smm_ai_helper_web/actions/runs/48531907799/job/149102058198)
+
+## Оставшиеся проверки
+
+- **DAST и WSEC-15 открыты.** Исследованы конфигурация и локальный defensive smoke. Совместное staging-окружение с утверждённой парой артефактов и тестовыми аккаунтами для этой проверки не предоставлено.
+- Backend BSEC-02 сообщает о тестах одноразового email proof и ранее наблюдаемого 401 на изолированной БД. Браузер Web проверял этот 401 с синтетическим HTTP-ответом. Реальные письмо, browser-binding cookie, Telegram, tenant isolation и полный набор email/reset/change/attach сценариев ждут cross-stack evidence. [BSEC-02](https://github.com/Pickle-Pee/smm_ai_helper/pull/307)
+- Предстоит проверить единый Backend SHA, объединяющий BSEC-01, BSEC-03 и остальные необходимые защиты, и соответствующий Web SHA. На проверенных backend ветках нет интегрированного BSEC-11 контракта экспорта, удаления и retention. Утверждённая телеметрия security events и корреляция фактических логов также открыты.
+- Фактические настройки TLS, CDN/shared cache, forwarded headers, cookies, staging/production isolation и маршруты на реальном edge остаются непроверенными. Срок хранения unresolved Workspace записей требует согласования с политикой безопасного восстановления по ключу.
+- **Frontend Security NO-GO. Cross-Stack Security NO-GO.** Результаты CI относятся к указанным SHA. Допуск зависит от полного набора браузерных сценариев, подтверждения политики данных и совместной квалификации.
