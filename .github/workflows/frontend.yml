@@ -15,7 +15,7 @@ concurrency:
 jobs:
   edge-config:
     name: Caddy configuration
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -31,7 +31,7 @@ jobs:
 
   supply-chain:
     name: Supply-chain security
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -65,7 +65,7 @@ jobs:
 
   browser-security:
     name: Browser security (production build)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       CABINET_ENABLED: 'true'
       EMAIL_AUTH_UI_ENABLED: 'true'
@@ -98,7 +98,7 @@ jobs:
       - run: npm run test:browser
 
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -119,7 +119,7 @@ jobs:
 
   contract:
     name: Web API v2 contract (C0)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       # Backend baseline the `existing` DTOs were projected from (info.x-backend-baseline). Read-only.
       BACKEND_BASELINE: 2e80eb6f7c61dc1cc13af48740e3204815e0cb69
@@ -145,7 +145,7 @@ jobs:
 
   docker:
     name: docker image + smoke (${{ matrix.mode }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [build, supply-chain]
     strategy:
       fail-fast: false
