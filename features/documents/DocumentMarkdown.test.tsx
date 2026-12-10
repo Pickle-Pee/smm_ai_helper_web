@@ -38,3 +38,10 @@ describe("document Markdown", () => {
       .toEqual({ title: "Стратегия", markdown: "**Ответ**" });
   });
 });
+
+it("shows documents with many lines without asking the Markdown parser to build a large tree", () => {
+  const markdown = "## Этап\n\n".repeat(400);
+  const { container } = render(<DocumentMarkdown markdown={markdown} />);
+  expect(screen.getByText("Текст показан без форматирования из-за объёма.")).toBeTruthy();
+  expect(container.querySelector("pre")?.textContent).toBe(markdown);
+});

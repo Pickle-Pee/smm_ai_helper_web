@@ -95,3 +95,11 @@ describe("Workspace result content", () => {
       .toBe(`/api/v2/messages/${messageId}/artifacts/${artifactId}`);
   });
 });
+
+it("shows large model outputs as bounded plain text", () => {
+  const text = "[Источник](https://example.test/)\n" + "д".repeat(210_000);
+  const { container } = render(<ResultBlockView block={{ type: "markdown", text }} />);
+  expect(screen.getByText("Показано начало", { exact: false })).toBeTruthy();
+  expect(screen.queryByRole("link")).toBeNull();
+  expect(container.querySelector("pre")?.textContent?.length).toBe(200_000);
+});

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { exceedsMarkdownBudget, MarkdownText } from "@/components/ui/MarkdownText";
 import styles from "./ResultCard.module.css";
 
 export function ResultSourceLink({ url, children }: { url?: string | null; children: ReactNode }) {
@@ -20,6 +21,7 @@ export function httpsSourceUrl(value: string): string | undefined {
 }
 
 export function ResultMarkdown({ text }: { text: string }) {
+  if (exceedsMarkdownBudget(text)) return <MarkdownText text={text} />;
   return (
     <div className={styles.markdown}>
       <Markdown
