@@ -8,6 +8,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import { observeAuthProofFragment } from "./authProofFragment";
+import { NEW_PASSWORD_LENGTH_HINT, validPasswordLength, WEAK_PASSWORD_MESSAGE } from "./passwordPolicy";
 import styles from "./TelegramLogin.module.css";
 
 const actions = {
@@ -48,6 +49,10 @@ export function EmailAttachmentPage({ mode }: { mode: keyof typeof actions }) {
     const form = event.currentTarget;
     const data = new FormData(form);
     const password = String(data.get("password") ?? "");
+    if (mode !== "start" && !validPasswordLength(password, mode === "confirm")) {
+      setError(mode === "confirm" ? NEW_PASSWORD_LENGTH_HINT : "Введите пароль длиной до 256 символов.");
+      return;
+    }
     pending.current = true;
     setBusy(true);
     setError("");
@@ -66,6 +71,8 @@ export function EmailAttachmentPage({ mode }: { mode: keyof typeof actions }) {
           : "Войдите заново через Telegram. Для отключения также проверьте пароль.");
       } else if (isWebApiError(reason) && reason.status === 429) {
         setError("Слишком много попыток. Подождите и попробуйте ещё раз.");
+      } else if (isWebApiError(reason) && reason.code === "weak_password") {
+        setError(WEAK_PASSWORD_MESSAGE);
       } else {
         setError("Не удалось выполнить запрос. Попробуйте ещё раз.");
       }
@@ -98,9 +105,9 @@ export function EmailAttachmentPage({ mode }: { mode: keyof typeof actions }) {
               )}</Field>
             ) : (
               <Field label={mode === "confirm" ? "Новый пароль" : "Текущий пароль"} required
-                hint={mode === "confirm" ? "От 12 до 256 символов" : undefined}>{(props) => (
+                hint={mode === "confirm" ? NEW_PASSWORD_LENGTH_HINT : undefined}>{(props) => (
                 <Input {...props} name="password" type="password" autoComplete={mode === "confirm" ? "new-password" : "current-password"}
-                  minLength={mode === "confirm" ? 12 : 1} maxLength={256} required />
+                  required />
               )}</Field>
             )}
             {mode === "unlink" && <p>Сессии, открытые через email, завершатся.</p>}

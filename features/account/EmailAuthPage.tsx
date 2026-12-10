@@ -10,6 +10,7 @@ import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import { observeAuthProofFragment } from "./authProofFragment";
+import { NEW_PASSWORD_LENGTH_HINT, validPasswordLength, WEAK_PASSWORD_MESSAGE } from "./passwordPolicy";
 import styles from "./TelegramLogin.module.css";
 
 export type Mode = "login" | "register" | "forgot" | "verify" | "reset";
@@ -28,6 +29,7 @@ function errorMessage(error: unknown, mode: Mode) {
       ? "Не удалось подтвердить почту по этой ссылке. Запросите новое письмо и откройте ссылку в этом же браузере."
       : "Ссылка истекла или уже использована. Запросите новую.";
     if (error.code === "unauthenticated" && mode === "login") return "Проверьте email и пароль. Вход доступен после подтверждения почты.";
+    if (error.code === "weak_password") return WEAK_PASSWORD_MESSAGE;
     if (error.code === "invalid_request") return "Проверьте введённые данные.";
   }
   return "Не удалось выполнить запрос. Попробуйте ещё раз.";
@@ -70,6 +72,10 @@ export function EmailAuthPage({ mode, startWithResend = false, sessionEnded = fa
     const email = String(fields.get("email") ?? "").trim();
     const password = String(fields.get("password") ?? "");
     const name = String(fields.get("name") ?? "").trim();
+    if (mode !== "forgot" && !validPasswordLength(password, mode !== "login")) {
+      setError(mode === "login" ? "Введите пароль длиной до 256 символов." : NEW_PASSWORD_LENGTH_HINT);
+      return;
+    }
     if (mode === "register" && !name) {
       setError("Введите имя.");
       return;
@@ -153,9 +159,9 @@ export function EmailAuthPage({ mode, startWithResend = false, sessionEnded = fa
               <Input {...props} name="email" type="email" autoComplete={mode === "login" ? "username" : "email"} maxLength={254} required />
             )}</Field>}
             {mode !== "forgot" && <Field label={mode === "reset" ? "Новый пароль" : "Пароль"} required
-              hint={mode === "register" || mode === "reset" ? "От 12 до 256 символов" : undefined}>{(props) => (
+              hint={mode !== "login" ? NEW_PASSWORD_LENGTH_HINT : undefined}>{(props) => (
               <Input {...props} name="password" type="password" autoComplete={mode === "login" || mode === "verify" ? "current-password" : "new-password"}
-                minLength={mode === "login" ? 1 : 12} maxLength={256} required />
+                required />
             )}</Field>}
             <Button type="submit" variant="primary" disabled={busy}>{busy ? "Подождите…" : action}</Button>
           </form>
