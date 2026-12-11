@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 0194dcba20738d6488d68e76611e79c86b5795bf0e7a84b552eaf578d2592706).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 c0d361f2de1c4ccf7f21989fedc5b28be2f621b9f6e9bf849fcef73745e2dbcd).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "0194dcba20738d6488d68e76611e79c86b5795bf0e7a84b552eaf578d2592706",
+  specSha256: "c0d361f2de1c4ccf7f21989fedc5b28be2f621b9f6e9bf849fcef73745e2dbcd",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
