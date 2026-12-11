@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 c0d361f2de1c4ccf7f21989fedc5b28be2f621b9f6e9bf849fcef73745e2dbcd).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 bc90150910143bfdc70be8c0754082335b4d385f6f11798f89d327f372741825).
  * Generator: openapi-typescript 7.13.0.
  */
 
