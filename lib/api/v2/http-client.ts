@@ -64,6 +64,8 @@ export interface WebApiV2ClientOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+// Erasure waits for an off-host journal acknowledgement before it can commit.
+const ERASE_TIMEOUT_MS = 60_000;
 const PRE_SESSION_OPERATIONS: ReadonlySet<OperationId> = new Set([
   "exchangeTelegramLoginToken", "startTelegramLoginChallenge", "registerEmail", "resendEmailVerification",
   "verifyEmailRegistration", "loginWithEmail", "requestEmailPasswordReset", "resetEmailPassword",
@@ -314,7 +316,9 @@ export class WebApiV2Client implements WebApiV2 {
 
   async erasePersonalData(body: Schemas["PrivacyEraseConfirmation"]): Promise<void> {
     const operation = "erasePersonalData";
-    const { status } = await this.call<void>(operation, { body, expect: "empty", csrfRetry: false });
+    const { status } = await this.call<void>(operation, {
+      body, expect: "empty", csrfRetry: false, timeoutMs: ERASE_TIMEOUT_MS,
+    });
     if (status !== 204) throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
   }
 

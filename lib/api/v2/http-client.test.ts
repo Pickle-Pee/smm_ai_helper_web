@@ -415,6 +415,33 @@ describe("WebApiV2Client — cancellation and timeouts", () => {
     expect(err.outcomeUnknown).toBe(true);
   });
 
+  it("waits for erasure to finish after the off-host journal acknowledgement", async () => {
+    vi.useFakeTimers();
+    const { fetch, calls } = fakeFetch(csrf, ({ init }) => new Promise((resolve, reject) => {
+      const finish = setTimeout(() => resolve(new Response(null, { status: 204 })), 36_000);
+      init.signal?.addEventListener("abort", () => {
+        clearTimeout(finish);
+        reject(init.signal?.reason);
+      }, { once: true });
+    }));
+    const result = new WebApiV2Client({ fetch }).erasePersonalData({ confirm: true });
+    const check = expect(result).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(36_000);
+    await check;
+    expect(calls.map(({ init }) => init.method)).toEqual(["GET", "POST"]);
+  });
+
+  it("ends an unconfirmed erasure after 60 seconds without sending it again", async () => {
+    vi.useFakeTimers();
+    const { fetch, calls } = fakeFetch(csrf, ({ url, init }) => hanging(url, init));
+    const result = new WebApiV2Client({ fetch }).erasePersonalData({ confirm: true }).catch((error) => error);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(calls[1].init.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toMatchObject({ kind: "timeout", operation: "erasePersonalData", outcomeUnknown: true });
+    expect(calls.map(({ init }) => init.method)).toEqual(["GET", "POST"]);
+  });
+
   it("submit uses its own longer timeout (edge allows 330 s)", async () => {
     vi.useFakeTimers();
     let posted = false;
