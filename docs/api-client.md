@@ -136,6 +136,11 @@ flushed before the POST, fail closed, scoped per principal, cleared on logout/ac
 `RequestCoordinator.reconcileThread` (local records + `Thread.in_flight`, read-only). The app keeps the memory store
 until a verified principal exists (real sessions), see [workspace-v2.md](workspace-v2.md) §4.
 
+The 30-day IndexedDB retention window applies to decoded `rejected` and `superseded` rows with a valid timestamp
+and an intact payload. Damaged rows with a recoverable thread and request key still block a new submission after
+reload. An explicitly superseded placeholder keeps its status and remains available for recovery by key.
+See [IndexedDB retention #14](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/14).
+
 ## 6. Result presentation
 
 `presentSnapshot` / `presentAssistantMessage` render content from `presentation.payload` only. `stored`

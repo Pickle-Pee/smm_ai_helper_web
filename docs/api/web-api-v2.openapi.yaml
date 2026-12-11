@@ -3,21 +3,21 @@ openapi: 3.1.0
 info:
   title: Brenvio Web API v2 (PROPOSED contract draft)
   version: 2.0.0-draft.3
-  summary: Contract-first draft of the authenticated browser API for Brenvio. Nothing here is implemented yet.
+  summary: OpenAPI contract for Brenvio's authenticated browser API.
   description: |
     **Status: PROPOSED.** This document is the C0 deliverable of
     [smm_ai_helper_web#7](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7), derived from the
     architecture audit [#6](https://github.com/Pickle-Pee/smm_ai_helper_web/issues/6) (Addendum 1, Addendum 2
-    and the final review). No `/v2` route exists in the backend today.
+    and the final review).
 
     Reading rules:
 
     * Every operation carries `x-status`: `proposed` (target of the internal technical beta), `future`
       (designed, behind a feature flag, not part of the beta) or `deferred` (shape intentionally not frozen).
-    * Every schema carries `x-status`: `existing` (a verbatim projection of a DTO that exists in
-      `Pickle-Pee/smm_ai_helper@76b6c1b`, file named in `x-source`) or `proposed` (new in Web API v2).
-    * `existing` schemas are copied from the backend and MUST NOT be edited here. If the backend DTO changes,
-      a new snapshot `schema_version` + decoder + upcaster is introduced instead (see README, "Durable history").
+    * Every schema carries `x-status`: `existing` (a projection of a DTO from the backend revision pinned
+      in `x-backend-baseline`, with the source named in `x-source`) or `proposed` (new in Web API v2).
+    * Compatible DTO additions update the presentation schema and generated client types. An incompatible stored
+      shape requires a new snapshot `schema_version`, a decoder and an upcaster (see README, "Durable history").
     * Paths are the native FastAPI paths (`/v2/...`). The browser reaches them same-origin through the edge
       as `/api/v2/...` (see `servers`). Legacy bot routes (`/copilot/*`, `/projects/*`, `/chat/*`,
       `/internal/*`, ...) are a different trust zone and are NOT part of this contract.
@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@76b6c1b (master, 2026-10-30)
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@5a4cac1d13aea6a56aa99a0accf3d95c3804e8c6
   x-response-schema-version: web_api.v2
 
 servers:
@@ -52,6 +52,8 @@ tags:
     description: Tenant boundary. Internal beta = one personal organization per user.
   - name: projects
     description: SaaS projects and their brand (`project_brands`), separate from the legacy Telegram `brand_profiles`.
+  - name: documents
+    description: Versioned documents and Markdown export for authenticated projects.
   - name: workspace
     description: Threads, AI requests, execution state and recovery.
   - name: results
@@ -122,6 +124,10 @@ x-error-catalog:
     status: 409
     retry: never
     meaning: 'expected_version does not match the stored project or brand version; reload and re-apply.'
+  stale_document:
+    status: 409
+    retry: never
+    meaning: 'The expected version differs from the stored document version.'
   idempotency_conflict:
     status: 409
     retry: never
@@ -166,6 +172,20 @@ x-error-catalog:
     status: 422
     retry: never
     meaning: 'Validation failed. Submitted values are never echoed.'
+  fresh_auth_required:
+    status: 403
+    retry: reauthenticate
+    x-status: proposed
+    description: A recent sign-in is required for this personal data operation.
+  privacy_scope_requires_review:
+    status: 409
+    retry: never
+    x-status: proposed
+    description: The account cannot be erased through the automatic self-service operation.
+  weak_password:
+    status: 422
+    retry: never
+    meaning: 'A new password matches the locally maintained common or compromised password blocklist.'
   invalid_confirmation:
     status: 422
     retry: never
@@ -177,7 +197,7 @@ x-error-catalog:
   quota_exceeded:
     status: 429
     retry: after_reset
-    meaning: 'Daily usage cap for the user or organization (`quota` in the body). Checked before any core admission: nothing was stored or admitted. Never retried automatically; Retry-After = seconds until quota.resets_at (may exceed 3600).'
+    meaning: 'Daily usage cap for the user or organization (`quota` in the body). Checked before any core admission: nothing was stored or admitted. Never retried automatically; When there is a known reset, Retry-After gives seconds until quota.resets_at (may exceed 3600).'
   temporarily_unavailable:
     status: 503
     retry: after_delay
@@ -192,6 +212,509 @@ x-error-catalog:
     meaning: 'The stored payload is intact (hash matches) but its frozen decoder or an upcaster failed. A server defect; data is untouched.'
 
 paths:
+  /v2/auth/email/register:
+    post:
+      tags: [auth]
+      operationId: registerEmail
+      summary: Start a browser-bound registration
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailRegistration'}
+      responses:
+        '202':
+          description: Accepted for processing. Delivery and account existence are not asserted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/EmailAttemptSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/resend-verification:
+    post:
+      tags: [auth]
+      operationId: resendEmailVerification
+      summary: Replace the browser proof and request a new message
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailRegistration'}
+      responses:
+        '202':
+          description: Accepted for processing. Delivery and account existence are not asserted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/EmailAttemptSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/verify:
+    post:
+      tags: [auth]
+      operationId: verifyEmailRegistration
+      summary: Confirm email control and create an email-only session
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - emailAttemptCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailProofCompletion'}
+      responses:
+        '200':
+          description: A new browser session was created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/login:
+    post:
+      tags: [auth]
+      operationId: loginWithEmail
+      summary: Start a session using a verified email and password
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailLogin'}
+      responses:
+        '200':
+          description: A new browser session was created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/forgot-password:
+    post:
+      tags: [auth]
+      operationId: requestEmailPasswordReset
+      summary: Request recovery without exposing whether an account exists
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'403': [csrf_failed, feature_disabled], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailAddressRequest'}
+      responses:
+        '202':
+          description: Accepted for processing. Delivery and account existence are not asserted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/reset-password:
+    post:
+      tags: [auth]
+      operationId: resetEmailPassword
+      summary: Consume a recovery proof and revoke the account sessions
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: public
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [login_token_invalid], '403': [csrf_failed, feature_disabled], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailProofCompletion'}
+      responses:
+        '204':
+          description: Password updated. Existing sessions are revoked.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/change-password:
+    post:
+      tags: [auth]
+      operationId: changeEmailPassword
+      summary: Require the current password, change it and rotate the session
+      x-status: proposed
+      x-stage: AUTH-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailPasswordChange'}
+      responses:
+        '200':
+          description: A new browser session was created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/attachment/start:
+    post:
+      tags: [auth]
+      operationId: startEmailAttachment
+      summary: Send a mailbox proof for a fresh Telegram Web session
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED, WEB_TELEGRAM_LOGIN_ENABLED, WEB_EMAIL_ATTACHMENT_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailAddressRequest'}
+      responses:
+        '202':
+          description: Send a mailbox proof for a fresh Telegram Web session
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmailAuthAccepted'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/attachment/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmEmailAttachment
+      summary: Attach a proved mailbox and rotate the current session
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED, WEB_TELEGRAM_LOGIN_ENABLED, WEB_EMAIL_ATTACHMENT_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request, weak_password], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmailAttachmentConfirmation'}
+      responses:
+        '200':
+          description: Attach a proved mailbox and rotate the current session
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthSession'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/email/attachment/unlink:
+    post:
+      tags: [auth]
+      operationId: unlinkEmailAttachment
+      summary: Remove the attached email method and revoke email sessions
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED, WEB_TELEGRAM_LOGIN_ENABLED, WEB_EMAIL_ATTACHMENT_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkPassword'}
+      responses:
+        '204':
+          description: Remove the attached email method and revoke email sessions
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/status:
+    get:
+      tags: [auth]
+      operationId: getAccountLinkStatus
+      summary: Read the current email account link status
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled, forbidden], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Read the current email account link status
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountLinkState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/start:
+    post:
+      tags: [auth]
+      operationId: startAccountLink
+      summary: Start a password-confirmed link from Web
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkPassword'}
+      responses:
+        '200':
+          description: Start a password-confirmed link from Web
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountLinkIssue'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/prove-email:
+    post:
+      tags: [auth]
+      operationId: proveAccountLinkEmail
+      summary: Prove control of the existing email account for a Telegram invite
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkEmailProof'}
+      responses:
+        '204':
+          description: Prove control of the existing email account for a Telegram invite
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/preview:
+    post:
+      tags: [auth]
+      operationId: previewAccountLink
+      summary: Read the counts for a proven pending link
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkToken'}
+      responses:
+        '200':
+          description: Read the counts for a proven pending link
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountLinkPreview'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmAccountLink
+      summary: Confirm the previewed account link
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkConfirmation'}
+      responses:
+        '204':
+          description: Confirm the previewed account link
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/account-links/unlink:
+    post:
+      tags: [auth]
+      operationId: unlinkAccounts
+      summary: Remove the account link and revoke Web sessions
+      x-status: proposed
+      x-stage: LINK-02
+      x-availability: internal-beta
+      x-min-role: authenticated
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, feature_disabled, forbidden], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AccountLinkPassword'}
+      responses:
+        '204':
+          description: Remove the account link and revoke Web sessions
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionSetCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/auth/telegram/challenge:
     post:
       tags: [auth]
@@ -339,6 +862,174 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/auth/sessions:
+    get:
+      tags: [auth]
+      operationId: listSessions
+      summary: List active sessions for the authenticated account
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+        - name: before_id
+          in: query
+          schema: {$ref: '#/components/schemas/ActiveSessionId'}
+      responses:
+        '200':
+          description: A page of active sessions ordered by descending ID.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ActiveSessions'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/sessions/{session_id}:
+    delete:
+      tags: [auth]
+      operationId: revokeSession
+      summary: Revoke a single session belonging to the authenticated account
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/ActiveSessionId'}
+      responses:
+        '204':
+          description: Session revoked. Revoking the current session also clears the cookie.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/sessions/revoke-others:
+    post:
+      tags: [auth]
+      operationId: revokeOtherSessions
+      summary: Revoke the other sessions and preserve the current session
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '204':
+          description: Other sessions revoked.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/auth/sessions/revoke-all:
+    post:
+      tags: [auth]
+      operationId: revokeAllSessions
+      summary: Revoke all sessions belonging to the authenticated account
+      x-status: proposed
+      x-stage: BSEC-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      responses:
+        '204':
+          description: All sessions revoked and the current session cookie cleared.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/privacy/export:
+    get:
+      operationId: exportPersonalData
+      tags: [auth]
+      summary: Download a page of personal data for the current account
+      x-status: proposed
+      x-stage: BSEC-11
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [fresh_auth_required], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - name: section
+          in: query
+          schema:
+            $ref: '#/components/schemas/PrivacySection'
+            default: profile
+        - name: after
+          in: query
+          description: The previous page's next_after cursor. Not used for profile.
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: A bounded JSON attachment. A null cursor indicates the last page.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Content-Disposition:
+              schema: {type: string}
+              description: attachment with the server-selected Brenvio section filename.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PrivacyExportPage'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/privacy/erase:
+    post:
+      operationId: erasePersonalData
+      tags: [auth]
+      summary: Confirm erasure of the current account
+      x-status: proposed
+      x-stage: BSEC-11
+      x-availability: internal-beta
+      x-min-role: self
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, fresh_auth_required], '409': [privacy_scope_requires_review], '422': [invalid_request], '503': [temporarily_unavailable]}
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PrivacyEraseConfirmation'}
+      responses:
+        '204':
+          description: Erasure confirmed. All sessions are revoked and the current session and attempt cookies are cleared.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Set-Cookie: {$ref: '#/components/headers/SessionClearCookie'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: The account requires separate review before erasure.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/me:
     get:
       tags: [auth]
@@ -368,12 +1059,11 @@ paths:
       operationId: listTelegramHistory
       summary: The caller's own Telegram history (read-only, private)
       description: |
-        Read-only list of what the caller created through the Telegram bot. Delegates to the existing
-        `ProjectHistoryService` through an owner-id variant (proposed backend change B11).
+        Read-only list of what the verified linked Telegram account created through the bot.
 
         Privacy invariants:
-        * Scoped to `principal.user_id` only. There is no organization or project parameter and no other
-          user's history is reachable through any `/v2` path.
+        * An email-authenticated session must have an active verified account link.
+        * The Telegram source is resolved by the server. There is no organization or owner parameter.
         * Nothing here is shared with organization members, ever, by default. Importing a single item into a
           project is an explicit, per-item, future action (not in C0).
         * Requires a linked Telegram identity (`409 telegram_identity_required` otherwise).
@@ -381,11 +1071,12 @@ paths:
         Pagination keeps the existing bounded offset semantics (limit 1-50, offset 0-10000). The list can
         shift when new items arrive; it is a navigation aid, not a stable export cursor.
       x-status: proposed
-      x-stage: B11
+      x-stage: LINK-03
       x-availability: internal-beta
       x-min-role: self
-      x-delegates-to: ProjectHistoryService.recent (owner-id variant, proposed)
-      x-error-codes: {'401': [unauthenticated], '409': [telegram_identity_required], '422': [invalid_request], '503': [temporarily_unavailable]}
+      x-delegates-to: ProjectHistoryService.recent_in_session
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '409': [telegram_identity_required], '422': [invalid_request], '503': [temporarily_unavailable]}
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 10}}
         - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
@@ -411,6 +1102,65 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/telegram-history.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/telegram-history/{public_id}/conversation:
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveConversation
+      summary: Read saved user and assistant turns from a verified Telegram source
+      description: Accepts l:chat and c:<epoch> IDs only. The latest 50 rows are considered and only user and assistant turns are returned.
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      parameters:
+        - $ref: '#/components/parameters/LegacyPublicId'
+      responses:
+        '200':
+          description: Saved conversation turns in chronological order.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramArchiveConversation'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/telegram-history/{public_id}/discussion:
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveDiscussion
+      summary: Read authorized saved project discussion
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - $ref: '#/components/parameters/LegacyPublicId'
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 10}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 10000, default: 0}}
+      responses:
+        '200':
+          description: A bounded page of saved questions and replies in chronological order.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArchiveDiscussion'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -419,28 +1169,85 @@ paths:
     get:
       tags: [legacy-telegram]
       operationId: getTelegramHistoryItem
-      summary: One legacy history item (DEFERRED - result shape not frozen)
-      description: |
-        The existing `ProjectHistoryService.get` returns a per-source result as untyped dictionaries (task
-        result, fixed-workflow artifacts, graph case, receipt, conversation turns). C0 deliberately does NOT
-        invent a typed schema for them. The typed projection is to be designed in B11; until then this
-        operation is not implemented and the UI shows the list only.
-      x-status: deferred
-      x-stage: B11
+      summary: Read an authorized saved result from Telegram
+      x-status: proposed
+      x-stage: LINK-03
       x-availability: internal-beta
       x-min-role: self
-      x-error-codes: {'401': [unauthenticated], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
       parameters:
         - $ref: '#/components/parameters/LegacyPublicId'
       responses:
         '200':
-          description: Item metadata plus an untyped, bounded result (shape to be defined in B11).
+          description: Read an authorized saved result from Telegram
           headers:
             Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/LegacyHistoryItemDetail'}
+              schema: {$ref: '#/components/schemas/ArchiveSavedResult'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/telegram-history/{public_id}/images/{image_id}:
+    parameters:
+      - name: public_id
+        in: path
+        required: true
+        schema: {type: string, pattern: '^w:[0-9a-f]{32}$'}
+      - name: image_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ImageArtifactId'}
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveImage
+      summary: Read a saved Telegram Archive PNG
+      description: Requires current Telegram archive access and an image identifier from the specified workflow's saved result.
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: The saved private PNG.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/me/telegram-brand:
+    get:
+      tags: [legacy-telegram]
+      operationId: getTelegramArchiveBrand
+      summary: Read the linked Telegram brand profile
+      x-status: proposed
+      x-stage: LINK-03
+      x-availability: internal-beta
+      x-min-role: self
+      x-feature-flag: WEB_API_ENABLED, WEB_EMAIL_AUTH_ENABLED, WEB_ACCOUNT_LINKING_ENABLED
+      x-error-codes: {'401': [unauthenticated], '403': [feature_disabled], '404': [not_found], '409': [telegram_identity_required], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: Read the linked Telegram brand profile
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArchiveTelegramBrand'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -469,6 +1276,30 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/orgs.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/orgs/{org_id}/usage:
+    parameters:
+      - $ref: '#/components/parameters/OrgId'
+    get:
+      operationId: getUsage
+      tags: [organizations]
+      x-status: proposed
+      x-stage: W6
+      x-availability: internal-beta
+      x-min-role: owner
+      summary: Workspace usage and entitlements for an organization owner
+      responses:
+        '200':
+          description: A rolling 24-hour total from recorded Workspace requests and provider calls.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Usage'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v2/orgs/{org_id}/projects:
@@ -764,6 +1595,306 @@ paths:
         '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
+  /v2/projects/{project_id}/documents:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+    get:
+      tags: [documents]
+      operationId: listDocuments
+      summary: List a project's documents
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      description: >-
+        Documents are ordered by update time, newest first. Title search is case-insensitive.
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/DocumentCursor'}
+        - {$ref: '#/components/parameters/DocumentTitleQuery'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentList'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+    post:
+      tags: [documents]
+      operationId: createDocument
+      summary: Create a project document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        Replaying the same Idempotency-Key and payload returns the existing document. A source must be a supported result in the same project.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [idempotency_conflict, result_format_unsupported], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable, result_corrupted]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentCreate'}
+      responses:
+        '201':
+          description: Document created.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '200':
+          description: Idempotent replay.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [documents]
+      operationId: getDocument
+      summary: Read the current document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+    put:
+      tags: [documents]
+      operationId: saveDocument
+      summary: Save the next document revision
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        The expected version prevents lost updates.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [stale_document], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentSave'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+    delete:
+      tags: [documents]
+      operationId: deleteDocument
+      summary: Soft-delete a document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        An already deleted document with the same version can be deleted again.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [stale_document], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      parameters:
+        - {$ref: '#/components/parameters/ExpectedDocumentVersion'}
+      responses:
+        '204':
+          description: Document deleted.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/versions:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [documents]
+      operationId: listDocumentVersions
+      summary: List document revisions
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      description: >-
+        Revisions are ordered newest first.
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/BeforeDocumentVersion'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RevisionList'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/versions/{version}:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+      - {$ref: '#/components/parameters/DocumentVersionPath'}
+    get:
+      tags: [documents]
+      operationId: getDocumentVersion
+      summary: Read a document revision
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Revision'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/versions/{version}/restore:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+      - {$ref: '#/components/parameters/DocumentVersionPath'}
+    post:
+      tags: [documents]
+      operationId: restoreDocumentVersion
+      summary: Restore a document revision
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: editor
+      description: >-
+        Restores an older revision by appending a new revision.
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [stale_document], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentRestore'}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/documents/{document_id}/export:
+    parameters:
+      - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [documents]
+      operationId: exportDocument
+      summary: Download the current document
+      x-status: proposed
+      x-stage: W4
+      x-availability: internal-beta
+      x-min-role: viewer
+      description: >-
+        Returns an attachment in the requested format. Markdown is the default.
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      parameters:
+        - in: query
+          name: format
+          schema: {type: string, enum: [markdown, docx, pdf], default: markdown}
+      responses:
+        '200':
+          description: Success.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+            Content-Disposition: {schema: {type: string}}
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: {type: string, format: binary}
+            application/pdf:
+              schema: {type: string, format: binary}
+            text/markdown:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/projects/{project_id}/threads:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
@@ -878,21 +2009,51 @@ paths:
               examples:
                 foreignThread: {externalValue: fixtures/errors/not-found-foreign-thread.404.json}
         '503': {$ref: '#/components/responses/Unavailable'}
+    patch:
+      tags: [workspace]
+      operationId: renameThread
+      summary: Rename a thread in an active project
+      x-status: proposed
+      x-stage: B6
+      x-availability: internal-beta
+      x-min-role: author-or-owner
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden], '404': [not_found], '422': [invalid_request], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ThreadRename'}
+      responses:
+        '200':
+          description: The updated thread.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Thread'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     delete:
       tags: [workspace]
       operationId: removeThread
       summary: Remove a thread from the project (does NOT erase underlying AI data)
       description: |
-        "Remove from project": soft-deletes the web rows (thread, messages, snapshots); they disappear from
-        every `/v2` read immediately and are hard-purged after the retention window (proposed 30 days).
+        Marks the thread removed and hides the thread, messages and snapshots from Web Workspace reads.
+        Records are retained for provenance and idempotency until a retention policy is implemented.
 
         This is NOT "erase underlying AI data". Core records created by the author (graph runs, artifacts,
         mentor companions) are user-owned and are not deleted by this call; core receipts expire on their own
         after 30 days. A core erasure service (B12) is not approved, database backups have no agreed lifetime
         (D18), therefore neither this API nor the UI may promise complete deletion.
 
-        Allowed for the thread author (role editor or higher) and the organization owner. A request in flight
-        is not cancelled; it finishes in the core but is no longer reachable through this thread.
+        Allowed for the thread author (role editor or higher) and the organization owner. A provider call
+        already in progress may finish. Later provider admission for the removed thread is denied.
       x-status: proposed
       x-stage: B6
       x-availability: internal-beta
@@ -903,12 +2064,262 @@ paths:
           csrfHeader: []
       responses:
         '204':
-          description: Removed from the project (idempotent for the author/owner until purge).
+          description: Removed from the project. Repeated removal by an authorized caller returns 204.
           headers:
             Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/threads/{thread_id}/telegram-share:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    get:
+      tags: [workspace]
+      operationId: getTelegramShare
+      summary: Read the Telegram share for an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      responses:
+        '200':
+          description: Current status for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      tags: [workspace]
+      operationId: setTelegramShare
+      summary: Share an owned thread with the linked Telegram identity
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '200':
+          description: Current status for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [workspace]
+      operationId: removeTelegramShare
+      summary: Remove Telegram access to the owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '204':
+          description: The Telegram share is removed.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/projects/{project_id}/telegram-origin:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectId'}
+    get:
+      tags: [workspace]
+      operationId: getTelegramOriginEligibility
+      summary: Check whether a native Telegram conversation can join a project
+      description: >-
+        A current verified Telegram link, an eligible accepted conversation, and an active owned personal project with brand context are required.
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      parameters:
+        - name: source_public_id
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/TelegramConversationPublicId'}
+      responses:
+        '200':
+          description: The authorized result.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramOriginEligibility'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    post:
+      tags: [workspace]
+      operationId: attachTelegramOrigin
+      summary: Attach and approve continuation from a native Telegram conversation
+      description: >-
+        Explicit approval attaches a canonical Workspace thread and enables Telegram read and continuation access for the current link. Replaying a known attachment returns the same thread while keeping any revocation in force.
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TelegramOriginAttach'}
+      responses:
+        '200':
+          description: The authorized result.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramOriginAttachment'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/threads/{thread_id}/telegram-origin:
+    parameters:
+      - {$ref: '#/components/parameters/ThreadId'}
+    get:
+      tags: [workspace]
+      operationId: getTelegramOriginHistory
+      summary: Read the canonical thread's native Telegram history
+      description: >-
+        Server-authorized read-only history. The source prefix is unavailable after revocation, unlink, or a change in the write grant.
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 50, default: 20}
+        - name: before_id
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 2147483647}
+      responses:
+        '200':
+          description: The authorized result.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramOriginHistory'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/threads/{thread_id}/telegram-continuation:
+    parameters:
+      - $ref: '#/components/parameters/ThreadId'
+    get:
+      tags: [workspace]
+      operationId: getTelegramContinuation
+      summary: Read the Telegram write consent for an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      responses:
+        '200':
+          description: Current write consent for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      tags: [workspace]
+      operationId: setTelegramContinuation
+      description: Requires existing read sharing on the current Telegram link and explicit write consent.
+      summary: Allow the linked Telegram account to continue an owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '200':
+          description: Current write consent for the linked Telegram identity.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TelegramShareState'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    delete:
+      tags: [workspace]
+      operationId: removeTelegramContinuation
+      description: Idempotent. Revoking write consent retains the ability to read an independently shared thread.
+      summary: Revoke Telegram write consent for the owned thread
+      x-status: proposed
+      x-stage: B11
+      x-availability: internal-beta
+      x-min-role: owner
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '204':
+          description: The Telegram write consent is revoked. Read sharing can remain active.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v2/threads/{thread_id}/messages:
@@ -965,10 +2376,16 @@ paths:
     post:
       tags: [workspace]
       operationId: submitMessage
-      summary: Submit an AI request (or a clarification revision) to a Copilot thread
+      summary: Submit a task, conversation turn, or clarification to a Copilot thread
       description: |
         The only operation that can start AI work. The core is always invoked with
         `owner = principal.user_id` and the brand of the thread's project; the DTO has no owner field.
+
+        In the isolated synthetic conversation environment, the same endpoint returns a saved
+        `CHAT_REPLY` for conversation turns and edits to earlier answers. The server selects a
+        bounded set of accepted exchanges from the same thread, author, brand version and membership
+        version. Previous assistant content supplies conversational reference material. Reopening or
+        replaying a saved reply uses the existing result and request endpoints.
 
         **Idempotency.** `(principal, request_key, revision)` identifies the request.
         * Same key, same revision, same payload: replay of a known receipt/snapshot. If the core receipt
@@ -995,7 +2412,8 @@ paths:
         * Rate limits and quotas (`429`) are evaluated before the core is asked to admit anything.
 
         **Long requests.** DIRECT and single-module results are computed inside this HTTP request by the
-        existing core, bounded by `GRAPH_TIMEOUT_SECONDS` (300 s today). The edge route timeout must exceed
+        existing core, along with conversation replies when enabled, bounded by `GRAPH_TIMEOUT_SECONDS`
+        (300 s today). The edge route timeout must exceed
         it. A client disconnect does not cancel the work; recover with `getRequestByKey`.
 
         **No exactly-once.** The core commits its claim before any provider call and never re-executes a
@@ -1004,7 +2422,8 @@ paths:
 
         **Authorization recheck.** Membership is checked before the core is called and again immediately
         before the response is built. If it was revoked in between, the response is `404` and the started
-        work continues as the author's own core record; it is not cancelled.
+        workflow continues as the author's own core record. For a synchronous chat reply, a change in
+        authorization or frozen scope also prevents saving the reply.
       x-status: proposed
       x-stage: B5
       x-availability: internal-beta
@@ -1298,24 +2717,53 @@ paths:
               examples:
                 corrupted: {externalValue: fixtures/errors/result-corrupted.503.json}
 
+  /v2/messages/{message_id}/artifacts/{artifact_id}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+      - name: artifact_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ImageArtifactId'}
+    get:
+      tags: [results]
+      operationId: getMessageImageArtifact
+      summary: Read a saved image artifact
+      description: Requires current project read access and an artifact identifier listed in the message's saved image result.
+      x-status: proposed
+      x-stage: B6
+      x-availability: internal-beta
+      x-min-role: viewer
+      x-error-codes: {'401': [unauthenticated], '404': [not_found], '503': [result_corrupted, result_unreadable, temporarily_unavailable]}
+      responses:
+        '200':
+          description: The saved PNG.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            image/png:
+              schema: {type: string, format: binary}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
   /v2/messages/{message_id}/mentor:
     parameters:
       - $ref: '#/components/parameters/MessageId'
     get:
       tags: [mentor]
       operationId: getMentorExplanation
-      summary: Saved mentor explanation of a completed strategy
+      summary: Saved mentor explanation of a completed strategy for its author
       description: |
         Delegated read of the existing `CaseMentorService.get` with `owner = message.created_by`, after
-        project authorization and with the same membership recheck as `getMessage`. Applies only to a
+        project and author authorization, with an authorization recheck before returning data. Applies only to a
         request whose result is a `RUN` snapshot in `completed` / `completed_with_limitations`.
-        `404 mentor_explanation_missing` is returned only to callers who may read the message.
+        `404 mentor_explanation_missing` is returned only to the authorized author.
       x-status: proposed
       x-stage: B8
       x-availability: internal-beta
-      x-min-role: viewer
+      x-min-role: author
       x-delegates-to: CaseMentorService.get (proposed owner-id variant B3b)
-      x-error-codes: {'401': [unauthenticated], '404': [not_found, mentor_explanation_missing], '409': [mentor_not_applicable], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found, mentor_explanation_missing], '409': [mentor_not_applicable], '503': [temporarily_unavailable]}
       responses:
         '200':
           description: The saved explanation.
@@ -1327,6 +2775,7 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/mentor-explanation.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
@@ -1367,13 +2816,13 @@ paths:
     get:
       tags: [mentor]
       operationId: listMentorQuestions
-      summary: History of mentor questions and answers
+      summary: History of mentor questions and answers for the result author
       x-status: proposed
       x-stage: B8
       x-availability: internal-beta
-      x-min-role: viewer
+      x-min-role: author
       x-delegates-to: CaseMentorService.history (proposed owner-id variant B3b)
-      x-error-codes: {'401': [unauthenticated], '404': [not_found], '409': [mentor_not_applicable], '422': [invalid_request], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '409': [mentor_not_applicable], '422': [invalid_request], '503': [temporarily_unavailable]}
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 50}}
       responses:
@@ -1387,6 +2836,7 @@ paths:
               examples:
                 default: {externalValue: fixtures/responses/mentor-history.200.json}
         '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/InvalidRequest'}
@@ -1510,6 +2960,11 @@ paths:
 
 components:
   securitySchemes:
+    emailAttemptCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-brenvio_email_attempt
+      description: Browser-bound verification proof. Secure, HttpOnly, SameSite=Lax, Path=/ and no Domain.
     attemptCookie:
       type: apiKey
       in: cookie
@@ -1577,6 +3032,42 @@ components:
       in: query
       description: Opaque keyset cursor from `next_cursor`. Not a stable export cursor across deletions.
       schema: {type: string, minLength: 1, maxLength: 512, pattern: '^[A-Za-z0-9_-]+$'}
+    DocumentCursor:
+      in: query
+      name: cursor
+      required: false
+      schema: {type: string, maxLength: 512, pattern: '^[A-Za-z0-9_-]+$'}
+
+    DocumentTitleQuery:
+      in: query
+      name: title
+      required: false
+      schema: {type: string, maxLength: 200}
+
+    ExpectedDocumentVersion:
+      in: query
+      name: expected_version
+      required: true
+      schema: {$ref: '#/components/schemas/DocumentVersion'}
+
+    BeforeDocumentVersion:
+      in: query
+      name: before
+      required: false
+      schema: {$ref: '#/components/schemas/DocumentVersion'}
+
+    DocumentId:
+      in: path
+      name: document_id
+      required: true
+      schema: {type: string, format: uuid}
+
+    DocumentVersionPath:
+      in: path
+      name: version
+      required: true
+      schema: {$ref: '#/components/schemas/DocumentVersion'}
+
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1587,6 +3078,9 @@ components:
       schema: {type: string, format: uuid}
 
   headers:
+    EmailAttemptSetCookie:
+      description: Browser-bound verification attempt cookie.
+      schema: {type: string}
     AttemptSetCookie:
       description: Host-only __Host-brenvio_attempt, Secure, HttpOnly, SameSite=Lax, Path=/, Max-Age bounded by remaining login TTL.
       schema: {type: string}
@@ -1677,12 +3171,12 @@ components:
     RateLimited:
       description: |
         Rate limit or usage quota, evaluated before anything is stored or admitted (no message row, no core
-        claim, no model call). `Retry-After` is always present.
+        claim, no model call). `Retry-After` is present when the server knows when admission can resume.
 
         * `rate_limited` - short window. The client may repeat the IDENTICAL request (same `request_key`)
           once after `Retry-After`; a second consecutive `429` is shown to the user instead of looping.
         * `quota_exceeded` - daily cap; `quota.resets_at` says when it resets and `Retry-After` counts down to
-          it (may be many hours). Never retried automatically; the UI shows the reset time. Because nothing
+          it (may be many hours). The configured zero cap has no clock-defined reset. Never retried automatically. Because nothing
           was admitted, a later explicit attempt may reuse the same key or start with a new one.
       headers:
         Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
@@ -1765,6 +3259,7 @@ components:
         - thread_busy
         - stale_thread
         - stale_project
+        - stale_document
         - idempotency_conflict
         - confirmation_changed
         - confirmation_unavailable
@@ -1776,6 +3271,9 @@ components:
         - result_gone
         - payload_too_large
         - invalid_request
+        - weak_password
+        - fresh_auth_required
+        - privacy_scope_requires_review
         - invalid_confirmation
         - rate_limited
         - quota_exceeded
@@ -1817,9 +3315,9 @@ components:
     QuotaInfo:
       x-status: proposed
       description: |
-        Which usage cap was hit and when it resets. `resets_at` is authoritative (server clock); the numeric
-        caps and the reset boundary (fixed UTC day vs rolling 24 h) are open decision OQ-6, so clients must
-        not assume either and must not display a computed countdown that disagrees with `resets_at`.
+        Which usage cap was hit and when it resets. The backend evaluates a rolling 24-hour window.
+        `resets_at` is authoritative. When configuration must change before a new request can be admitted,
+        for example with a zero cap, there is no reset timestamp.
       type: object
       additionalProperties: false
       required: [scope, window, resets_at]
@@ -1857,6 +3355,137 @@ components:
     # ------------------------------------------------------------------
     # Identity & authentication (proposed)
     # ------------------------------------------------------------------
+    EmailAddressRequest:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+
+    EmailRegistration:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [name, email, password]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
+
+    EmailLogin:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+        password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+
+    EmailProofCompletion:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
+
+    EmailPasswordChange:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+        new_password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
+
+    EmailAuthAccepted:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+
+    EmailAttachmentConfirmation:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, password, confirm]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        password: {type: string, format: password, minLength: 15, maxLength: 256, writeOnly: true}
+        confirm: {type: boolean, const: true}
+
+    AccountLinkPassword:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+
+    AccountLinkToken:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+
+    AccountLinkEmailProof:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        password: {type: string, format: password, minLength: 1, maxLength: 256, writeOnly: true}
+
+    AccountLinkConfirmation:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [token, confirm]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true}
+        confirm: {type: boolean, const: true}
+
+    AccountLinkIssue:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, token, expires_at]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}
+        expires_at: {type: string, format: date-time}
+
+    AccountLinkState:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, linked]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        linked: {type: boolean}
+        kind: {type: [string, 'null'], enum: [two_owners, email_attachment, telegram_attachment, null]}
+
+    AccountLinkPreview:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, telegram_display_name, telegram_history, telegram_history_has_more, telegram_brand, web_projects, web_projects_has_more]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        telegram_display_name: {type: [string, 'null']}
+        telegram_history: {type: integer, minimum: 0}
+        telegram_history_has_more: {type: boolean}
+        telegram_brand: {type: boolean}
+        web_projects: {type: integer, minimum: 0}
+        web_projects_has_more: {type: boolean}
+
     TelegramExchangeRequest:
       x-status: proposed
       type: object
@@ -1945,6 +3574,69 @@ components:
           enum: [telegram, email, oidc]
         linked_at: {$ref: '#/components/schemas/Timestamp'}
 
+    ActiveSessionId:
+      x-status: proposed
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+
+    ActiveSession:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [id, proof_method, issued_at, idle_expires_at, absolute_expires_at, is_current]
+      properties:
+        id: {$ref: '#/components/schemas/ActiveSessionId'}
+        proof_method: {type: string, enum: [telegram, email]}
+        issued_at: {$ref: '#/components/schemas/Timestamp'}
+        idle_expires_at: {$ref: '#/components/schemas/Timestamp'}
+        absolute_expires_at: {$ref: '#/components/schemas/Timestamp'}
+        is_current: {type: boolean}
+
+    ActiveSessions:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, items, next_before_id]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ActiveSession'}
+        next_before_id:
+          oneOf:
+            - {$ref: '#/components/schemas/ActiveSessionId'}
+            - {type: 'null'}
+
+    PrivacySection:
+      x-status: proposed
+      type: string
+      enum: [profile, projects, documents, history]
+
+    PrivacyExportPage:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, section, items, next_after]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        section: {$ref: '#/components/schemas/PrivacySection'}
+        items:
+          type: array
+          maxItems: 20
+          items: {type: object, additionalProperties: true}
+        next_after:
+          type: [string, 'null']
+          format: uuid
+
+    PrivacyEraseConfirmation:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [confirm]
+      properties:
+        confirm: {type: boolean, const: true}
+
     SessionInfo:
       x-status: proposed
       type: object
@@ -1954,6 +3646,55 @@ components:
         issued_at: {$ref: '#/components/schemas/Timestamp'}
         idle_expires_at: {$ref: '#/components/schemas/Timestamp'}
         absolute_expires_at: {$ref: '#/components/schemas/Timestamp'}
+
+    Usage:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, org_id, since, as_of, allowance, totals, models]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        org_id: {type: string, format: uuid}
+        since: {$ref: '#/components/schemas/Timestamp'}
+        as_of: {$ref: '#/components/schemas/Timestamp'}
+        allowance:
+          type: object
+          additionalProperties: false
+          required: [plan, access_enabled, subscription_state, member_request_limit, organization_request_limit, organization_image_limit]
+          properties:
+            plan: {type: string}
+            access_enabled: {type: boolean}
+            subscription_state: {type: [string, 'null'], enum: [active, paused, ended, null]}
+            member_request_limit: {type: integer}
+            organization_request_limit: {type: [integer, 'null']}
+            organization_image_limit: {type: [integer, 'null']}
+        totals:
+          type: object
+          additionalProperties: false
+          required: [requests, image_requests, calls, unresolved_calls, image_outputs, input_tokens, output_tokens, cached_input_tokens, projects_created, documents_created, responses_saved]
+          properties:
+            requests: {type: integer}
+            image_requests: {type: integer}
+            calls: {type: integer}
+            unresolved_calls: {type: integer}
+            image_outputs: {type: [integer, 'null']}
+            projects_created: {type: integer}
+            documents_created: {type: integer}
+            responses_saved: {type: integer}
+            input_tokens: {type: [integer, 'null']}
+            output_tokens: {type: [integer, 'null']}
+            cached_input_tokens: {type: [integer, 'null']}
+        models:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [model, calls, input_tokens, output_tokens]
+            properties:
+              model: {type: [string, 'null']}
+              calls: {type: integer}
+              input_tokens: {type: [integer, 'null']}
+              output_tokens: {type: [integer, 'null']}
 
     Features:
       x-status: proposed
@@ -1966,16 +3707,140 @@ components:
       properties:
         copilot_requests: {type: boolean, description: 'Structured Copilot scenarios (strategy, competitor/positioning, calculation).'}
         mentor: {type: boolean}
-        telegram_history: {type: boolean, description: True only when the principal has a Telegram identity and B11 is enabled.}
-        web_chat: {type: boolean, description: '`WEB_CHAT_ENABLED`. False in the internal technical beta.'}
+        telegram_history: {type: boolean, description: Availability of archive reads for a verified email session when archive and account-link routes are enabled. Archive reads also check the live Telegram link.}
+        usage: {type: boolean, description: Availability of tracked Workspace usage.}
+        telegram_thread_sharing: {type: boolean, description: Availability of explicit sharing to a linked Telegram identity in this session.}
+        telegram_thread_continuation: {type: boolean, description: Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false.}
+        telegram_origin_continuation: {type: boolean, description: Availability of explicit native Telegram conversation attachment in this verified email session. Treat an absent value as false.}
+        web_chat: {type: boolean, description: True when authenticated Workspace and the approved dialogue runtime are both available.}
         team_organizations: {type: boolean, description: B10. False in the internal technical beta.}
         email_login: {type: boolean, description: '`WEB_EMAIL_LOGIN_ENABLED` (B2e). False in the internal technical beta.'}
         brand_reimport: {type: boolean, description: '`WEB_BRAND_REIMPORT_ENABLED`. False until OQ-1 is decided.'}
-        documents: {type: boolean, description: Always false in this contract; the Documents section stays mock-only.}
+        documents: {type: boolean, description: True when WEB_DOCUMENTS_ENABLED enables the authenticated document workspace.}
 
     # ------------------------------------------------------------------
     # Organizations & projects (proposed)
     # ------------------------------------------------------------------
+    DocumentVersion:
+      x-status: proposed
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+
+    DocumentCreate:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        markdown: {type: string, maxLength: 100000, default: ''}
+        source_result_id: {type: [string, 'null'], format: uuid}
+
+    DocumentSave:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [title, markdown, expected_version]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        markdown: {type: string, maxLength: 100000}
+        expected_version: {$ref: '#/components/schemas/DocumentVersion'}
+
+    DocumentRestore:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version: {$ref: '#/components/schemas/DocumentVersion'}
+
+    DocumentSummary:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, id, org_id, project_id, title, version, created_by, created_at, updated_at, can_edit, source_result_id, source_payload_sha256]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        id: {type: string, format: uuid}
+        org_id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 200}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+        can_edit: {type: boolean}
+        source_result_id: {type: [string, 'null'], format: uuid}
+        source_payload_sha256: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+
+    Document:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, id, org_id, project_id, title, version, created_by, created_at, updated_at, can_edit, source_result_id, source_payload_sha256, markdown]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        id: {type: string, format: uuid}
+        org_id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 200}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        updated_at: {$ref: '#/components/schemas/Timestamp'}
+        can_edit: {type: boolean}
+        source_result_id: {type: [string, 'null'], format: uuid}
+        source_payload_sha256: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+        markdown: {type: string, maxLength: 100000}
+
+    DocumentList:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, items, next_cursor]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        items: {type: array, items: {$ref: '#/components/schemas/DocumentSummary'}}
+        next_cursor: {type: [string, 'null']}
+
+    RevisionSummary:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, version, title, created_by, created_at, restored_from]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        title: {type: string, minLength: 1, maxLength: 200}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        restored_from: {type: [integer, 'null'], minimum: 1, maximum: 9007199254740991}
+
+    Revision:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, version, title, created_by, created_at, restored_from, markdown]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        version: {$ref: '#/components/schemas/DocumentVersion'}
+        title: {type: string, minLength: 1, maxLength: 200}
+        created_by: {type: integer}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        restored_from: {type: [integer, 'null'], minimum: 1, maximum: 9007199254740991}
+        markdown: {type: string, maxLength: 100000}
+
+    RevisionList:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, items, next_before]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        items: {type: array, items: {$ref: '#/components/schemas/RevisionSummary'}}
+        next_before: {type: [integer, 'null'], minimum: 1, maximum: 9007199254740991}
+
     Organization:
       x-status: proposed
       type: object
@@ -2254,13 +4119,13 @@ components:
         | `pending` | Stored web request with no core receipt (verified absent) within the 7-day safe retry window. | no |
         | `running` | The core reports the receipt or graph run as running. Stays `running` however long it takes; age is surfaced only as the hint `MessageResult.running_overdue`. | no |
         | `needs_input` | Core asked for clarification. Terminal for THIS revision; answer with revision + 1 and the same key. | `NEEDS_INPUT` |
-        | `completed` | Finished. | `DIRECT_RESULT`, `MODULE_RESULT` or `RUN` |
+        | `completed` | Finished. | `DIRECT_RESULT`, `MODULE_RESULT`, `RUN`, `IMAGE` or `CHAT_REPLY` |
         | `completed_with_limitations` | Workflow finished with optional parts missing. | `RUN` |
         | `blocked` | Workflow needs context or an accessible source. | `RUN` with `failure` |
         | `failed` | Workflow failed. | `RUN` with `failure` |
         | `ambiguous` | The core receipt itself recorded an unknown outcome (core status `ambiguous`, read through the read-only `ExecutionStore.peek`). NEVER inferred from elapsed time. Never re-executed automatically. | none |
         | `expired` | No retrievable result under this key (receipt absent, no snapshot, retry window closed); prior model execution cannot be ruled out. Never regenerated. | none |
-        | `unsupported` | The core classified the request as free conversation and web chat is disabled. | `UNSUPPORTED` |
+        | `unsupported` | Conversation capability was unavailable at admission. | `UNSUPPORTED` |
 
         "Temporarily unavailable" is deliberately NOT a state: when the server cannot read the core status
         reliably (`peek` unavailable, database or core outage) it answers `503 temporarily_unavailable` and
@@ -2319,6 +4184,7 @@ components:
       properties:
         can_submit: {type: boolean, description: 'Role allows it, the thread kind is enabled and no other request is in flight.'}
         can_remove: {type: boolean}
+        can_rename: {type: boolean}
 
     Thread:
       x-status: proposed
@@ -2333,6 +4199,7 @@ components:
         id: {type: string, format: uuid}
         org_id: {type: string, format: uuid}
         project_id: {type: string, format: uuid}
+        origin_channel: {type: string, enum: [web, telegram], description: Stored origin of the thread. Omitted on older servers.}
         kind: {$ref: '#/components/schemas/ThreadKind'}
         title: {type: string, minLength: 1, maxLength: 200}
         created_by: {$ref: '#/components/schemas/UserRef'}
@@ -2358,6 +4225,89 @@ components:
           minLength: 1
           maxLength: 200
 
+    TelegramConversationPublicId:
+      x-status: proposed
+      type: string
+      pattern: '^c:[0-9]{1,19}$'
+
+    TelegramOriginAttach:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [source_public_id, confirm]
+      properties:
+        source_public_id: {$ref: '#/components/schemas/TelegramConversationPublicId'}
+        confirm: {type: boolean, const: true}
+
+    TelegramOriginEligibility:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, eligible, thread_id]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        eligible: {type: boolean, const: true}
+        thread_id: {type: [string, 'null'], format: uuid}
+
+    TelegramOriginAttachment:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, id, origin_channel]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        id: {type: string, format: uuid}
+        origin_channel: {type: string, const: telegram}
+
+    TelegramOriginMessage:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [id, role, text]
+      properties:
+        id: {type: integer, minimum: 1, maximum: 2147483647}
+        role: {type: string, enum: [user, assistant]}
+        text: {type: string}
+
+    TelegramOriginHistory:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, thread_id, source_public_id, source_author, items, previous_before_id]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        thread_id: {type: string, format: uuid}
+        source_public_id: {$ref: '#/components/schemas/TelegramConversationPublicId'}
+        source_author:
+          type: object
+          additionalProperties: false
+          required: [id, display_name]
+          properties:
+            id: {type: integer, minimum: 1}
+            display_name: {type: [string, 'null']}
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/TelegramOriginMessage'}
+        previous_before_id: {type: [integer, 'null'], minimum: 1, maximum: 2147483647}
+
+    TelegramShareState:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, active]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        active: {type: boolean}
+
+    ThreadRename:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200, pattern: '\S'}
+
     ThreadList:
       x-status: proposed
       type: object
@@ -2377,7 +4327,9 @@ components:
         `request_key` + `revision` plus the fields of the existing `ExecuteRequest` (same names, types and
         bounds). Differences from `copilot_api.v1`: there is no `context_version` (a Telegram chat concept;
         the web layer always passes `None`), `request_key` is restricted to the web format, and `revision`
-        is new. Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
+        is new. With `image`, send only `message`, `image`, `request_key` and `revision: 1`. The image
+        prompt allows 4000 characters and follows the same key recovery and message polling paths.
+        Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
       type: object
       additionalProperties: false
       required: [request_key, revision, message]
@@ -2389,6 +4341,7 @@ components:
           minimum: 1
           maximum: 20
         message: {type: string, minLength: 1, maxLength: 12000, description: Must contain a non-blank character. Unchanged across revisions.}
+        image: {$ref: '#/components/schemas/WorkspaceImageOptions'}
         context: {$ref: '#/components/schemas/BusinessContext'}
         owned_site_url: {type: [string, 'null'], minLength: 1, maxLength: 2048}
         competitor_urls:
@@ -2422,6 +4375,7 @@ components:
       required: [message]
       properties:
         message: {type: string, minLength: 1, maxLength: 12000}
+        image: {$ref: '#/components/schemas/WorkspaceImageOptions'}
         context: {$ref: '#/components/schemas/BusinessContext'}
         owned_site_url: {type: [string, 'null'], minLength: 1, maxLength: 2048}
         competitor_urls:
@@ -2441,6 +4395,15 @@ components:
             - {$ref: '#/components/schemas/Confirmation'}
             - {type: 'null'}
 
+    WorkspaceImageOptions:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      properties:
+        platform: {type: string, minLength: 1, maxLength: 128, description: Defaults to auto.}
+        use_case: {type: string, minLength: 1, maxLength: 128, description: Defaults to auto.}
+        variants: {type: integer, minimum: 1, maximum: 3, description: Defaults to one.}
+
     UserMessage:
       x-status: proposed
       description: One request revision (`thread_messages`, role `user`). Unique per `(created_by, request_key, revision)`.
@@ -2452,6 +4415,7 @@ components:
         thread_id: {type: string, format: uuid}
         seq: {type: integer, format: int64, minimum: 1}
         role: {type: string, const: user}
+        source_channel: {type: string, enum: [web, telegram], description: Stored channel of the request. Older responses can omit it.}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         author: {$ref: '#/components/schemas/UserRef'}
         request_key: {$ref: '#/components/schemas/RequestKey'}
@@ -2487,6 +4451,7 @@ components:
         thread_id: {type: string, format: uuid}
         seq: {type: integer, format: int64, minimum: 1}
         role: {type: string, const: assistant}
+        source_channel: {type: string, enum: [web, telegram], description: Stored channel of the request. Older responses can omit it.}
         created_at: {$ref: '#/components/schemas/Timestamp'}
         reply_to: {type: string, format: uuid, description: Id of the user message this replies to.}
         request_key: {$ref: '#/components/schemas/RequestKey'}
@@ -2582,15 +4547,15 @@ components:
 
         Provenance is protected by the INSERT-only rule, not by `stored.payload_sha256`, which covers the
         stored payload only. The core receipt id is internal and not exposed. `run_id` is present for graph
-        runs only; it is an identifier for support, never an address in this API.
+        and image workflow runs and is a support identifier.
       type: object
       additionalProperties: false
       required: [source_kind, run_id, request_key, revision, author_user_id, source_completed_at, materialized_at]
       properties:
         source_kind:
-          description: '`receipt` - synchronous core receipt. `graph_run` - core workflow run. `web_chat_receipt` - FUTURE.'
+          description: '`receipt` is a synchronous core receipt, `graph_run` is a Copilot graph, and `workflow_run` is a fixed image workflow.'
           type: string
-          enum: [receipt, graph_run, web_chat_receipt]
+          enum: [receipt, graph_run, workflow_run, web_chat_receipt]
         run_id:
           oneOf:
             - {$ref: '#/components/schemas/Sha256Hex'}
@@ -2681,6 +4646,7 @@ components:
         - {$ref: '#/components/schemas/ModuleResultSnapshot'}
         - {$ref: '#/components/schemas/NeedsInputSnapshot'}
         - {$ref: '#/components/schemas/RunSnapshot'}
+        - {$ref: '#/components/schemas/WorkspaceImageSnapshot'}
         - {$ref: '#/components/schemas/UnsupportedSnapshot'}
         - {$ref: '#/components/schemas/ChatReplySnapshot'}
       discriminator:
@@ -2690,6 +4656,7 @@ components:
           MODULE_RESULT: '#/components/schemas/ModuleResultSnapshot'
           NEEDS_INPUT: '#/components/schemas/NeedsInputSnapshot'
           RUN: '#/components/schemas/RunSnapshot'
+          IMAGE: '#/components/schemas/WorkspaceImageSnapshot'
           UNSUPPORTED: '#/components/schemas/UnsupportedSnapshot'
           CHAT_REPLY: '#/components/schemas/ChatReplySnapshot'
 
@@ -2834,6 +4801,54 @@ components:
         upcasters: {$ref: '#/components/schemas/Upcasters'}
         payload: {$ref: '#/components/schemas/RunResponse'}
 
+    ImageArtifactId:
+      x-status: proposed
+      type: string
+      pattern: '^[0-9a-f]{32}$'
+
+    WorkspaceImageResult:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, kind, artifact_ids, preset_id, size]
+      properties:
+        schema_version: {type: string, const: web_api.v2}
+        kind: {type: string, const: IMAGE}
+        artifact_ids:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: {$ref: '#/components/schemas/ImageArtifactId'}
+        preset_id: {type: string}
+        size: {type: string, pattern: '^[1-9][0-9]*x[1-9][0-9]*$'}
+
+    WorkspaceImagePresentation:
+      x-status: proposed
+      x-persistence: computed
+      type: object
+      additionalProperties: false
+      required: [schema_version, decoder, upcasters, payload]
+      properties:
+        schema_version: {type: string, const: web_api.v2}
+        decoder: {type: string, const: web_api.v2/IMAGE}
+        upcasters: {$ref: '#/components/schemas/Upcasters'}
+        payload: {$ref: '#/components/schemas/WorkspaceImageResult'}
+
+    WorkspaceImageSnapshot:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [id, message_id, envelope_version, result_kind, stored, provenance, author, presentation]
+      properties:
+        id: {type: string, format: uuid}
+        message_id: {type: string, format: uuid}
+        envelope_version: {type: integer, const: 1}
+        result_kind: {type: string, const: IMAGE}
+        stored: {$ref: '#/components/schemas/StoredResult'}
+        provenance: {$ref: '#/components/schemas/SnapshotProvenance'}
+        author: {$ref: '#/components/schemas/UserRef'}
+        presentation: {$ref: '#/components/schemas/WorkspaceImagePresentation'}
+
     UnsupportedSnapshot:
       x-status: proposed
       type: object
@@ -2869,9 +4884,10 @@ components:
         payload: {$ref: '#/components/schemas/UnsupportedResult'}
 
     ChatReplySnapshot:
-      x-status: future
+      x-status: proposed
       description: |
-        FUTURE (B9). Reserved so that adding web chat does not change the envelope.
+        Saved reply for an ordinary turn in a Copilot thread when the synthetic conversation
+        capability is enabled. Uses the same projection envelope as other Workspace results.
       type: object
       additionalProperties: false
       required: [id, message_id, envelope_version, result_kind, stored, provenance, author, presentation]
@@ -2886,7 +4902,7 @@ components:
         presentation: {$ref: '#/components/schemas/ChatReplyPresentation'}
 
     ChatReplyPresentation:
-      x-status: future
+      x-status: proposed
       x-persistence: computed
       description: |
         `CHAT_REPLY` payload as presented by this API version: `web_chat.v1`. Computed on every read from the
@@ -2938,9 +4954,9 @@ components:
           minimum: 0
 
     WebChatReply:
-      x-status: future
+      x-status: proposed
       description: |
-        Draft of `web_chat.v1`. An allowlisted projection of the existing `ChatMessageResponse`: `reply` and
+        An allowlisted `web_chat.v1` projection of the shared chat response: `reply` and
         `follow_up_question` only. `debug` and `image` are never exposed. The legacy untyped `actions` list
         is intentionally not mapped until B9 defines a typed shape.
       type: object
@@ -3112,6 +5128,24 @@ components:
           maxItems: 3
           items: {type: string, maxLength: 4000}
 
+    RoadmapSection:
+      x-status: existing
+      x-source: app/marketing_copilot/api_contracts.py::RoadmapSection
+      type: object
+      additionalProperties: false
+      required: [text, items]
+      properties:
+        text: {type: string, maxLength: 4000}
+        items:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items: {type: string, maxLength: 4000}
+        numeric_context:
+          type: array
+          maxItems: 3
+          items: {type: string, maxLength: 4000}
+
     Strategy:
       x-status: existing
       x-source: app/marketing_copilot/api_contracts.py::Strategy
@@ -3125,7 +5159,14 @@ components:
         trade_offs: {$ref: '#/components/schemas/StrategySection'}
         resource_priorities: {$ref: '#/components/schemas/StrategySection'}
         strategic_bets: {$ref: '#/components/schemas/StrategySection'}
-        roadmap: {$ref: '#/components/schemas/StrategySection'}
+        roadmap:
+          anyOf:
+            - {$ref: '#/components/schemas/StrategySection'}
+            - {$ref: '#/components/schemas/RoadmapSection'}
+        funnel_report:
+          type: array
+          maxItems: 10
+          items: {type: string, maxLength: 4000}
         risks: {$ref: '#/components/schemas/StrategySection'}
         decision_triggers: {$ref: '#/components/schemas/StrategySection'}
         limitations:
@@ -3316,8 +5357,8 @@ components:
       x-status: existing
       x-source: app/marketing_copilot/api_contracts.py::RunResponse
       description: |
-        Public projection of a workflow run. `strategy` is present only after its artifact is accepted;
-        partial accepted research can appear in `details` while the run is active.
+        Public projection of a workflow run. `strategy` is present only after its artifact is accepted.
+        Accepted research and ready-to-publish posts can appear in `details`.
       type: object
       additionalProperties: false
       required: [schema_version, run_id, status]
@@ -3335,8 +5376,11 @@ components:
             - {type: 'null'}
         details:
           type: array
-          maxItems: 5
-          items: {$ref: '#/components/schemas/Findings'}
+          maxItems: 6
+          items:
+            oneOf:
+              - {$ref: '#/components/schemas/Findings'}
+              - {$ref: '#/components/schemas/Post'}
         evidence_coverage:
           oneOf:
             - {$ref: '#/components/schemas/Coverage'}
@@ -3518,17 +5562,79 @@ components:
           items: {$ref: '#/components/schemas/LegacyHistoryItem'}
         next_offset: {type: [integer, 'null'], minimum: 0, maximum: 10000}
 
-    LegacyHistoryItemDetail:
-      x-status: deferred
-      description: |
-        DEFERRED. `result` is an untyped dictionary in the backend today and differs per source type; its
-        typed projection is a B11 design task. Listed only so the gap is explicit.
+    TelegramArchiveConversation:
+      x-status: proposed
       type: object
       additionalProperties: false
-      required: [schema_version, item, result]
+      required: [schema_version, messages, older_messages_omitted]
       properties:
         schema_version: {$ref: '#/components/schemas/SchemaVersion'}
-        item: {$ref: '#/components/schemas/LegacyHistoryItem'}
-        result:
-          description: Not frozen. Do not build against this field.
-          type: [object, 'null']
+        older_messages_omitted: {type: boolean}
+        messages:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, text]
+            properties:
+              role: {type: string, enum: [user, assistant]}
+              text: {type: string, maxLength: 4000}
+
+    ArchiveDiscussion:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, turns, next_offset]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        next_offset: {type: [integer, 'null'], minimum: 0, maximum: 10000}
+        turns:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [question, reply]
+            properties:
+              question: {type: string, maxLength: 4000}
+              reply: {type: string, maxLength: 4000}
+
+    ArchiveSavedResult:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, sections]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        image_ids:
+          type: array
+          default: []
+          maxItems: 3
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/ImageArtifactId'}
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [heading, text]
+            properties:
+              heading: {type: string, minLength: 1, maxLength: 120}
+              text: {type: string, minLength: 1, maxLength: 4000}
+
+    ArchiveTelegramBrand:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, brand_name, product_description, audience, tone, goals, channels]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        brand_name: {type: [string, 'null'], maxLength: 255}
+        product_description: {type: [string, 'null'], maxLength: 4000}
+        audience: {type: [string, 'null'], maxLength: 4000}
+        tone: {type: [string, 'null'], maxLength: 4000}
+        goals: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}
+        channels: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}

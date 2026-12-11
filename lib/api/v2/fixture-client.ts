@@ -271,6 +271,14 @@ export class FixtureWebApiV2Client implements WebApiV2 {
   async listThreadMessages(threadId: string, query?: QueryOf<"listThreadMessages">, options?: CallOptions): Promise<ThreadMessagesPage> {
     await this.tick("listThreadMessages", options);
     if (!this.threads.has(threadId)) throw this.error("listThreadMessages", 404, fixtures.errors.notFoundThread());
+    const { before_seq: before, after_seq: after, limit = 50 } = query ?? {};
+    if (
+      !Number.isInteger(limit) || limit < 1 || limit > 100 ||
+      (before !== undefined && (!Number.isSafeInteger(before) || before < 1 || after !== undefined)) ||
+      (after !== undefined && (!Number.isSafeInteger(after) || after < 0))
+    ) {
+      throw this.error("listThreadMessages", 422, fixtures.errors.invalidRequest());
+    }
     const seeded = this.seededPages.get(threadId);
     const items: ThreadMessage[] = seeded ? structuredClone(seeded.items) : [];
     for (const record of this.requests.values()) {
@@ -282,9 +290,12 @@ export class FixtureWebApiV2Client implements WebApiV2 {
       }
     }
     items.sort((a, b) => a.seq - b.seq);
-    const after = query?.after_seq;
-    const visible = after === undefined ? items : items.filter((m) => m.seq > after);
-    return this.project({ schema_version: "web_api.v2", thread: this.threadDto(threadId), items: visible, prev_before_seq: null });
+    const page = after === undefined
+      ? items.filter((m) => before === undefined || m.seq < before).slice(-limit)
+      : items.filter((m) => m.seq > after).slice(0, limit);
+    const first = page[0]?.seq;
+    const previous = first !== undefined && items[0].seq < first ? first : null;
+    return this.project({ schema_version: "web_api.v2", thread: this.threadDto(threadId), items: page, prev_before_seq: previous });
   }
 
   async submitMessage(threadId: string, body: SubmitMessageRequest, options?: CallOptions): Promise<SubmitResponse> {

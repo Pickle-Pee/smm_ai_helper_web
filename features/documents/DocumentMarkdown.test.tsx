@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { DocumentMarkdown } from "./DocumentEditor";
+import { documentFieldsFromResult, type AvailableResult } from "./resultMarkdown";
+
+describe("document Markdown", () => {
+  it("renders Cyrillic, headings, links, lists and tables without executable HTML or image fetches", () => {
+    const markdown = [
+      "## Маркетинг", "", "1. План", "", "| Шаг | Итог |", "| --- | --- |", "| Один | Готов |", "",
+      "[Допустимо](https://example.test/) [Опасно](javascript:alert%281%29) [Чужой URL](/api/v2/me)",
+      "", "![Пиксель](https://example.test/pixel.png)", "",
+      "<script>alert(1)</script><img src=\"/secret\" onerror=\"alert(1)\">",
+    ].join("\n");
+    const { container } = render(<DocumentMarkdown markdown={markdown} />);
+    expect(screen.getByRole("heading", { name: "Маркетинг" })).toBeTruthy();
+    expect(screen.getByRole("listitem").textContent).toBe("План");
+    expect(screen.getByRole("table").textContent).toContain("Готов");
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["https://example.test/"]);
+    expect(container.querySelector("script, img, iframe, [onerror]")).toBeNull();
+  });
+
+  it("preserves formatting in structured result conversions and only imports persisted text kinds", () => {
+    const result = {
+      kind: "RUN", title: "Стратегия", summary: "Привлечение клиентов",
+      blocks: [
+        { type: "heading", text: "Действия" },
+        { type: "list", items: ["Опрос", "Тест"], ordered: true },
+        { type: "table", columns: ["Канал", "Расход"], rows: [["A | B", "10 ₽"]] },
+      ],
+    } as AvailableResult;
+    const fields = documentFieldsFromResult(result);
+    expect(fields?.title).toBe("Стратегия");
+    expect(fields?.markdown).toContain("## Действия\n\n1. Опрос\n2. Тест");
+    expect(fields?.markdown).toContain("| A \\| B | 10 ₽ |");
+    expect(documentFieldsFromResult({ ...result, kind: "IMAGE" })).toBeUndefined();
+    expect(documentFieldsFromResult({ ...result, kind: "CHAT_REPLY", summary: "", blocks: [{ type: "markdown", text: "**Ответ**" }] }))
+      .toEqual({ title: "Стратегия", markdown: "**Ответ**" });
+  });
+});
+
+it("shows documents with many lines without asking the Markdown parser to build a large tree", () => {
+  const markdown = "## Этап\n\n".repeat(400);
+  const { container } = render(<DocumentMarkdown markdown={markdown} />);
+  expect(screen.getByText("Текст показан без форматирования из-за объёма.")).toBeTruthy();
+  expect(container.querySelector("pre")?.textContent).toBe(markdown);
+});

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebApiV2Client, assertSameOriginBasePath, type FetchLike } from "./http-client";
 import { WebApiError } from "./errors";
@@ -83,7 +84,8 @@ describe("WebApiV2Client — transport policy", () => {
   it("never sends Authorization, bot token, cookies or X-Telegram-User-ID", async () => {
     const { fetch, calls } = fakeFetch(csrf, () => json(201, fixtures.responses.threadCreated()));
     const client = new WebApiV2Client({ fetch });
-    await client.createThread("a1f59d0c-9838-523f-a412-b7eeb76d5954", { kind: "copilot" }, { idempotencyKey: "0d7f3f9e-7d0e-4c1a-9d65-1f1c0f6f3a11" });
+    const key = randomUUID();
+    await client.createThread("a1f59d0c-9838-523f-a412-b7eeb76d5954", { kind: "copilot" }, { idempotencyKey: key });
     for (const call of calls) {
       const names = Object.keys(call.headers);
       expect(names).not.toContain("authorization");
@@ -91,11 +93,67 @@ describe("WebApiV2Client — transport policy", () => {
       expect(names).not.toContain("cookie");
       expect(JSON.stringify(call)).not.toMatch(/BOT_BACKEND_TOKEN|telegram-user/i);
     }
-    expect(calls[1].headers["idempotency-key"]).toBe("0d7f3f9e-7d0e-4c1a-9d65-1f1c0f6f3a11");
+    expect(calls[1].headers["idempotency-key"]).toBe(key);
   });
 });
 
 describe("WebApiV2Client — CSRF", () => {
+  it("preflights Telegram origin eligibility independently and only attaches through CSRF-protected POST", async () => {
+    const eligibility = { schema_version: "web_api.v2", eligible: true, thread_id: null };
+    const attached = { schema_version: "web_api.v2", id: THREAD, origin_channel: "telegram" };
+    const history = { schema_version: "web_api.v2", thread_id: THREAD, source_public_id: "c:10342", items: [], previous_before_id: null };
+    const { fetch, calls } = fakeFetch(() => json(200, eligibility), csrf, () => json(200, attached), () => json(200, history));
+    const client = new WebApiV2Client({ fetch });
+    const body = { source_public_id: "c:10342", confirm: true } as const;
+    await expect(client.getTelegramOriginEligibility("project", body.source_public_id)).resolves.toEqual(eligibility);
+    await expect(client.attachTelegramOrigin("project", body)).resolves.toEqual(attached);
+    await expect(client.getTelegramOriginHistory(THREAD, { before_id: 8, limit: 20 })).resolves.toEqual(history);
+    expect(calls.map(({ init, url }) => [init.method, url])).toEqual([
+      ["GET", "/api/v2/projects/project/telegram-origin?source_public_id=c%3A10342"],
+      ["GET", "/api/v2/auth/csrf"],
+      ["POST", "/api/v2/projects/project/telegram-origin"],
+      ["GET", "/api/v2/threads/" + THREAD + "/telegram-origin?before_id=8&limit=20"],
+    ]);
+    expect(calls[2].body).toEqual(body);
+    expect(calls[2].headers["x-csrf-token"]).toBe(fixtures.responses.authCsrf().csrf_token);
+    expect(calls[2].init.credentials).toBe("same-origin");
+    expect(calls[2].headers["x-telegram-user-id"]).toBeUndefined();
+  });
+
+  it("uses a separate authenticated endpoint for Telegram continuation consent", async () => {
+    const off = { schema_version: "web_api.v2", active: false };
+    const on = { ...off, active: true };
+    const { fetch, calls } = fakeFetch(() => json(200, off), csrf, () => json(200, on), () => new Response(null, { status: 204 }));
+    const client = new WebApiV2Client({ fetch });
+    await expect(client.getTelegramContinuation(THREAD)).resolves.toEqual(off);
+    await expect(client.setTelegramContinuation(THREAD)).resolves.toEqual(on);
+    await expect(client.removeTelegramContinuation(THREAD)).resolves.toBeUndefined();
+    const path = "/api/v2/threads/" + THREAD + "/telegram-continuation";
+    expect(calls.map(({ init, url }) => [init.method, url])).toEqual([
+      ["GET", path], ["GET", "/api/v2/auth/csrf"], ["PUT", path], ["DELETE", path],
+    ]);
+    expect(calls[0].headers["x-csrf-token"]).toBeUndefined();
+    for (const call of calls.slice(2)) {
+      expect(call.headers["x-csrf-token"]).toBe(fixtures.responses.authCsrf().csrf_token);
+      expect(call.init.credentials).toBe("same-origin");
+      expect(call.body).toBeUndefined();
+      expect(call.headers["x-telegram-user-id"]).toBeUndefined();
+    }
+  });
+
+  it("renames and removes a thread through authenticated same-origin writes", async () => {
+    const updated = { ...fixtures.responses.threadCreated(), title: "Обновлённый диалог" };
+    const { fetch, calls } = fakeFetch(csrf, () => json(200, updated), () => new Response(null, { status: 204 }));
+    const client = new WebApiV2Client({ fetch });
+    await expect(client.renameThread(THREAD, { title: updated.title })).resolves.toEqual(updated);
+    await expect(client.removeThread(THREAD)).resolves.toBeUndefined();
+    expect(calls.slice(1).map(({ init, url, body }) => [init.method, url, body])).toEqual([
+      ["PATCH", `/api/v2/threads/${THREAD}`, { title: updated.title }],
+      ["DELETE", `/api/v2/threads/${THREAD}`, undefined],
+    ]);
+    expect(calls.slice(1).every((call) => call.headers["x-csrf-token"] === fixtures.responses.authCsrf().csrf_token)).toBe(true);
+  });
+
   it("blocks workspace operations in the real cabinet before they reach fetch", async () => {
     const { fetch, calls } = fakeFetch();
     const client = new WebApiV2Client({ fetch, allowedOperations: ["getMe"] });
@@ -113,7 +171,7 @@ describe("WebApiV2Client — CSRF", () => {
       () => json(200, fixtures.responses.projectBrand()),
     );
     const client = new WebApiV2Client({ fetch });
-    const key = "0d7f3f9e-7d0e-4c1a-9d65-1f1c0f6f3a11";
+    const key = randomUUID();
     await client.createProject("org", { name: "Проект", status: "active" }, key);
     await client.updateProject("p1", { expected_version: 2, name: "Новое название" });
     await client.updateProjectBrand("p1", { expected_version: 6, audience: "Покупатели" });
@@ -357,6 +415,33 @@ describe("WebApiV2Client — cancellation and timeouts", () => {
     expect(err.outcomeUnknown).toBe(true);
   });
 
+  it("waits for erasure to finish after the off-host journal acknowledgement", async () => {
+    vi.useFakeTimers();
+    const { fetch, calls } = fakeFetch(csrf, ({ init }) => new Promise((resolve, reject) => {
+      const finish = setTimeout(() => resolve(new Response(null, { status: 204 })), 36_000);
+      init.signal?.addEventListener("abort", () => {
+        clearTimeout(finish);
+        reject(init.signal?.reason);
+      }, { once: true });
+    }));
+    const result = new WebApiV2Client({ fetch }).erasePersonalData({ confirm: true });
+    const check = expect(result).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(36_000);
+    await check;
+    expect(calls.map(({ init }) => init.method)).toEqual(["GET", "POST"]);
+  });
+
+  it("ends an unconfirmed erasure after 60 seconds without sending it again", async () => {
+    vi.useFakeTimers();
+    const { fetch, calls } = fakeFetch(csrf, ({ url, init }) => hanging(url, init));
+    const result = new WebApiV2Client({ fetch }).erasePersonalData({ confirm: true }).catch((error) => error);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(calls[1].init.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toMatchObject({ kind: "timeout", operation: "erasePersonalData", outcomeUnknown: true });
+    expect(calls.map(({ init }) => init.method)).toEqual(["GET", "POST"]);
+  });
+
   it("submit uses its own longer timeout (edge allows 330 s)", async () => {
     vi.useFakeTimers();
     let posted = false;
@@ -376,4 +461,22 @@ describe("WebApiV2Client — cancellation and timeouts", () => {
     await vi.advanceTimersByTimeAsync(330_000);
     expect(await pending).toMatchObject({ kind: "timeout", operation: "submitMessage" });
   });
+});
+
+it("discards a late response and blocks new requests after the cabinet transport closes", async () => {
+  let finish!: (response: Response) => void;
+  const { fetch, calls } = fakeFetch(() => new Promise<Response>((resolve) => { finish = resolve; }));
+  const client = new WebApiV2Client({ fetch });
+  const result = client.getMe();
+  client.close();
+  expect(calls[0].init.signal?.aborted).toBe(true);
+  finish(json(200, fixtures.responses.me()));
+  await expect(result).rejects.toMatchObject({ kind: "aborted" });
+  await expect(client.getMe()).rejects.toMatchObject({ kind: "aborted" });
+  expect(calls).toHaveLength(1);
+});
+
+it("rejects a session response without a valid principal", async () => {
+  const { fetch } = fakeFetch(() => json(200, { schema_version: "web_api.v2" }));
+  await expect(new WebApiV2Client({ fetch }).getMe()).rejects.toMatchObject({ kind: "invalid_response" });
 });

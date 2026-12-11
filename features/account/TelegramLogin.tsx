@@ -22,7 +22,7 @@ export function takeTelegramFragment(location: Location, history: History): stri
   return token ?? "";
 }
 
-export function TelegramLogin() {
+export function TelegramLogin({ sessionEnded = false }: { sessionEnded?: boolean }) {
   const router = useRouter();
   const [api] = useState(() => createCabinetApi());
   const token = useRef<string | null>(null);
@@ -170,6 +170,7 @@ export function TelegramLogin() {
       <Card padded className={styles.card} aria-labelledby="login-title">
         <Logo />
         <h1 id="login-title">Вход через Telegram</h1>
+        {sessionEnded && <p role="status">Сессия завершилась. Войдите снова.</p>}
         {step === "loading" || step === "verify" ? <p role="status">Проверяем сессию…</p> : null}
         {error && <p role="alert" className={styles.error}>{error}</p>}
         {step === "waiting" && <p>{linkHelp}</p>}

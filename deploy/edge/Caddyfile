@@ -15,6 +15,7 @@
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
 		# Preview deployment: keep out of search engines (the app sends the same header).
 		X-Robots-Tag "noindex, nofollow"
 		-Server
@@ -25,11 +26,118 @@
 	# 	{$BRENVIO_BASIC_AUTH_USER} {$BRENVIO_BASIC_AUTH_HASH}
 	# }
 
-	@auth path /api/v2/auth/telegram/challenge /api/v2/auth/telegram/exchange
+	@auth {
+		method POST
+		path /api/v2/auth/telegram/challenge /api/v2/auth/telegram/exchange
+	}
+	@email_auth {
+		method POST
+		path /api/v2/auth/email/register /api/v2/auth/email/resend-verification /api/v2/auth/email/verify /api/v2/auth/email/login /api/v2/auth/email/forgot-password /api/v2/auth/email/reset-password /api/v2/auth/email/change-password /api/v2/account-links/start /api/v2/account-links/prove-email /api/v2/account-links/preview /api/v2/account-links/confirm /api/v2/account-links/unlink
+	}
+	@email_link_status {
+		method GET
+		path /api/v2/account-links/status
+	}
+	@email_attach {
+		method POST
+		path /api/v2/auth/email/attachment/start /api/v2/auth/email/attachment/confirm /api/v2/auth/email/attachment/unlink
+	}
+	@privacy_export {
+		expression `"{$WEB_PRIVACY_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path /api/v2/me/privacy/export
+	}
+	@privacy_erase {
+		expression `"{$WEB_PRIVACY_EDGE_ENABLED:false}" == "true"`
+		method POST
+		path /api/v2/me/privacy/erase
+	}
+	@session_list {
+		expression `"{$WEB_SESSION_MANAGEMENT_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path /api/v2/auth/sessions
+	}
+	@session_revoke {
+		expression `"{$WEB_SESSION_MANAGEMENT_EDGE_ENABLED:false}" == "true"`
+		method DELETE
+		path_regexp session_id ^/api/v2/auth/sessions/[1-9][0-9]{0,18}$
+	}
+	@session_revoke_group {
+		expression `"{$WEB_SESSION_MANAGEMENT_EDGE_ENABLED:false}" == "true"`
+		method POST
+		path /api/v2/auth/sessions/revoke-others /api/v2/auth/sessions/revoke-all
+	}
 	@cabinet path_regexp cabinet ^/api/v2/(auth/(csrf|logout)|me|orgs(/[0-9a-fA-F-]{36}/projects)?|projects/[0-9a-fA-F-]{36}(/brand(/import-telegram)?)?)$
+	@telegram_archive {
+		method GET
+		path_regexp telegram_archive ^/api/v2/me/(telegram-brand|telegram-history(/(l:chat/conversation|c:[0-9]{1,19}/(conversation|discussion)|g:[0-9a-f]{64}(/discussion)?|r:[0-9a-f]{64}|w:[0-9a-f]{32}(/discussion|/images/[0-9a-f]{32})?|t:[1-9][0-9]{0,18}(/discussion)?))?)$
+	}
+	@usage_read {
+		method GET
+		path_regexp usage_read ^/api/v2/orgs/[0-9a-fA-F-]{36}/usage$
+	}
+	@workspace_read {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path_regexp workspace_read ^/api/v2/(projects/[0-9a-fA-F-]{36}/threads|threads/[0-9a-fA-F-]{36}(/messages|/requests/w-[0-9a-f-]{36})?|messages/[0-9a-fA-F-]{36}(/result|/mentor(/questions)?|/artifacts/[0-9a-f]{32})?)$
+	}
+	@workspace_write {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
+		method POST
+		path_regexp workspace_write ^/api/v2/(projects/[0-9a-fA-F-]{36}/threads|threads/[0-9a-fA-F-]{36}/messages|messages/[0-9a-fA-F-]{36}/mentor(/questions)?)$
+	}
+	@workspace_telegram_share {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
+		method GET PUT DELETE
+		path_regexp workspace_telegram_share ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-share$
+	}
+	@workspace_telegram_continuation {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED:false}" == "true"`
+		method GET PUT DELETE
+		path_regexp workspace_telegram_continuation ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-continuation$
+	}
+	@workspace_telegram_origin_attach {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED:false}" == "true"`
+		method GET POST
+		path_regexp workspace_telegram_origin_attach ^/api/v2/projects/[0-9a-fA-F-]{36}/telegram-origin$
+	}
+	@workspace_telegram_origin_read {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED:false}" == "true" && "{$WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path_regexp workspace_telegram_origin_read ^/api/v2/threads/[0-9a-fA-F-]{36}/telegram-origin$
+	}
+	@workspace_thread_manage {
+		expression `"{$WORKSPACE_EDGE_ENABLED:false}" == "true"`
+		method PATCH DELETE
+		path_regexp workspace_thread_manage ^/api/v2/threads/[0-9a-fA-F-]{36}$
+	}
+	@documents_list {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method GET POST
+		path_regexp documents_list ^/api/v2/projects/[0-9a-fA-F-]{36}/documents$
+	}
+	@document_detail {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method GET PUT DELETE
+		path_regexp document_detail ^/api/v2/documents/[0-9a-fA-F-]{36}$
+	}
+	@document_read {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method GET
+		path_regexp document_read ^/api/v2/documents/[0-9a-fA-F-]{36}/(versions(/[1-9][0-9]{0,15})?|export)$
+	}
+	@document_restore {
+		expression `"{$DOCUMENTS_EDGE_ENABLED:false}" == "true"`
+		method POST
+		path_regexp document_restore ^/api/v2/documents/[0-9a-fA-F-]{36}/versions/[1-9][0-9]{0,15}/restore$
+	}
 	@private path /api/v2 /api/v2/* /v2 /v2/* /internal /internal/* /api/internal /api/internal/*
 
+	# Apply after proxying so even upstream errors and exports are client-private.
+	header @private >Cache-Control "private, no-store"
 	log_skip @private
+	@private_page path /login /register /verify-email /forgot-password /reset-password /auth/telegram /link /attach-email /attach-email/* /workspace /projects /projects/* /documents /settings /telegram-archive
+	log_skip @private_page
 
 	route {
 		handle @auth {
@@ -39,10 +147,152 @@
 			}
 		}
 
+		handle @email_auth {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8101 {
+				header_up X-Brenvio-Client {remote_host}
+			}
+		}
+
+		handle @email_link_status {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8101 {
+				header_up X-Brenvio-Client {remote_host}
+			}
+		}
+
+		handle @email_attach {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8101 {
+				header_up X-Brenvio-Client {remote_host}
+			}
+		}
+
+		handle @privacy_export {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @privacy_erase {
+			uri strip_prefix /api
+			request_body {
+				max_size 4KB
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @session_list {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @session_revoke {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @session_revoke_group {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
 		handle @cabinet {
 			uri strip_prefix /api
 			request_body {
 				max_size 64KB
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @telegram_archive {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @usage_read {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_read {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_write {
+			uri strip_prefix /api
+			request_body {
+				max_size 131072
+			}
+			reverse_proxy 127.0.0.1:8000 {
+				transport http {
+					response_header_timeout 330s
+				}
+			}
+		}
+
+		handle @workspace_telegram_share {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_telegram_continuation {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_telegram_origin_attach {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_telegram_origin_read {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @workspace_thread_manage {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @documents_list {
+			uri strip_prefix /api
+			request_body {
+				max_size 610000
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @document_detail {
+			uri strip_prefix /api
+			request_body {
+				max_size 610000
+			}
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @document_read {
+			uri strip_prefix /api
+			reverse_proxy 127.0.0.1:8000
+		}
+
+		handle @document_restore {
+			uri strip_prefix /api
+			request_body {
+				max_size 4096
 			}
 			reverse_proxy 127.0.0.1:8000
 		}

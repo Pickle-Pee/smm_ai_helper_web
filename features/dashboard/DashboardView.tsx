@@ -11,6 +11,8 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { EmptyState, ErrorState, LoadingRegion, Skeleton } from "@/components/ui/States";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { useCabinetSession } from "@/features/account/CabinetSession";
+import { WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
+import { CabinetRecentThreads } from "./CabinetRecentThreads";
 import { CabinetProjectList, OrganizationSelector } from "@/features/projects/CabinetProjectsView";
 import { useProjectContext } from "@/features/projects/context";
 import { contextCompleteness } from "@/features/projects/model";
@@ -56,6 +58,7 @@ function CabinetDashboard() {
           action={<ButtonLink href="/projects" variant="ghost" size="sm" iconRight={ArrowRight}>Все проекты</ButtonLink>} />
         <CabinetProjectList limit={3} />
       </Card>
+      {WORKSPACE_UI_ENABLED && me.features.copilot_requests && <CabinetRecentThreads />}
     </Page>
   );
 }

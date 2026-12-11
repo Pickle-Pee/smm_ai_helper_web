@@ -371,3 +371,28 @@
     font-size: var(--text-lg);
   }
 }
+.markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.markdown > * + * {
+  margin-top: 0.75rem;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-inline-start: 1.5rem;
+}
+
+.markdown pre {
+  overflow-x: auto;
+  padding: 0.75rem;
+  background: var(--color-surface-muted, #f3f5f8);
+}
+
+.sourceLink {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}

@@ -3,6 +3,6 @@ import { TelegramLogin } from "@/features/account/TelegramLogin";
 
 export const metadata: Metadata = { title: "Вход через Telegram" };
 
-export default function TelegramLoginPage() {
-  return <TelegramLogin />;
+export default async function TelegramLoginPage({ searchParams }: { searchParams: Promise<{ session?: string }> }) {
+  return <TelegramLogin sessionEnded={(await searchParams).session === "ended"} />;
 }

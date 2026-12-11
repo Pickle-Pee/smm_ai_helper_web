@@ -10,6 +10,7 @@ import { cx } from "@/lib/cx";
 import { resultToPlainText } from "../model";
 import { useWorkspace } from "../store";
 import { ResultStatusBadge, scenarioTitle } from "./ResultBadges";
+import { ResultMarkdown, ResultSourceLink } from "./ResultMarkdown";
 import { scenarioById } from "../scenarios";
 import styles from "./ResultCard.module.css";
 
@@ -88,6 +89,29 @@ export function ResultBlockView({ block, onToggle }: { block: ResultBlock; onTog
       return <h4 className={styles.heading}>{block.text}</h4>;
     case "paragraph":
       return <p className={styles.paragraph}>{block.text}</p>;
+    case "markdown":
+      return <ResultMarkdown text={block.text} />;
+    case "image_artifacts":
+      if (!/^[0-9a-f-]{36}$/i.test(block.messageId)) return null;
+      return (
+        <ul className={styles.list}>
+          {block.artifactIds.filter((id) => /^[0-9a-f]{32}$/.test(id)).map((id, index) => (
+            <li key={id}>
+              <a className={styles.sourceLink} href={`/api/v2/messages/${block.messageId}/artifacts/${id}`}>
+                Открыть изображение {index + 1}
+              </a>
+            </li>
+          ))}
+        </ul>
+      );
+    case "sources":
+      return (
+        <ul className={styles.list}>
+          {block.items.map(({ label, url }, index) => (
+            <li key={index}><ResultSourceLink url={url}>{label}</ResultSourceLink></li>
+          ))}
+        </ul>
+      );
     case "list": {
       const List = block.ordered ? "ol" : "ul";
       return (

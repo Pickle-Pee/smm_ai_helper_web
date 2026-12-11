@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_IDS } from "@/lib/api/v2/fixtures";
 import { FixtureWebApiV2Client, type FixtureClientOptions, type SubmitScenario } from "@/lib/api/v2/fixture-client";
 import type { ThreadMessageView } from "@/lib/api/v2/presenters";
-import { MemoryPendingRequestStore, type Sleep } from "@/lib/api/v2/requests";
+import { MAX_STATUS_READS, MemoryPendingRequestStore, type Sleep } from "@/lib/api/v2/requests";
 import { WorkspaceV2Controller, mergeMessages } from "./controller";
 
 const noSleep: Sleep = async (_ms, signal) => {
@@ -64,6 +64,47 @@ describe("projects and threads", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  it("loads older pages by sequence, keeps order, and retries a failed read without submitting", async () => {
+    const { api, controller, messages, submit } = setup();
+    const id = FIXTURE_IDS.strategyThreadId;
+    const latest = await api.listThreadMessages(id, { limit: 1 });
+    const before = latest.prev_before_seq;
+    expect(before).not.toBeNull();
+    messages.mockResolvedValueOnce(latest);
+    await controller.openThread(id);
+    expect(detail(controller, id).messages.map((m) => m.seq)).toEqual([before]);
+
+    messages.mockRejectedValueOnce(new Error("Offline"));
+    await Promise.all([controller.loadOlderMessages(id), controller.loadOlderMessages(id)]);
+    expect(detail(controller, id)).toMatchObject({ olderStatus: "error", previousBeforeSeq: before });
+    expect(messages).toHaveBeenCalledTimes(3);
+
+    await controller.loadOlderMessages(id);
+    const complete = await api.listThreadMessages(id);
+    expect(messages).toHaveBeenCalledWith(id, { before_seq: before }, { signal: expect.any(AbortSignal) });
+    expect(detail(controller, id).messages.map((m) => m.id)).toEqual(complete.items.map((m) => m.id));
+    expect(detail(controller, id)).toMatchObject({ olderStatus: "idle", previousBeforeSeq: null });
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("ignores an older page that finishes after switching threads", async () => {
+    const { api, controller, messages } = setup();
+    const id = FIXTURE_IDS.strategyThreadId;
+    const latest = await api.listThreadMessages(id, { limit: 1 });
+    const complete = await api.listThreadMessages(id);
+    messages.mockResolvedValueOnce(latest);
+    await controller.openThread(id);
+    let finishPage!: () => void;
+    messages.mockImplementationOnce(() => new Promise((resolve) => { finishPage = () => resolve(complete); }));
+    const older = controller.loadOlderMessages(id);
+    const signal = messages.mock.calls.at(-1)?.[2]?.signal;
+    await controller.openThread(FIXTURE_IDS.formatUnsupportedThreadId);
+    expect(signal?.aborted).toBe(true);
+    finishPage();
+    await older;
+    expect(detail(controller, id)).toMatchObject({ olderStatus: "idle", messages: [{ id: latest.items[0].id }] });
+  });
+
   it("unknown thread ids are 'not found' (no request is sent anywhere)", async () => {
     const { controller, submit } = setup();
     await controller.start();
@@ -112,6 +153,20 @@ describe("request lifecycle through the coordinator", () => {
     expect(detail(controller, id).request.polling).toBe(false);
     expect(detail(controller, id).messages.at(-1)).toMatchObject({ result: { kind: "RUN", status: "available" } });
     expect(getMessage.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+
+  it("pauses automatic status reads on a long request and resumes without another submission", async () => {
+    const { controller, submit } = setup({ pollsUntilDone: MAX_STATUS_READS + 2 });
+    await controller.start();
+    const id = await newRequest(controller, "workflow");
+    await vi.waitFor(() => expect(detail(controller, id).request).toMatchObject({
+      stoppedWaiting: true, polling: false, execution: { status: "running" },
+    }));
+    expect(controller.canStartNormalRequest(id)).toBe(false);
+
+    await controller.resumeWaiting(id);
+    await vi.waitFor(() => expect(detail(controller, id).request.execution?.status).toBe("completed"));
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("NEEDS_INPUT → answer with the SAME key and revision 2", async () => {
@@ -352,6 +407,7 @@ describe("mergeMessages", () => {
       requestKey: "k",
       text: "t",
       createdAt: "",
+      sourceChannel: "web",
       state: "completed",
       stateLabel: "",
       author: { displayName: null, isSelf: true },

@@ -29,6 +29,11 @@ export function WorkspaceV2Provider({ controller, children }: { controller?: Wor
   return <WorkspaceV2Context.Provider value={ctx}>{children}</WorkspaceV2Context.Provider>;
 }
 
+export function CabinetWorkspaceControllerProvider({ controller, children }: { controller: WorkspaceV2Controller; children: ReactNode }) {
+  const [ctx] = useState<Ctx>(() => ({ get: () => Promise.resolve(controller) }));
+  return <WorkspaceV2Context.Provider value={ctx}>{children}</WorkspaceV2Context.Provider>;
+}
+
 const IDLE: WorkspaceV2State = {
   status: "idle",
   storeKind: "transient",

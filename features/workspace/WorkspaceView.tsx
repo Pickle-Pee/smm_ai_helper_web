@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { DOCUMENT_AI_PROMPT_LIMIT } from "@/features/documents/documentAi";
 import { FlaskConical, History, Info, MessageSquarePlus, PanelRight, SearchX, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -15,7 +16,7 @@ import { useAccount } from "@/features/account/store";
 import { useLegacyDemoProjects } from "@/features/projects/store";
 import { threadAttention, useProjectContext } from "@/features/projects/context";
 import type { SubmitScenario } from "@/lib/api/v2/fixture-client";
-import type { ThreadMessageView } from "@/lib/api/v2/presenters";
+import type { ThreadMessageView, ThreadSummaryView } from "@/lib/api/v2/presenters";
 import { formatTime, quoted } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import type { ID, ScenarioId } from "@/lib/types";
@@ -29,6 +30,7 @@ import { Composer, type ComposerHandle } from "./components/Composer";
 import { ContextPanel } from "./components/ContextPanel";
 import { RequestStatus, StartNewRequestDialog } from "./components/RequestStatus";
 import { ThreadList, type ThreadListItem } from "./components/ThreadList";
+import { ThreadActions } from "./components/ThreadActions";
 import { WorkspaceResultCard } from "./components/WorkspaceResultCard";
 import styles from "./Workspace.module.css";
 import stateStyles from "./components/RequestState.module.css";
@@ -46,19 +48,55 @@ const PREVIEW_NOTE =
  * does not resolve leaves the selector EMPTY with a notice — another project is never chosen for it.
  */
 export function WorkspaceView() {
+  const legacy = useWorkspace();
+  const { byId: legacyProjects } = useLegacyDemoProjects();
+  const { selectedProjectId, selectProject } = useProjectContext();
+  const account = useAccount();
+  return <WorkspaceScreen selectedProjectId={selectedProjectId} selectProject={selectProject} preview={{ legacy, legacyProjects, account }} />;
+}
+
+interface PreviewWorkspace {
+  legacy: ReturnType<typeof useWorkspace>;
+  legacyProjects: ReturnType<typeof useLegacyDemoProjects>["byId"];
+  account: Pick<ReturnType<typeof useAccount>, "demoView" | "setDemoView">;
+}
+
+type AssistantMessageView = Extract<ThreadMessageView, { role: "assistant" }>;
+type CabinetComposerDraft = { text: string; image: boolean; scenario: ScenarioId | null };
+const EMPTY_COMPOSER_DRAFT: CabinetComposerDraft = { text: "", image: false, scenario: null };
+
+export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor, renderDocument, documentEdit, renderThreadShare }: {
+  selectedProjectId: string | null;
+  selectProject: (id: string | null) => void;
+  preview?: PreviewWorkspace;
+  imagesEnabled?: boolean;
+  renderMentor?: (messageId: string) => ReactNode;
+  renderThreadShare?: (thread: ThreadSummaryView) => ReactNode;
+  renderDocument?: (projectId: string, message: AssistantMessageView) => ReactNode;
+  documentEdit?: {
+    id: string;
+    projectId: string;
+    prompt: string;
+    origin: { label: string; href: string };
+    onThreadCreated: (threadId: string) => void;
+  };
+}) {
   const router = useRouter();
   const params = useSearchParams();
   const { notify } = useToast();
-  const legacy = useWorkspace();
-  const { byId: legacyProjects } = useLegacyDemoProjects();
-  const { selectedProjectId, selectedProject, selectProject } = useProjectContext();
-  const { demoView, setDemoView } = useAccount();
+  const { legacy, legacyProjects, account } = preview ?? {};
+  const demoView = account?.demoView ?? "live";
+  const fixture = !!preview;
   const { controller, state } = useWorkspaceV2();
+  const selectedProject = controller?.projectById(selectedProjectId) ?? null;
   const composerRef = useRef<ComposerHandle>(null);
 
   const [draft, setDraft] = useState("");
+  const [documentDraft, setDocumentDraft] = useState<{ id: string; text: string }>();
+  const [drafts, setDrafts] = useState<Record<string, CabinetComposerDraft>>({});
+  const [previewImageRequest, setPreviewImageRequest] = useState(false);
   const [draftProjectId, setDraftProjectId] = useState<ID | null>(null);
-  const [draftScenario, setDraftScenario] = useState<ScenarioId | null>(null);
+  const [previewScenario, setPreviewScenario] = useState<ScenarioId | null>(null);
   const [fixtureAnswer, setFixtureAnswer] = useState<SubmitScenario>("direct_result");
   const [projectNotice, setProjectNotice] = useState<string | null>(null);
   /**
@@ -80,14 +118,16 @@ export function WorkspaceView() {
   const threads = demoView === "empty" ? [] : state.threads;
 
   const requestedId = params.get("thread");
-  const isNew = params.get("new") === "1";
+  const isNew = params.get("new") === "1" || (!fixture && ready && !requestedId && threads.length === 0);
   const urlProjectId = isNew ? params.get("project") : null;
   // Identity of the navigation context: a new conversation (with its explicit project, if any) or a thread link.
-  const routeKey = isNew ? `new:${urlProjectId ?? ""}` : `thread:${requestedId ?? ""}`;
+  const routeKey = isNew ? `new:${urlProjectId ?? ""}${documentEdit ? ":" + documentEdit.id : ""}` : `thread:${requestedId ?? ""}`;
   const threadId: string | null = isNew ? null : (requestedId ?? threads[0]?.id ?? null);
+  const displayedThreadId = useRef(threadId);
+  displayedThreadId.current = threadId;
   const summary = threadId ? (state.threads.find((t) => t.id === threadId) ?? null) : null;
   const detail: ThreadDetailView | null = threadId ? (state.details[threadId] ?? null) : null;
-  const legacyThread = requestedId ? (legacy.threads.find((t) => t.id === requestedId) ?? null) : null;
+  const legacyThread = requestedId ? legacy?.threads.find((t) => t.id === requestedId) ?? null : null;
 
   // Lazy history: a thread's messages are read when it is opened.
   useEffect(() => {
@@ -100,10 +140,10 @@ export function WorkspaceView() {
   // dataset: a project id that the Web API v2 test data does not have is NOT mapped to another project.
   // Nothing here sends: the draft only fills the composer; the user confirms the request.
   useEffect(() => {
-    if (!legacy.pendingDraft || !ready || !controller) return;
+    if (!legacy?.pendingDraft || !ready || !controller) return;
     const { text, projectId, scenarioId, origin } = legacy.pendingDraft;
     setDraft(text);
-    setDraftScenario(scenarioId);
+    setPreviewScenario(scenarioId);
     setFixtureAnswer(defaultFixtureAnswer(scenarioId));
     setDraftOrigin(origin ?? null);
     // The draft outranks the route's own project for the route it arrived on.
@@ -114,11 +154,11 @@ export function WorkspaceView() {
       selectProject(projectId);
     } else {
       setDraftProjectId(null);
-      setProjectNotice(projectId ? unresolvedProjectNotice(projectId, legacyProjects.get(projectId)?.name ?? null) : null);
+      setProjectNotice(projectId ? unresolvedProjectNotice(projectId, legacyProjects?.get(projectId)?.name ?? null, fixture) : null);
     }
     legacy.consumeDraft();
     requestAnimationFrame(() => composerRef.current?.focus());
-  }, [legacy, legacyProjects, ready, controller, selectProject, routeKey]);
+  }, [legacy, legacyProjects, ready, controller, selectProject, routeKey, fixture]);
 
   // A thread route needs no project decision; leaving it means the next new-conversation route is decided afresh
   // (e.g. `?new=1&project=A` → thread → Back to `?new=1&project=A` applies A again).
@@ -131,10 +171,17 @@ export function WorkspaceView() {
   // `?new=1` → the session's selected brand (a stale one only gets a notice), else the first active project.
   // A pending draft is applied first (effect above). Nothing here sends anything.
   useEffect(() => {
-    if (!isNew || !ready || !controller || legacy.pendingDraft || decidedRouteKey === routeKey) return;
+    if (!isNew || !ready || !controller || legacy?.pendingDraft || decidedRouteKey === routeKey) return;
     setDecidedRouteKey(routeKey);
     // A draft's origin belonged to the route it arrived on.
     setDraftOrigin(null);
+    if (documentEdit && documentEdit.projectId === urlProjectId && controller.projectById(documentEdit.projectId)) {
+      setDraftProjectId(documentEdit.projectId);
+      setProjectNotice(null);
+      selectProject(documentEdit.projectId);
+      requestAnimationFrame(() => composerRef.current?.focus());
+      return;
+    }
     if (urlProjectId) {
       if (controller.projectById(urlProjectId)) {
         setDraftProjectId(urlProjectId);
@@ -142,7 +189,7 @@ export function WorkspaceView() {
         selectProject(urlProjectId);
       } else {
         setDraftProjectId(null);
-        setProjectNotice(unresolvedProjectNotice(urlProjectId, legacyProjects.get(urlProjectId)?.name ?? null));
+        setProjectNotice(unresolvedProjectNotice(urlProjectId, legacyProjects?.get(urlProjectId)?.name ?? null, fixture));
       }
       return;
     }
@@ -152,16 +199,43 @@ export function WorkspaceView() {
         setProjectNotice(null);
       } else {
         setDraftProjectId(null);
-        setProjectNotice(unresolvedProjectNotice(selectedProjectId, legacyProjects.get(selectedProjectId)?.name ?? null));
+        setProjectNotice(unresolvedProjectNotice(selectedProjectId, legacyProjects?.get(selectedProjectId)?.name ?? null, fixture));
       }
       return;
     }
     const first = state.projects.find((p) => p.project.status === "active");
     setDraftProjectId(first?.project.id ?? null);
     setProjectNotice(null);
-  }, [isNew, ready, controller, legacy.pendingDraft, decidedRouteKey, routeKey, urlProjectId, selectedProjectId, selectedProject, legacyProjects, state.projects, selectProject]);
+  }, [isNew, ready, controller, legacy?.pendingDraft, documentEdit, decidedRouteKey, routeKey, urlProjectId, selectedProjectId, selectedProject, legacyProjects, state.projects, selectProject, fixture]);
 
   const projectId = summary ? summary.projectId : draftProjectId;
+  // A thread and a new conversation each retain their own unsent text and composer options.
+  const composerScope = summary ? "thread:" + summary.id
+    : isNew && decidedRouteKey === routeKey ? "project:" + (draftProjectId ?? "") : null;
+  const activeComposerScope = useRef<string | null>(null);
+  const submitScope = documentEdit ? "document:" + documentEdit.id : composerScope;
+  activeComposerScope.current = submitScope;
+  const projectDraft = composerScope ? drafts[composerScope] ?? EMPTY_COMPOSER_DRAFT : EMPTY_COMPOSER_DRAFT;
+  const composerText = documentEdit ? (documentDraft?.id === documentEdit.id ? documentDraft.text : documentEdit.prompt)
+    : fixture ? draft : projectDraft.text;
+  const imageRequest = fixture ? previewImageRequest : !documentEdit && projectDraft.image;
+  const draftScenario = fixture ? previewScenario : documentEdit ? null : projectDraft.scenario;
+
+  function updateScopedDraft(update: Partial<CabinetComposerDraft>) {
+    if (!composerScope) return;
+    setDrafts((existing) => ({ ...existing, [composerScope]: { ...(existing[composerScope] ?? EMPTY_COMPOSER_DRAFT), ...update } }));
+  }
+
+  function setComposerText(text: string) {
+    if (documentEdit) setDocumentDraft({ id: documentEdit.id, text });
+    else if (fixture) setDraft(text);
+    else updateScopedDraft({ text });
+  }
+
+  function setImageRequest(image: boolean) {
+    if (fixture) setPreviewImageRequest(image);
+    else if (!documentEdit) updateScopedDraft({ image });
+  }
 
   // An open thread makes its project the session's brand (Dashboard and Projects then show the same one).
   const summaryProjectId = summary?.projectId ?? null;
@@ -185,13 +259,14 @@ export function WorkspaceView() {
   const listProjects = useMemo(() => state.projects.map((p) => ({ id: p.project.id, name: p.project.name, color: p.project.color })), [state.projects]);
 
   function retry() {
-    if (demoView !== "live") setDemoView("live");
+    if (demoView !== "live") account?.setDemoView("live");
     else void controller?.reload();
   }
 
   function startNew() {
     setDraft("");
-    setDraftScenario(null);
+    setDocumentDraft(undefined);
+    setPreviewScenario(null);
     setProjectNotice(null);
     setDraftOrigin(null);
     if (summary) {
@@ -210,40 +285,60 @@ export function WorkspaceView() {
   function applyScenario(id: ScenarioId) {
     const scenario = scenarioById.get(id);
     if (!scenario) return;
-    setDraft(scenarioPrompt(scenario, project?.name));
+    setComposerText(scenarioPrompt(scenario, project?.name));
+    setImageRequest(false);
     setFixtureAnswer(defaultFixtureAnswer(id));
-    if (!summary) setDraftScenario(id);
+    if (!summary && !documentEdit) {
+      if (fixture) setPreviewScenario(id);
+      else updateScopedDraft({ scenario: id });
+    }
     setContextOpen(false);
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
   async function send() {
-    const text = draft.trim();
-    if (!text || !controller) return;
+    const text = composerText.trim();
+    if (!text || !controller || (!fixture && !composerScope) || (documentEdit && [...text].length > DOCUMENT_AI_PROMPT_LIMIT)) return;
+    const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
+    if (image && text.length > 4000) return;
     if (summary) {
-      setDraft("");
-      await controller.submit(summary.id, text, fixtureAnswer);
+      setComposerText("");
+      await controller.submit(summary.id, text, fixture ? fixtureAnswer : undefined, image);
       return;
     }
-    if (!draftProjectId) return;
-    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text, scenario: fixtureAnswer });
+    if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
+    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
-      setDraft("");
-      setDraftScenario(null);
-      setDraftOrigin(null);
-      router.replace(`/workspace?thread=${result.threadId}`, { scroll: false });
+      if (documentEdit) documentEdit.onThreadCreated(result.threadId);
+      else if (!fixture && composerScope) setDrafts((existing) => existing[composerScope] === projectDraft
+        ? { ...existing, [composerScope]: EMPTY_COMPOSER_DRAFT } : existing);
+      if (!fixture && activeComposerScope.current !== submitScope) return;
+      if (fixture) {
+        setDraft("");
+        setPreviewScenario(null);
+        setDraftOrigin(null);
+      }
+      setDocumentDraft(undefined);
+      const next = new URLSearchParams({ thread: result.threadId });
+      if (documentEdit) next.set("documentEdit", documentEdit.id);
+      router.replace("/workspace?" + next.toString(), { scroll: false });
     } else {
       notify({ tone: "info", title: "Запрос не отправлен", description: result.error.text });
     }
   }
 
   // Why the composer cannot send right now (null = it can).
-  const disabledReason = composerBlockReason({ controller, isNew: !summary, draftProjectId, projectCanSubmit: projectView?.canSubmit ?? false, threadId: summary?.id ?? null, detail, kind: summary?.kind ?? "copilot", creating: state.creating });
+  const missingBrand = !fixture && !!projectView?.canSubmit && !project?.description.trim();
+  const disabledReason = !fixture && isNew && decidedRouteKey !== routeKey ? "Выбираем проект…"
+    : missingBrand ? "Добавьте описание продукта в настройках бренда."
+    : composerBlockReason({ controller, isNew: !summary, draftProjectId, projectCanSubmit: !!projectView?.canSubmit && project?.status !== "archived", threadId: summary?.id ?? null, detail, kind: summary?.kind ?? "copilot", creating: state.creating });
   const execution = detail?.request.execution ?? null;
   const latestNeedsInput = execution?.canAnswerClarification ? execution.requestKey : null;
   const title = summary ? summary.title : "Новый диалог";
   const selectableProjects = state.projects.filter((p) => p.project.status !== "archived" || p.project.id === projectId);
 
+  const origin = documentEdit?.origin ?? draftOrigin;
+  const tooLong = documentEdit && [...composerText.trim()].length > DOCUMENT_AI_PROMPT_LIMIT;
   const threadList = (onNavigate?: () => void) => (
     <ThreadList threads={listItems} projects={listProjects} status={viewStatus} onRetry={retry} activeId={summary?.id ?? null} onNew={startNew} onNavigate={onNavigate} />
   );
@@ -274,8 +369,8 @@ export function WorkspaceView() {
                   }
                 }}
                 wrapperClassName={styles.brandSelect}
-                disabled={viewStatus !== "ready" || !!summary}
-                title={summary ? "Диалог принадлежит проекту; проект диалога не меняется" : undefined}
+                disabled={viewStatus !== "ready" || !!summary || !!documentEdit}
+                title={summary || documentEdit ? "Проект этого запроса не меняется" : undefined}
               >
                 <option value="">Выберите проект</option>
                 {selectableProjects.map((p) => (
@@ -289,12 +384,20 @@ export function WorkspaceView() {
                   {scenarioById.get(draftScenario)?.title}
                 </Badge>
               )}
-              <Badge tone="outline" size="sm" icon={FlaskConical} className={styles.scenarioBadge} title={FIXTURE_LABEL}>
+              {fixture && <Badge tone="outline" size="sm" icon={FlaskConical} className={styles.scenarioBadge} title={FIXTURE_LABEL}>
                 Тестовые данные
-              </Badge>
+              </Badge>}
             </div>
           </div>
           <div className={styles.chatActions}>
+            {!fixture && summary && renderThreadShare?.(summary)}
+            {!fixture && controller && summary && (summary.canRename || summary.canRemove) && (
+              <ThreadActions key={summary.id} thread={summary} controller={controller} onRemoved={() => {
+                if (displayedThreadId.current === summary.id) {
+                  router.replace(`/workspace?new=1&project=${summary.projectId}`, { scroll: false });
+                }
+              }} />
+            )}
             <IconButton icon={PanelRight} label="Контекст бренда" className={styles.contextToggle} onClick={() => setContextOpen(true)} />
             <Button icon={MessageSquarePlus} size="sm" onClick={startNew} className={styles.newButton}>
               Новый диалог
@@ -305,7 +408,7 @@ export function WorkspaceView() {
         <div className={styles.chatBody}>
           {viewStatus === "loading" && <ChatSkeleton />}
           {viewStatus === "error" && (
-            <ErrorState onRetry={retry} title="Не удалось открыть AI Workspace" description="Тестовые данные временно недоступны. Попробуйте ещё раз." />
+            <ErrorState onRetry={retry} title="Не удалось открыть AI Workspace" description={fixture ? "Тестовые данные временно недоступны. Попробуйте ещё раз." : "Не удалось загрузить доступные проекты и диалоги. Попробуйте ещё раз."} />
           )}
           {notFound && (
             <EmptyState
@@ -314,7 +417,7 @@ export function WorkspaceView() {
               description={
                 legacyThread
                   ? `«${legacyThread.title}» есть только в прежнем демо-наборе (старая ссылка). Обзор, Проекты и AI Workspace теперь работают с тестовыми данными Web API v2, где такого диалога нет.`
-                  : "В тестовых данных Web API v2 нет такого диалога или нет доступа к нему. Тестовые данные сбрасываются при перезагрузке страницы."
+                  : fixture ? "В тестовых данных Web API v2 нет такого диалога или нет доступа к нему. Тестовые данные сбрасываются при перезагрузке страницы." : "Проверьте ссылку и доступ к проекту."
               }
               action={
                 <Button variant="primary" onClick={startNew}>
@@ -326,22 +429,37 @@ export function WorkspaceView() {
           {viewStatus === "ready" && !notFound && summary && detail && (
             <ThreadMessages
               threadId={summary.id}
+              fixture={fixture}
               detail={detail}
               latestNeedsInputKey={latestNeedsInput}
               canAct={projectView?.canSubmit ?? false}
               controller={controller}
+              onRephrase={() => {
+                if (disabledReason) {
+                  router.push(`/workspace?new=1&project=${summary.projectId}`, { scroll: false });
+                  return;
+                }
+                setComposerText(lastUserText(detail));
+                composerRef.current?.focus();
+              }}
+              renderMentor={renderMentor}
+              renderDocument={projectView?.canEdit && project?.status !== "archived" && renderDocument
+                ? (message) => renderDocument(summary.projectId, message) : undefined}
             />
           )}
+          {viewStatus === "ready" && !notFound && threadId && !summary && detail?.status === "error" && (
+            <ErrorState title="Диалог не загрузился" onRetry={() => void controller?.openThread(threadId)} />
+          )}
           {viewStatus === "ready" && !notFound && threadId && !detail && <ChatSkeleton />}
-          {viewStatus === "ready" && !notFound && !threadId && <NewThreadIntro brandName={project?.name} onPick={applyScenario} />}
+          {viewStatus === "ready" && !notFound && !threadId && <NewThreadIntro brandName={project?.name} onPick={applyScenario} fixture={fixture} />}
         </div>
 
         {viewStatus === "ready" && !notFound && (
           <>
-            {draftOrigin && !summary && (
+            {origin && !summary && (
               <p className={cx(stateStyles.notice, stateStyles.status)} role="status">
                 <span className={stateStyles.statusText}>
-                  <Info size={14} aria-hidden /> Черновик из раздела <Link href={draftOrigin.href}>«{draftOrigin.label}»</Link>. Ничего не
+                  <Info size={14} aria-hidden /> Черновик из раздела <Link href={origin.href}>«{origin.label}»</Link>. Ничего не
                   отправлено: проверьте проект и текст, затем нажмите «Отправить».
                 </span>
               </p>
@@ -366,6 +484,7 @@ export function WorkspaceView() {
               <div className={styles.composer}>
                 <RequestStatus
                   request={detail.request}
+                  fixture={fixture}
                   canAct={projectView?.canSubmit ?? false}
                   actions={{
                     onCheckStatus: () => void controller.checkStatus(summary.id),
@@ -379,14 +498,22 @@ export function WorkspaceView() {
             )}
             <Composer
               ref={composerRef}
-              value={draft}
-              onChange={setDraft}
+              value={composerText}
+              readOnly={!fixture && (!composerScope || state.creating)}
+              showAttachmentPlaceholder={fixture}
+              onChange={setComposerText}
               onSubmit={() => void send()}
-              disabled={!!disabledReason}
-              disabledReason={disabledReason}
-              placeholder="Опишите задачу для Copilot-сценария…"
-              note={PREVIEW_NOTE}
-              toolbar={
+              disabled={!!disabledReason || !!tooLong || (imageRequest && composerText.trim().length > 4000)}
+              disabledReason={disabledReason ?? (tooLong ? "Запрос должен быть не длиннее 12 000 символов."
+                : imageRequest && composerText.trim().length > 4000 ? "Описание изображения должно быть не длиннее 4 000 символов." : undefined)}
+              placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для AI…"}
+              note={fixture ? PREVIEW_NOTE : null}
+              toolbar={imagesEnabled && !documentEdit ? (
+                <label className={stateStyles.simBar}>
+                  <input type="checkbox" checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
+                  Создать изображение
+                </label>
+              ) : fixture &&
                 <div className={stateStyles.simBar}>
                   <FlaskConical size={14} aria-hidden />
                   <label htmlFor="workspace-fixture-answer" className={stateStyles.simLabel}>Тестовый ответ сервера:</label>
@@ -406,19 +533,20 @@ export function WorkspaceView() {
                 </div>
               }
             />
+            {missingBrand && project && <p className={stateStyles.notice}><Link href={`/projects/${project.id}`}>Настроить бренд</Link></p>}
           </>
         )}
       </section>
 
       <aside className={styles.contextPane} aria-label="Контекст бренда">
-        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект из тестовых данных в шапке диалога." />
+        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
       </aside>
 
       <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} title="История диалогов" variant="sheet" side="left" size="sm">
         {threadList(() => setHistoryOpen(false))}
       </Dialog>
       <Dialog open={contextOpen} onClose={() => setContextOpen(false)} title="Контекст бренда" variant="sheet">
-        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект из тестовых данных в шапке диалога." />
+        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
       </Dialog>
       {summary && controller && (
         <StartNewRequestDialog
@@ -432,7 +560,7 @@ export function WorkspaceView() {
           onCancel={() => setStartNewOpen(false)}
           onConfirm={async () => {
             setStartNewOpen(false);
-            const result = await controller.startNewRequest(summary.id, {}, { acknowledgeMayRegenerate: true }, fixtureAnswer);
+            const result = await controller.startNewRequest(summary.id, {}, { acknowledgeMayRegenerate: true }, fixture ? fixtureAnswer : undefined);
             if (result && result.threadId !== summary.id) router.replace(`/workspace?thread=${result.threadId}`, { scroll: false });
           }}
         />
@@ -442,7 +570,8 @@ export function WorkspaceView() {
 }
 
 /** Why a handed-over project id is not used. The selector stays empty: no other project is chosen. */
-function unresolvedProjectNotice(projectId: string, legacyName: string | null): string {
+function unresolvedProjectNotice(projectId: string, legacyName: string | null, fixture: boolean): string {
+  if (!fixture) return "Проект из ссылки недоступен. Выберите проект для запроса.";
   const tail = "Выберите проект вручную — запрос не будет отправлен в другой проект автоматически.";
   if (legacyName) return `Проект ${quoted(legacyName)} из демо-набора документов не связан с проектами тестовых данных Web API v2. ${tail}`;
   return `Проект из ссылки или черновика не найден в тестовых данных Web API v2 или у вас нет к нему доступа. ${tail}`;
@@ -463,9 +592,9 @@ function composerBlockReason(input: {
   kind: string;
   creating: boolean;
 }): string | null {
-  if (!input.controller) return "Загружаем тестовые данные…";
+  if (!input.controller) return "Загружаем проекты и диалоги…";
   if (input.isNew) {
-    if (!input.draftProjectId) return "Выберите проект из тестовых данных, чтобы отправить запрос.";
+    if (!input.draftProjectId) return "Выберите проект, чтобы отправить запрос.";
     if (!input.projectCanSubmit) return "Ваша роль в проекте — наблюдатель: отправлять запросы нельзя.";
     if (input.creating) return "Создаём диалог…";
     return null;
@@ -484,37 +613,46 @@ function composerBlockReason(input: {
 
 function ThreadMessages({
   threadId,
+  fixture,
   detail,
   latestNeedsInputKey,
   canAct,
   controller,
+  onRephrase,
+  renderMentor,
+  renderDocument,
 }: {
   threadId: string;
+  fixture: boolean;
   detail: ThreadDetailView;
   latestNeedsInputKey: string | null;
   canAct: boolean;
   controller: WorkspaceV2Controller | null;
+  onRephrase: () => void;
+  renderMentor?: (messageId: string) => ReactNode;
+  renderDocument?: (message: AssistantMessageView) => ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLLIElement>(null);
   const prevThread = useRef<string | null>(null);
-  const prevCount = useRef(0);
+  const prevLastSeq = useRef(0);
   const count = detail.messages.length;
+  const lastSeq = detail.messages.at(-1)?.seq ?? 0;
 
   useEffect(() => {
     const switched = prevThread.current !== threadId;
-    const grew = count > prevCount.current;
+    const appended = lastSeq > prevLastSeq.current;
     prevThread.current = threadId;
-    prevCount.current = count;
+    prevLastSeq.current = lastSeq;
     const container = scrollRef.current;
     const last = lastRef.current;
     if (switched && container && last) {
       // Scroll only the message list (scrollIntoView would also scroll the page).
       container.scrollTop += last.getBoundingClientRect().top - container.getBoundingClientRect().top - 16;
-    } else if (grew && container) {
+    } else if (appended && container) {
       container.scrollTo?.({ top: container.scrollHeight, behavior: "smooth" });
     }
-  }, [threadId, count]);
+  }, [threadId, lastSeq]);
 
   if (detail.status === "loading" && count === 0) return <ChatSkeleton />;
   if (detail.status === "error") {
@@ -531,8 +669,8 @@ function ThreadMessages({
           title={pending ? "Сообщений пока нет" : "Диалог пуст"}
           description={
             pending
-              ? "Сообщения появятся, когда тестовый сервер подтвердит запрос. Состояние запроса — ниже."
-              : "Опишите задачу ниже — запрос уйдёт тестовому серверу Web API v2."
+              ? "Сообщения появятся, когда сервер подтвердит запрос."
+              : "Опишите задачу в поле ввода."
           }
         />
       </div>
@@ -544,19 +682,32 @@ function ThreadMessages({
 
   return (
     <div className={styles.messages} ref={scrollRef}>
+      {detail.previousBeforeSeq !== null && (
+        <div className={styles.olderMessages}>
+          <Button size="sm" disabled={detail.olderStatus === "loading"} onClick={() => void controller?.loadOlderMessages(threadId)}>
+            {detail.olderStatus === "loading" ? "Загружаем историю…" : "Загрузить предыдущие сообщения"}
+          </Button>
+          {detail.olderStatus === "error" && <p role="alert">Предыдущие сообщения не загрузились. Попробуйте ещё раз.</p>}
+        </div>
+      )}
       <ol className={styles.messageList} role="log" aria-label="Сообщения">
         {detail.messages.map((m, i) => (
           <li key={m.id} ref={i === count - 1 ? lastRef : undefined} className={styles.messageItem}>
             <MessageView
               message={m}
+              fixture={fixture}
               onReopen={m.role === "assistant" ? () => void controller?.openResult(threadId, m.id) : undefined}
+              documentAction={m.role === "assistant" ? renderDocument?.(m) : null}
+              mentor={m.role === "assistant" && m.result.status === "available" && m.result.mentorAvailable ? renderMentor?.(m.id) : null}
               clarification={
                 m.role === "assistant" &&
                 m.id === lastAssistantId &&
                 latestNeedsInputKey &&
                 canAct &&
                 m.result.status === "available" &&
-                m.result.clarification ? (
+                m.result.clarification ? m.result.clarification.requiresRephrase ? (
+                  <Button size="sm" onClick={onRephrase}>Исправить запрос</Button>
+                ) : (
                   <ClarificationForm
                     clarification={m.result.clarification}
                     disabled={submitting}
@@ -572,7 +723,10 @@ function ThreadMessages({
   );
 }
 
-function MessageView({ message, onReopen, clarification }: { message: ThreadMessageView; onReopen?: () => void; clarification: ReactNode }) {
+function MessageView({ message, fixture, onReopen, clarification, mentor, documentAction }: {
+  message: ThreadMessageView; fixture: boolean; onReopen?: () => void; clarification: ReactNode; mentor?: ReactNode; documentAction?: ReactNode;
+}) {
+  const source = message.sourceChannel === "telegram" ? <span className={styles.messageSource}>Telegram</span> : null;
   if (message.role === "user") {
     return (
       <div className={styles.userMessage}>
@@ -592,6 +746,7 @@ function MessageView({ message, onReopen, clarification }: { message: ThreadMess
         </div>
         <div className={styles.messageMeta}>
           <span>{message.author.isSelf ? "Вы" : (message.author.displayName ?? "Участник")}</span>
+          {source}
           <time dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
         </div>
       </div>
@@ -603,21 +758,24 @@ function MessageView({ message, onReopen, clarification }: { message: ThreadMess
       <div className={styles.aiHeader}>
         <LogoMark size={26} />
         <span className={styles.aiName}>Brenvio Copilot</span>
-        <Badge tone="outline" size="sm" icon={FlaskConical} title={FIXTURE_LABEL}>
+        {source}
+        {fixture && <Badge tone="outline" size="sm" icon={FlaskConical} title={FIXTURE_LABEL}>
           Тестовые данные
-        </Badge>
+        </Badge>}
         <time className={styles.aiTime} dateTime={message.createdAt}>
           {formatTime(message.createdAt)}
         </time>
       </div>
-      <WorkspaceResultCard view={message.result} onReopen={onReopen}>
+      <WorkspaceResultCard view={message.result} onReopen={onReopen} fixture={fixture}>
         {clarification}
+        {mentor}
+        {documentAction}
       </WorkspaceResultCard>
     </div>
   );
 }
 
-function NewThreadIntro({ brandName, onPick }: { brandName?: string; onPick: (id: ScenarioId) => void }) {
+function NewThreadIntro({ brandName, onPick, fixture }: { brandName?: string; onPick: (id: ScenarioId) => void; fixture: boolean }) {
   return (
     <div className={styles.messages}>
       <div className={styles.intro}>
@@ -626,8 +784,9 @@ function NewThreadIntro({ brandName, onPick }: { brandName?: string; onPick: (id
         </span>
         <h2 className={styles.introTitle}>С чего начнём{brandName ? ` для ${quoted(brandName)}` : ""}?</h2>
         <p className={styles.introText}>
-          Выберите Copilot-сценарий — мы подставим формулировку запроса. Свободный чат пока недоступен: работают только подготовленные
-          сценарии, а ответы в этой версии берутся из тестовых данных.
+          {fixture
+            ? "Выберите Copilot-сценарий — мы подставим формулировку запроса. Ответы в этой версии берутся из тестовых данных."
+            : "Опишите маркетинговую задачу своими словами или выберите один из сценариев."}
         </p>
         <ul className={styles.introGrid}>
           {scenarios.map((s) => {
@@ -645,7 +804,7 @@ function NewThreadIntro({ brandName, onPick }: { brandName?: string; onPick: (id
             );
           })}
         </ul>
-        <p className={cx(styles.introText, styles.introFootnote)}>{FIXTURE_LABEL}</p>
+        {fixture && <p className={cx(styles.introText, styles.introFootnote)}>{FIXTURE_LABEL}</p>}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ import type {
   BrandImportRequest,
   CallOptions,
   CsrfToken,
+  Schemas,
   Me,
   MessageResult,
   OrganizationList,
@@ -63,6 +64,12 @@ export interface WebApiV2ClientOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+// Erasure waits for an off-host journal acknowledgement before it can commit.
+const ERASE_TIMEOUT_MS = 60_000;
+const PRE_SESSION_OPERATIONS: ReadonlySet<OperationId> = new Set([
+  "exchangeTelegramLoginToken", "startTelegramLoginChallenge", "registerEmail", "resendEmailVerification",
+  "verifyEmailRegistration", "loginWithEmail", "requestEmailPasswordReset", "resetEmailPassword",
+]);
 const DEFAULT_SUBMIT_TIMEOUT_MS = 330_000;
 
 /** Headers a browser must never send to /v2 (AGENTS.md, README §4). Checked on every request. */
@@ -79,6 +86,8 @@ interface CallSpec {
   timeoutMs?: number;
   /** `empty` for 204 operations. */
   expect?: "json" | "empty";
+  /** Expected media type for an exported attachment. Errors still use the JSON envelope. */
+  fileType?: string;
   /**
    * Shape check of a 2xx JSON body. `web_api` (default): an object whose required `schema_version` is
    * `web_api.v2`. `snapshot`: a `ResultSnapshot` object (`envelope_version: 1` + string `result_kind`; it has no
@@ -109,6 +118,7 @@ export class WebApiV2Client implements WebApiV2 {
   private readonly submitTimeoutMs: number;
   private readonly onUnauthenticated?: () => void;
   private readonly allowedOperations?: ReadonlySet<OperationId>;
+  private readonly lifetime = new AbortController();
   private userId: number | null = null;
   /** Session-bound CSRF token. Memory only: never persisted, never logged. */
   private csrfToken: string | null = null;
@@ -124,6 +134,16 @@ export class WebApiV2Client implements WebApiV2 {
     this.allowedOperations = options.allowedOperations && new Set(options.allowedOperations);
   }
 
+  close() {
+    this.csrfToken = null;
+    this.lifetime.abort();
+  }
+
+  private notifySessionLost() {
+    this.csrfToken = null;
+    this.onUnauthenticated?.();
+  }
+
   /* ---------------- auth ---------------- */
 
   async startTelegramLoginChallenge(body: TelegramExchangeRequest, options?: CallOptions): Promise<TelegramBrowserChallenge> {
@@ -135,6 +155,107 @@ export class WebApiV2Client implements WebApiV2 {
     const { data } = await this.call<AuthSession>("exchangeTelegramLoginToken", { body, signal: options?.signal });
     this.csrfToken = data.csrf_token;
     return data;
+  }
+
+  async registerEmail(body: Schemas["EmailRegistration"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("registerEmail", { body });
+  }
+
+  async resendEmailVerification(body: Schemas["EmailRegistration"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("resendEmailVerification", { body });
+  }
+
+  async loginWithEmail(body: Schemas["EmailLogin"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("loginWithEmail", { body });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async verifyEmailRegistration(body: Schemas["EmailProofCompletion"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("verifyEmailRegistration", { body });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async requestEmailPasswordReset(body: Schemas["EmailAddressRequest"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("requestEmailPasswordReset", { body });
+  }
+
+  async resetEmailPassword(body: Schemas["EmailProofCompletion"]): Promise<void> {
+    await this.call<void>("resetEmailPassword", { body, expect: "empty" });
+  }
+
+  async changeEmailPassword(body: Schemas["EmailPasswordChange"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("changeEmailPassword", { body });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async startEmailAttachment(body: Schemas["EmailAddressRequest"]): Promise<void> {
+    await this.call<Schemas["EmailAuthAccepted"]>("startEmailAttachment", { body });
+  }
+
+  async confirmEmailAttachment(body: Schemas["EmailAttachmentConfirmation"]): Promise<AuthSession> {
+    const { data } = await this.call<AuthSession>("confirmEmailAttachment", { body });
+    this.csrfToken = data.csrf_token;
+    return data;
+  }
+
+  async unlinkEmailAttachment(body: Schemas["AccountLinkPassword"]): Promise<void> {
+    await this.call<void>("unlinkEmailAttachment", { body, expect: "empty" });
+  }
+
+  async getAccountLinkStatus(options?: CallOptions): Promise<Schemas["AccountLinkState"]> {
+    return (await this.call<Schemas["AccountLinkState"]>("getAccountLinkStatus", { signal: options?.signal })).data;
+  }
+
+  async startAccountLink(body: Schemas["AccountLinkPassword"]): Promise<Schemas["AccountLinkIssue"]> {
+    return (await this.call<Schemas["AccountLinkIssue"]>("startAccountLink", { body })).data;
+  }
+
+  async proveAccountLinkEmail(body: Schemas["AccountLinkEmailProof"]): Promise<void> {
+    await this.call<void>("proveAccountLinkEmail", { body, expect: "empty" });
+  }
+
+  async previewAccountLink(body: Schemas["AccountLinkToken"]): Promise<Schemas["AccountLinkPreview"]> {
+    return (await this.call<Schemas["AccountLinkPreview"]>("previewAccountLink", { body })).data;
+  }
+
+  async confirmAccountLink(body: Schemas["AccountLinkConfirmation"]): Promise<void> {
+    await this.call<void>("confirmAccountLink", { body, expect: "empty" });
+  }
+
+  async unlinkAccounts(body: Schemas["AccountLinkPassword"]): Promise<void> {
+    await this.call<void>("unlinkAccounts", { body, expect: "empty" });
+    this.csrfToken = null;
+  }
+
+  async listTelegramHistory(query: QueryOf<"listTelegramHistory">, options?: CallOptions): Promise<Schemas["LegacyHistoryPage"]> {
+    return (await this.call<Schemas["LegacyHistoryPage"]>("listTelegramHistory", { query, signal: options?.signal })).data;
+  }
+
+  async getTelegramArchiveConversation(publicId: string, options?: CallOptions): Promise<Schemas["TelegramArchiveConversation"]> {
+    return (await this.call<Schemas["TelegramArchiveConversation"]>("getTelegramArchiveConversation", {
+      path: { public_id: publicId }, signal: options?.signal,
+    })).data;
+  }
+
+  async getTelegramHistoryItem(publicId: string, options?: CallOptions): Promise<Schemas["ArchiveSavedResult"]> {
+    return (await this.call<Schemas["ArchiveSavedResult"]>("getTelegramHistoryItem", {
+      path: { public_id: publicId }, signal: options?.signal,
+    })).data;
+  }
+
+  async getTelegramArchiveBrand(options?: CallOptions): Promise<Schemas["ArchiveTelegramBrand"]> {
+    return (await this.call<Schemas["ArchiveTelegramBrand"]>("getTelegramArchiveBrand", { signal: options?.signal })).data;
+  }
+
+  async getTelegramArchiveDiscussion(
+    publicId: string, query: QueryOf<"getTelegramArchiveDiscussion">, options?: CallOptions,
+  ): Promise<Schemas["ArchiveDiscussion"]> {
+    return (await this.call<Schemas["ArchiveDiscussion"]>("getTelegramArchiveDiscussion", {
+      path: { public_id: publicId }, query, signal: options?.signal,
+    })).data;
   }
 
   async getCsrfToken(options?: CallOptions): Promise<CsrfToken> {
@@ -152,11 +273,62 @@ export class WebApiV2Client implements WebApiV2 {
     }
   }
 
+  async listSessions(query?: QueryOf<"listSessions">, options?: CallOptions): Promise<Schemas["ActiveSessions"]> {
+    return (await this.call<Schemas["ActiveSessions"]>("listSessions", { query, signal: options?.signal })).data;
+  }
+
+  async revokeSession(id: string): Promise<void> {
+    await this.revokeSessions("revokeSession", { session_id: id });
+  }
+
+  async revokeOtherSessions(): Promise<void> {
+    await this.revokeSessions("revokeOtherSessions");
+  }
+
+  async revokeAllSessions(): Promise<void> {
+    await this.revokeSessions("revokeAllSessions");
+  }
+
+  private async revokeSessions(operation: "revokeSession" | "revokeOtherSessions" | "revokeAllSessions", path?: CallSpec["path"]) {
+    const { status } = await this.call<void>(operation, { path, expect: "empty" });
+    if (status !== 204) throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+  }
+
+  async exportPersonalData(query: QueryOf<"exportPersonalData">, options?: CallOptions) {
+    const operation = "exportPersonalData";
+    const { status, data: file } = await this.call<Blob>(operation, {
+      query, fileType: "application/json", signal: options?.signal,
+    });
+    let payload: Partial<Schemas["PrivacyExportPage"]>;
+    try {
+      payload = JSON.parse(await file.text());
+    } catch {
+      throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+    }
+    const cursor = payload?.next_after;
+    if (status !== 200 || payload?.schema_version !== "web_api.v2" || payload.section !== query.section ||
+        !Array.isArray(payload.items) || (cursor !== null && (query.section === "profile" || typeof cursor !== "string" ||
+        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cursor) || cursor === query.after))) {
+      throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+    }
+    return { file, nextAfter: cursor };
+  }
+
+  async erasePersonalData(body: Schemas["PrivacyEraseConfirmation"]): Promise<void> {
+    const operation = "erasePersonalData";
+    const { status } = await this.call<void>(operation, {
+      body, expect: "empty", csrfRetry: false, timeoutMs: ERASE_TIMEOUT_MS,
+    });
+    if (status !== 204) throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+  }
+
   async getMe(options?: CallOptions): Promise<Me> {
     const { data } = await this.call<Me>("getMe", { signal: options?.signal });
+    if (!Number.isSafeInteger(data.user?.id) || data.user.id <= 0) {
+      throw new WebApiError({ kind: "invalid_response", operation: "getMe", status: null, code: null });
+    }
     if (this.userId !== null && this.userId !== data.user.id) {
-      this.csrfToken = null;
-      this.onUnauthenticated?.();
+      this.notifySessionLost();
       throw new WebApiError({ kind: "http", operation: "getMe", status: 401, code: "unauthenticated" });
     }
     if (this.allowedOperations) this.userId = data.user.id;
@@ -167,6 +339,10 @@ export class WebApiV2Client implements WebApiV2 {
 
   async listOrganizations(options?: CallOptions): Promise<OrganizationList> {
     return (await this.call<OrganizationList>("listOrganizations", { signal: options?.signal })).data;
+  }
+
+  async getUsage(orgId: string, options?: CallOptions): Promise<Schemas["Usage"]> {
+    return (await this.call<Schemas["Usage"]>("getUsage", { path: { org_id: orgId }, signal: options?.signal })).data;
   }
 
   async listProjects(orgId: string, query?: QueryOf<"listProjects">, options?: CallOptions): Promise<ProjectList> {
@@ -201,6 +377,63 @@ export class WebApiV2Client implements WebApiV2 {
 
   /* ---------------- workspace ---------------- */
 
+  async listDocuments(projectId: string, query?: QueryOf<"listDocuments">, options?: CallOptions): Promise<Schemas["DocumentList"]> {
+    return (await this.call<Schemas["DocumentList"]>("listDocuments", { path: { project_id: projectId }, query, signal: options?.signal })).data;
+  }
+
+  async createDocument(projectId: string, body: Schemas["DocumentCreate"], key: string, options?: CallOptions): Promise<Schemas["Document"]> {
+    return (await this.call<Schemas["Document"]>("createDocument", {
+      path: { project_id: projectId }, body, headers: { "Idempotency-Key": key }, signal: options?.signal,
+    })).data;
+  }
+
+  async getDocument(id: string, options?: CallOptions): Promise<Schemas["Document"]> {
+    return (await this.call<Schemas["Document"]>("getDocument", { path: { document_id: id }, signal: options?.signal })).data;
+  }
+
+  async saveDocument(id: string, body: Schemas["DocumentSave"], options?: CallOptions): Promise<Schemas["Document"]> {
+    return (await this.call<Schemas["Document"]>("saveDocument", {
+      path: { document_id: id }, body, signal: options?.signal,
+    })).data;
+  }
+
+  async deleteDocument(id: string, version: number, options?: CallOptions): Promise<void> {
+    await this.call<void>("deleteDocument", {
+      path: { document_id: id }, query: { expected_version: version }, expect: "empty", signal: options?.signal,
+    });
+  }
+
+  async listDocumentVersions(id: string, query?: QueryOf<"listDocumentVersions">, options?: CallOptions): Promise<Schemas["RevisionList"]> {
+    return (await this.call<Schemas["RevisionList"]>("listDocumentVersions", {
+      path: { document_id: id }, query, signal: options?.signal,
+    })).data;
+  }
+
+  async getDocumentVersion(id: string, version: number, options?: CallOptions): Promise<Schemas["Revision"]> {
+    return (await this.call<Schemas["Revision"]>("getDocumentVersion", {
+      path: { document_id: id, version: String(version) }, signal: options?.signal,
+    })).data;
+  }
+
+  async restoreDocumentVersion(id: string, version: number, expectedVersion: number, options?: CallOptions): Promise<Schemas["Document"]> {
+    const body: Schemas["DocumentRestore"] = { expected_version: expectedVersion };
+    return (await this.call<Schemas["Document"]>("restoreDocumentVersion", {
+      path: { document_id: id, version: String(version) }, body, signal: options?.signal,
+    })).data;
+  }
+
+  async exportDocument(id: string, format: NonNullable<QueryOf<"exportDocument">["format"]>, options?: CallOptions): Promise<Blob> {
+    const fileType = {
+      markdown: "text/markdown",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      pdf: "application/pdf",
+    }[format];
+    return (await this.call<Blob>("exportDocument", {
+      path: { document_id: id }, query: { format }, fileType,
+      headers: { Accept: fileType + ", application/json" }, signal: options?.signal,
+    })).data;
+  }
+
   async listThreads(projectId: string, query?: QueryOf<"listThreads">, options?: CallOptions): Promise<ThreadList> {
     return (await this.call<ThreadList>("listThreads", { path: { project_id: projectId }, query, signal: options?.signal })).data;
   }
@@ -212,6 +445,60 @@ export class WebApiV2Client implements WebApiV2 {
 
   async getThread(threadId: string, options?: CallOptions): Promise<Thread> {
     return (await this.call<Thread>("getThread", { path: { thread_id: threadId }, signal: options?.signal })).data;
+  }
+
+  async getTelegramShare(threadId: string, options?: CallOptions): Promise<Schemas["TelegramShareState"]> {
+    return (await this.call<Schemas["TelegramShareState"]>("getTelegramShare", {
+      path: { thread_id: threadId }, signal: options?.signal,
+    })).data;
+  }
+
+  async setTelegramShare(threadId: string): Promise<Schemas["TelegramShareState"]> {
+    return (await this.call<Schemas["TelegramShareState"]>("setTelegramShare", { path: { thread_id: threadId } })).data;
+  }
+
+  async removeTelegramShare(threadId: string): Promise<void> {
+    await this.call<void>("removeTelegramShare", { path: { thread_id: threadId }, expect: "empty" });
+  }
+
+  async getTelegramOriginEligibility(projectId: string, sourceId: string, options?: CallOptions): Promise<Schemas["TelegramOriginEligibility"]> {
+    return (await this.call<Schemas["TelegramOriginEligibility"]>("getTelegramOriginEligibility", {
+      path: { project_id: projectId }, query: { source_public_id: sourceId }, signal: options?.signal,
+    })).data;
+  }
+
+  async attachTelegramOrigin(projectId: string, body: Schemas["TelegramOriginAttach"]): Promise<Schemas["TelegramOriginAttachment"]> {
+    return (await this.call<Schemas["TelegramOriginAttachment"]>("attachTelegramOrigin", {
+      path: { project_id: projectId }, body,
+    })).data;
+  }
+
+  async getTelegramOriginHistory(threadId: string, query?: QueryOf<"getTelegramOriginHistory">, options?: CallOptions): Promise<Schemas["TelegramOriginHistory"]> {
+    return (await this.call<Schemas["TelegramOriginHistory"]>("getTelegramOriginHistory", {
+      path: { thread_id: threadId }, query, signal: options?.signal,
+    })).data;
+  }
+
+  async getTelegramContinuation(threadId: string, options?: CallOptions): Promise<Schemas["TelegramShareState"]> {
+    return (await this.call<Schemas["TelegramShareState"]>("getTelegramContinuation", {
+      path: { thread_id: threadId }, signal: options?.signal,
+    })).data;
+  }
+
+  async setTelegramContinuation(threadId: string): Promise<Schemas["TelegramShareState"]> {
+    return (await this.call<Schemas["TelegramShareState"]>("setTelegramContinuation", { path: { thread_id: threadId } })).data;
+  }
+
+  async removeTelegramContinuation(threadId: string): Promise<void> {
+    await this.call<void>("removeTelegramContinuation", { path: { thread_id: threadId }, expect: "empty" });
+  }
+
+  async renameThread(threadId: string, body: Schemas["ThreadRename"]): Promise<Thread> {
+    return (await this.call<Thread>("renameThread", { path: { thread_id: threadId }, body })).data;
+  }
+
+  async removeThread(threadId: string): Promise<void> {
+    await this.call<void>("removeThread", { path: { thread_id: threadId }, expect: "empty" });
   }
 
   async listThreadMessages(threadId: string, query?: QueryOf<"listThreadMessages">, options?: CallOptions): Promise<ThreadMessagesPage> {
@@ -246,6 +533,26 @@ export class WebApiV2Client implements WebApiV2 {
 
   async getMessageResult(messageId: string, options?: CallOptions): Promise<ResultSnapshot> {
     return (await this.call<ResultSnapshot>("getMessageResult", { path: { message_id: messageId }, signal: options?.signal, envelope: "snapshot" })).data;
+  }
+
+  async getMentorExplanation(messageId: string): Promise<Schemas["MentorExplanationResult"]> {
+    return (await this.call<Schemas["MentorExplanationResult"]>("getMentorExplanation", { path: { message_id: messageId } })).data;
+  }
+
+  async createMentorExplanation(messageId: string): Promise<Schemas["MentorExplanationResult"]> {
+    return (await this.call<Schemas["MentorExplanationResult"]>("createMentorExplanation", {
+      path: { message_id: messageId }, csrfRetry: true,
+    })).data;
+  }
+
+  async listMentorQuestions(messageId: string): Promise<Schemas["MentorHistoryResult"]> {
+    return (await this.call<Schemas["MentorHistoryResult"]>("listMentorQuestions", { path: { message_id: messageId } })).data;
+  }
+
+  async askMentorQuestion(messageId: string, body: Schemas["MentorQuestion"]): Promise<Schemas["MentorAnswerResult"]> {
+    return (await this.call<Schemas["MentorAnswerResult"]>("askMentorQuestion", {
+      path: { message_id: messageId }, body, csrfRetry: true, timeoutMs: this.submitTimeoutMs,
+    })).data;
   }
 
   /* ---------------- transport ---------------- */
@@ -285,7 +592,7 @@ export class WebApiV2Client implements WebApiV2 {
     const headers: Record<string, string> = { Accept: "application/json", ...spec.headers };
     if (spec.body !== undefined) headers["Content-Type"] = "application/json";
 
-    const preAuth = operation === "exchangeTelegramLoginToken" || operation === "startTelegramLoginChallenge";
+    const preAuth = PRE_SESSION_OPERATIONS.has(operation);
     if (op.unsafe && !preAuth) {
       if (operation === "logout") {
         // Logout is idempotent and valid without a session; use a token only when we have one.
@@ -320,7 +627,7 @@ export class WebApiV2Client implements WebApiV2 {
     const url = this.buildUrl(operation, spec);
     const timeoutMs = spec.timeoutMs ?? this.timeoutMs;
     // Cancelled before sending: nothing leaves the browser.
-    if (spec.signal?.aborted) throw new WebApiError({ kind: "aborted", operation, status: null, code: null });
+    if (spec.signal?.aborted || this.lifetime.signal.aborted) throw new WebApiError({ kind: "aborted", operation, status: null, code: null });
 
     const controller = new AbortController();
     let cause: "timeout" | "caller" | null = null;
@@ -328,6 +635,7 @@ export class WebApiV2Client implements WebApiV2 {
       cause = "caller";
       controller.abort(spec.signal?.reason);
     };
+    this.lifetime.signal.addEventListener("abort", onCallerAbort, { once: true });
     if (spec.signal?.aborted) onCallerAbort();
     else spec.signal?.addEventListener("abort", onCallerAbort, { once: true });
     const timer = setTimeout(() => {
@@ -351,24 +659,35 @@ export class WebApiV2Client implements WebApiV2 {
           redirect: "error",
           signal: controller.signal,
         });
-      } catch (error) {
-        if (cause === "caller") throw fail("aborted", { cause: error });
-        if (cause === "timeout") throw fail("timeout", { cause: error });
-        throw fail("network", { cause: error });
+      } catch {
+        if (cause === "caller") throw fail("aborted");
+        if (cause === "timeout") throw fail("timeout");
+        throw fail("network");
       }
 
-      let text: string;
-      try {
-        text = await response.text();
-      } catch (error) {
-        if (cause === "caller") throw fail("aborted", { status: response.status, cause: error });
-        if (cause === "timeout") throw fail("timeout", { status: response.status, cause: error });
-        throw fail("network", { status: response.status, cause: error });
-      }
-
+      if (controller.signal.aborted) throw fail(cause === "timeout" ? "timeout" : "aborted");
       const headerRequestId = response.headers.get("x-request-id");
       const headerRetryAfter = parseRetryAfter(response.headers.get("retry-after"));
-      const parsed = parseJson(text, response.headers.get("content-type"));
+      const contentType = response.headers.get("content-type");
+      let text: string;
+      try {
+        if (response.ok && spec.fileType) {
+          if (contentType?.split(";")[0].trim().toLowerCase() !== spec.fileType) {
+            throw fail("invalid_response", { status: response.status, requestId: headerRequestId });
+          }
+          const data = await response.blob();
+          if (controller.signal.aborted) throw fail(cause === "timeout" ? "timeout" : "aborted");
+          return { status: response.status, data: data as T };
+        }
+        text = await response.text();
+      } catch (error) {
+        if (error instanceof WebApiError) throw error;
+        if (cause === "caller") throw fail("aborted", { status: response.status });
+        if (cause === "timeout") throw fail("timeout", { status: response.status });
+        throw fail("network", { status: response.status });
+      }
+      if (controller.signal.aborted) throw fail(cause === "timeout" ? "timeout" : "aborted");
+      const parsed = parseJson(text, contentType);
 
       if (response.ok) {
         if (spec.expect === "empty") return { status: response.status, data: undefined as T };
@@ -378,9 +697,8 @@ export class WebApiV2Client implements WebApiV2 {
         return { status: response.status, data: parsed.value as T };
       }
 
-      if (response.status === 401 && operation !== "startTelegramLoginChallenge" && operation !== "exchangeTelegramLoginToken") {
-        this.csrfToken = null;
-        this.onUnauthenticated?.();
+      if (response.status === 401 && !PRE_SESSION_OPERATIONS.has(operation)) {
+        this.notifySessionLost();
       }
 
       if (parsed.ok && isErrorResponse(parsed.value)) {
@@ -408,6 +726,7 @@ export class WebApiV2Client implements WebApiV2 {
     } finally {
       clearTimeout(timer);
       spec.signal?.removeEventListener("abort", onCallerAbort);
+      this.lifetime.signal.removeEventListener("abort", onCallerAbort);
     }
   }
 }

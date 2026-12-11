@@ -1,24 +1,35 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CABINET_ENABLED } from "@/lib/cabinet-mode";
+
+import { isAuthPage } from "@/lib/security/auth-page";
 
 export function middleware(request: NextRequest) {
-  if (!CABINET_ENABLED) return NextResponse.next();
+  const auth = isAuthPage(request.nextUrl.pathname);
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+  const csp = [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "manifest-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "object-src 'none'",
+  ].join("; ");
 
-  let response = NextResponse.next();
-  if (!request.cookies.get("__Host-brenvio_session")?.value) {
-    const login = new URL("/auth/telegram", request.url);
-    // Caddy preserves the public Host. The standalone request URL can use the bind address.
-    const host = request.headers.get("host");
-    if (host) {
-      login.port = "";
-      login.host = host;
-    }
-    response = NextResponse.redirect(login);
-  }
+  const requestHeaders = new Headers(request.headers);
+  // Next.js reads the nonce from the incoming CSP when rendering framework scripts.
+  requestHeaders.set("Content-Security-Policy", csp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", csp);
+  // HTML with a request-scoped nonce must never be reused by an intermediary.
   response.headers.set("Cache-Control", "private, no-store");
+  if (auth) response.headers.set("Referrer-Policy", "no-referrer");
   return response;
 }
 
 export const config = {
-  matcher: ["/", "/projects/:path*", "/workspace", "/documents", "/settings"],
+  matcher: ["/((?!api(?:/|$)|_next(?:/|$)|icon\\.svg$|favicon\\.ico$|robots\\.txt$|manifest\\.webmanifest$|opengraph-image(?:/|$|\\.)).*)"],
 };

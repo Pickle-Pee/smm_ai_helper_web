@@ -135,26 +135,34 @@ export function presentProjectBrand(dto: ProjectBrand): BrandContextView {
 /** Thread summary for the history list (no messages: history is loaded per thread when it is opened). */
 export interface ThreadSummaryView {
   id: string;
+  createdBySelf: boolean;
   title: string;
   projectId: string;
+  originChannel: "web" | "telegram";
   /** Only `copilot` threads are usable in F2; web chat is a future stage. */
   kind: Thread["kind"];
   createdAt: string;
   updatedAt: string;
   canSubmit: boolean;
   inFlight: { state: "pending" | "running"; messageId: string } | null;
+  canRename: boolean;
+  canRemove: boolean;
 }
 
 export function presentThreadSummary(dto: Thread): ThreadSummaryView {
   return {
     id: dto.id,
+    createdBySelf: dto.created_by.is_self,
     title: dto.title,
     projectId: dto.project_id,
+    originChannel: dto.origin_channel ?? "web",
     kind: dto.kind,
     createdAt: dto.created_at,
     updatedAt: dto.updated_at,
     canSubmit: dto.permissions.can_submit,
     inFlight: dto.in_flight ? { state: dto.in_flight.state, messageId: dto.in_flight.message_id } : null,
+    canRename: dto.permissions.can_rename === true,
+    canRemove: dto.permissions.can_remove,
   };
 }
 
@@ -165,6 +173,7 @@ export type ThreadMessageView =
       id: string;
       seq: number;
       createdAt: string;
+      sourceChannel: "web" | "telegram";
       text: string;
       revision: number;
       isLatestRevision: boolean;
@@ -181,6 +190,7 @@ export type ThreadMessageView =
       id: string;
       seq: number;
       createdAt: string;
+      sourceChannel: "web" | "telegram";
       replyTo: string;
       revision: number;
       result: ResultView;
@@ -193,6 +203,7 @@ export function presentThreadMessage(message: Schemas["ThreadMessage"]): ThreadM
       id: message.id,
       seq: message.seq,
       createdAt: message.created_at,
+      sourceChannel: message.source_channel ?? "web",
       replyTo: message.reply_to,
       revision: message.revision,
       result: presentAssistantMessage(message),
@@ -206,6 +217,7 @@ export function presentThreadMessage(message: Schemas["ThreadMessage"]): ThreadM
     id: message.id,
     seq: message.seq,
     createdAt: message.created_at,
+    sourceChannel: message.source_channel ?? "web",
     text: message.text,
     revision: message.revision,
     isLatestRevision: message.is_latest_revision,
@@ -241,6 +253,7 @@ export interface ResultMeta {
 
 export interface ClarificationView {
   code: string;
+  requiresRephrase?: boolean;
   /** Groups of missing inputs (readable labels); satisfying any one group is enough. */
   alternatives: string[][];
   /** The same groups as `BusinessContext` field names (for the answer form). */
@@ -259,6 +272,7 @@ export type ResultView =
       summary: string;
       blocks: ResultBlock[];
       clarification: ClarificationView | null;
+      mentorAvailable?: boolean;
       meta: ResultMeta;
     }
   | {
@@ -384,14 +398,18 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return { ...base, ...presentModule(snapshot.presentation.payload.result) };
     case "NEEDS_INPUT": {
       const payload = snapshot.presentation.payload;
+      const requiresRephrase = payload.code === "strategy_resources_unclear";
       const clarification: ClarificationView = {
         code: payload.code,
+        requiresRephrase,
         alternatives: payload.alternatives.map((group) => group.map(inputLabel)),
         alternativeKeys: payload.alternatives.map((group) => [...group]),
         candidates: (payload.owned_site?.candidates ?? []).map((c) => ({ statementId: c.statement_id, statement: c.statement, sourceUrl: c.source_url })),
         snapshotId: payload.owned_site?.snapshot_id ?? null,
       };
-      const blocks: ResultBlock[] = clarification.alternatives.flatMap((group, i): ResultBlock[] =>
+      const blocks: ResultBlock[] = requiresRephrase
+        ? [{ type: "list", items: payload.actions ?? [] }]
+        : clarification.alternatives.flatMap((group, i): ResultBlock[] =>
         clarification.alternatives.length > 1
           ? [{ type: "heading", text: `Вариант ${i + 1}` }, { type: "list", items: group }]
           : [{ type: "list", items: group }],
@@ -401,7 +419,8 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
         scenarioId: null,
         title: "Нужно уточнение",
         summary:
-          clarification.alternatives.length > 1
+          requiresRephrase ? "Уточните данные и отправьте полный исправленный запрос."
+          : clarification.alternatives.length > 1
             ? "Чтобы продолжить, заполните любую из групп данных ниже."
             : "Чтобы продолжить, добавьте данные ниже.",
         blocks: [
@@ -414,20 +433,43 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       };
     }
     case "RUN":
-      return { ...base, ...presentRun(snapshot.presentation.payload) };
+      return {
+        ...base,
+        ...presentRun(snapshot.presentation.payload),
+        mentorAvailable: snapshot.author.is_self && !!snapshot.presentation.payload.strategy &&
+          ["COMPLETED", "COMPLETED_WITH_LIMITATIONS"].includes(snapshot.presentation.payload.status),
+      };
+    case "IMAGE":
+      return {
+        ...base,
+        scenarioId: null,
+        title: "Изображения",
+        summary: "",
+        blocks: [{ type: "image_artifacts", messageId: snapshot.message_id, artifactIds: snapshot.presentation.payload.artifact_ids }],
+      };
+    case "CHAT_REPLY": {
+      const { reply, follow_up_question: followUp } = snapshot.presentation.payload;
+      return {
+        ...base,
+        scenarioId: null,
+        title: "Ответ",
+        summary: "",
+        blocks: [{ type: "markdown", text: reply }, ...(followUp ? [{ type: "paragraph" as const, text: followUp }] : [])],
+      };
+    }
     case "UNSUPPORTED":
       return {
         ...base,
         scenarioId: null,
         title: "Свободный диалог пока недоступен",
-        summary: "Этот запрос похож на свободный разговор. Веб-чат появится в следующих этапах — сейчас доступны структурированные сценарии.",
+        summary: "Для этого запроса разговорный режим был недоступен.",
         blocks: [{ type: "callout", tone: "info", text: "Попробуйте сценарии: стратегия, анализ конкурентов, позиционирование или расчёт." }],
       };
     default:
       return {
         status: "not_presentable",
         title: "Этот тип результата пока не отображается",
-        description: "Веб-чат — будущий этап (B9/F7). Результат сохранён и будет доступен позже.",
+        description: "Результат сохранён, но для его формата нет поддерживаемого представления.",
       };
   }
 }
@@ -497,7 +539,7 @@ function presentFindings(findings: Schemas["Findings"]): Content {
     });
   }
   if (findings.sources?.length) {
-    blocks.push({ type: "heading", text: "Источники" }, { type: "list", items: findings.sources.map((s) => (s.url ? `${s.label} — ${s.url}` : s.label)) });
+    blocks.push({ type: "heading", text: "Источники" }, { type: "sources", items: findings.sources.map((s) => ({ label: s.label, url: s.url ?? null })) });
   }
   blocks.push(...limitationsBlock(findings.limitations));
   return { scenarioId: meta.scenarioId, title: meta.title, summary: findings.findings[0]?.text ?? "Выводов нет.", blocks };
@@ -511,7 +553,7 @@ function presentModule(result: Schemas["ModuleResponse"]["result"]): Content {
       summary: result.headline,
       blocks: [
         { type: "heading", text: result.headline },
-        { type: "paragraph", text: result.body },
+        { type: "markdown", text: result.body },
         { type: "callout", tone: "info", text: `Призыв к действию: ${result.cta}` },
         ...limitationsBlock(result.limitations),
       ],
@@ -520,7 +562,7 @@ function presentModule(result: Schemas["ModuleResponse"]["result"]): Content {
   return presentFindings(result);
 }
 
-const STRATEGY_SECTIONS: [keyof Omit<Schemas["Strategy"], "limitations">, string][] = [
+const STRATEGY_SECTIONS: [keyof Omit<Schemas["Strategy"], "limitations" | "funnel_report">, string][] = [
   ["strategic_diagnosis", "Диагноз"],
   ["main_growth_constraint", "Главное ограничение роста"],
   ["strategic_priorities", "Приоритеты"],
@@ -546,6 +588,9 @@ function presentRun(run: Schemas["RunResponse"]): Content {
       blocks.push({ type: "heading", text: title }, { type: "paragraph", text: section.text }, { type: "list", items: section.items });
       if (section.numeric_context?.length) blocks.push({ type: "list", items: section.numeric_context });
     }
+    if (run.strategy.funnel_report?.length) {
+      blocks.push({ type: "heading", text: "Фактическая воронка" }, { type: "list", items: run.strategy.funnel_report });
+    }
     blocks.push(...limitationsBlock(run.strategy.limitations));
   }
   if (run.experiments?.designs.length) {
@@ -556,11 +601,18 @@ function presentRun(run: Schemas["RunResponse"]): Content {
       rows: run.experiments.designs.map((e) => [e.hypothesis, e.target_metric, e.intervention, e.expected_signal, e.failure_condition]),
     });
   }
-  blocks.push(...limitationsBlock(run.limitations));
-  const ok = run.status === "COMPLETED" || run.status === "COMPLETED_WITH_LIMITATIONS";
+  for (const detail of run.details ?? []) blocks.push(...presentModule(detail).blocks);
+  const coverage = run.evidence_coverage;
+  if (coverage && coverage.competitors_supplied > 0) {
+    blocks.push({ type: "paragraph", text: `Материалы приняты по ${coverage.competitors_accepted} из ${coverage.competitors_supplied} указанных конкурентов.` });
+  }
+  blocks.push(...limitationsBlock([...new Set([...(run.limitations ?? []), ...(coverage?.limitations ?? [])])]));
+  let title = "Стратегия не сформирована";
+  if (run.status === "COMPLETED") title = "Стратегия продвижения";
+  if (run.status === "COMPLETED_WITH_LIMITATIONS") title = "Стратегия с ограничениями";
   return {
     scenarioId: "strategy",
-    title: ok ? "Стратегия продвижения" : "Стратегия не сформирована",
+    title,
     summary: run.strategy?.strategic_diagnosis.text ?? (run.failure ? FAILURE_TEXT[run.failure.code] : "Результат без стратегии."),
     blocks,
   };

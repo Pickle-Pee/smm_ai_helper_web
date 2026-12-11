@@ -3,7 +3,7 @@ import { WebApiError } from "./errors";
 import { FIXTURE_IDS, fixtures } from "./fixtures";
 import { FIXTURE_SERVER_NOW, FixtureWebApiV2Client, type FixtureClientOptions } from "./fixture-client";
 import { isRequestKey } from "./request-key";
-import { LocalSubmitGuardError, RecoveryNotPermittedError, RequestCoordinator, type Sleep } from "./requests";
+import { LocalSubmitGuardError, MAX_STATUS_READS, PollLimitReachedError, RecoveryNotPermittedError, RequestCoordinator, type Sleep } from "./requests";
 import type { MessageResult, SubmittedInput } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -369,6 +369,26 @@ describe("pending recovery and the seven-day window (C0 fix)", () => {
 });
 
 describe("polling", () => {
+  it("pauses after a bounded number of status reads, including temporary outages, and resumes the same request", async () => {
+    const { api, coordinator, submit } = setup({ scenario: "workflow", pollsUntilDone: MAX_STATUS_READS });
+    const thread = await newThread(api);
+    const started = stateOf(await coordinator.submitNew(thread.id, calc));
+    const messageId = started.user_message.id;
+    const getMessage = vi.spyOn(api, "getMessage").mockRejectedValueOnce(
+      new WebApiError({ kind: "network", operation: "getMessage", status: null, code: null }),
+    );
+
+    await expect(coordinator.poll(messageId)).rejects.toBeInstanceOf(PollLimitReachedError);
+    expect(getMessage).toHaveBeenCalledTimes(MAX_STATUS_READS);
+    expect(coordinator.lastStateOf(thread.id)).toMatchObject({ state: "running" });
+    expect(coordinator.unresolvedRequests(thread.id)).toHaveLength(1);
+
+    await expect(coordinator.poll(messageId)).resolves.toMatchObject({ state: "completed" });
+    expect(getMessage.mock.calls.every(([id]) => id === messageId)).toBe(true);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(api.stats.simulatedCoreAdmissions).toBe(1);
+  });
+
   it("follows poll_after_ms until the workflow completes", async () => {
     const delays: number[] = [];
     const { api, coordinator } = setup({ scenario: "workflow", pollsUntilDone: 3 }, async (ms) => {

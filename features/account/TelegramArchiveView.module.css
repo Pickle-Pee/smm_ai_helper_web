@@ -1,0 +1,63 @@
+.items {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  padding: 0;
+}
+
+.items h2 {
+  font-size: var(--text-lg, 1.125rem);
+}
+
+.items h2,
+.items p {
+  overflow-wrap: anywhere;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.messages {
+  margin-top: 16px;
+}
+
+.messages p {
+  white-space: pre-wrap;
+}
+
+.images {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-4) 0 0;
+}
+
+.image {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: 40rem;
+  object-fit: contain;
+}
+
+.brand dd {
+  margin-inline-start: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.brand dt {
+  font-weight: 600;
+}
+
+.originOptions {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.originOptions :is(button, a) {
+  justify-self: start;
+}

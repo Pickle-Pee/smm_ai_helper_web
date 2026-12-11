@@ -1,4 +1,4 @@
-import { IndexedDbPendingRequestStore, type PendingStorePrincipal } from "./pending-store-idb";
+import { clearPrincipalRecords, IndexedDbPendingRequestStore, type PendingStorePrincipal } from "./pending-store-idb";
 import { LocalSubmitGuardError, MemoryPendingRequestStore, PendingStoreError, type PendingRequestStore, type ThreadLock } from "./requests";
 
 /**
@@ -29,6 +29,10 @@ export async function selectPendingRequestStore(options: {
   } catch (error) {
     return { kind: "unavailable", store: new FailClosedPendingRequestStore(), error };
   }
+}
+
+export async function clearPendingRequestsForUser(userId: string): Promise<void> {
+  if (typeof indexedDB !== "undefined") await clearPrincipalRecords(indexedDB, userId);
 }
 
 /** Accepts no durable writes: `flush()` always rejects, so the coordinator never POSTs. Reads stay possible. */

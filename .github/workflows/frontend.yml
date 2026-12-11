@@ -2,7 +2,7 @@ name: Frontend checks
 
 on:
   push:
-    branches: [main, feat/saas-web-foundation]
+    branches: [main, feat/saas-web-foundation, codex/brenvio-wsec-qualification, codex/brenvio-web-security-closure, codex/brenvio-web-final-acceptance-324, codex/brenvio-final-archive-png, codex/brenvio-web-final-ai-gate, codex/brenvio-web-final-privacy-gate]
   pull_request:
 
 permissions:
@@ -13,11 +13,96 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  edge-config:
+    name: Caddy configuration
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: |
+          image=$(awk '$1 == "image:" && $2 ~ /^caddy:/ {print $2}' deploy/edge/compose.yaml)
+          [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+          docker run --rm --network none \
+            -e BRENVIO_DOMAIN=web.example.test -e WORKSPACE_EDGE_ENABLED=true \
+            -e WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED=true -e WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED=true \
+            -e DOCUMENTS_EDGE_ENABLED=true -e WEB_SESSION_MANAGEMENT_EDGE_ENABLED=true -e WEB_PRIVACY_EDGE_ENABLED=true -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  supply-chain:
+    name: Supply-chain security
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Scan tracked source for credentials
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/brenvio-secret-scan"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/brenvio-secret-scan"
+          if ! docker run --rm --network none \
+            -v "$RUNNER_TEMP/brenvio-secret-scan:/source:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact=100 --no-banner /source > "$RUNNER_TEMP/brenvio-secret-scan.log" 2>&1; then
+            echo 'Credential scan failed. Run the pinned scanner locally with redaction to investigate.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Audit the complete npm lockfile
+        run: npm audit --audit-level=high
+      - run: npm ci --no-audit --no-fund
+      - name: Generate the runtime npm SBOM
+        run: npm sbom --omit=dev --sbom-format=cyclonedx > "$RUNNER_TEMP/brenvio-web.cdx.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: brenvio-web-sbom
+          path: ${{ runner.temp }}/brenvio-web.cdx.json
+          retention-days: 7
+
+  browser-security:
+    name: Browser security (production build)
+    runs-on: ubuntu-24.04
+    env:
+      CABINET_ENABLED: 'true'
+      EMAIL_AUTH_UI_ENABLED: 'true'
+      ACCOUNT_LINK_UI_ENABLED: 'true'
+      EMAIL_ATTACHMENT_UI_ENABLED: 'true'
+      PRIVACY_UI_ENABLED: 'true'
+      WORKSPACE_UI_ENABLED: 'true'
+      DOCUMENTS_UI_ENABLED: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Verify the shipped browser assets
+        run: |
+          test -z "$(find .next/static -type f -name '*.map' -print -quit)"
+          if ! docker run --rm --network none -v "$PWD/.next/static:/source:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact=100 --no-banner /source > "$RUNNER_TEMP/brenvio-bundle-scan.log" 2>&1; then
+            echo 'Browser asset credential scan failed.' >&2
+            exit 1
+          fi
+      - run: cp -R .next/static .next/standalone/.next/static
+      - run: npm run test:browser
+
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
@@ -30,17 +115,18 @@ jobs:
         run: |
           for f in deploy/bin/*.sh scripts/*.sh; do bash -n "$f"; done
           shellcheck -S warning deploy/bin/*.sh scripts/*.sh
+      - run: sudo -n bash scripts/test-remote-deploy.sh
       - run: npm run build
 
   contract:
     name: Web API v2 contract (C0)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       # Backend baseline the `existing` DTOs were projected from (info.x-backend-baseline). Read-only.
-      BACKEND_BASELINE: 76b6c1b5a69877cd6029397e4e13db36070ad039
+      BACKEND_BASELINE: 5a4cac1d13aea6a56aa99a0accf3d95c3804e8c6
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
           cache: pip
@@ -49,30 +135,42 @@ jobs:
       - name: OpenAPI 3.1, $refs, fixtures, golden cases, cache headers
         run: python docs/api/tools/check_contract.py
       - name: Backend source (read-only, pinned baseline)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: Pickle-Pee/smm_ai_helper
           ref: ${{ env.BACKEND_BASELINE }}
           path: .backend-baseline
           persist-credentials: false
       - name: Existing DTOs and fixture payloads against the real backend models
-        run: python docs/api/tools/check_contract.py --backend-repo .backend-baseline --backend-ref "$BACKEND_BASELINE"
+        run: python docs/api/tools/check_contract.py --backend-repo .backend-baseline
 
   docker:
-    name: docker image + smoke (cabinet=${{ matrix.cabinet }})
-    runs-on: ubuntu-latest
-    needs: build
+    name: docker image + smoke (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    needs: [build, supply-chain]
     strategy:
       fail-fast: false
       matrix:
-        cabinet: ['false', 'true']
+        include:
+          - { mode: demo, cabinet: 'false', email: 'false', linking: 'false', attachment: 'false' }
+          - { mode: telegram, cabinet: 'true', email: 'false', linking: 'false', attachment: 'false' }
+          - { mode: email-first, cabinet: 'true', email: 'true', linking: 'false', attachment: 'false' }
+          - { mode: connected-accounts, cabinet: 'true', email: 'true', linking: 'true', attachment: 'true' }
+          - { mode: workspace, cabinet: 'true', email: 'true', linking: 'true', attachment: 'true', workspace: 'true', images: 'true', documents: 'true' }
     env:
       CABINET_ENABLED: ${{ matrix.cabinet }}
+      DOCUMENTS_UI_ENABLED: ${{ matrix.documents || 'false' }}
+      WORKSPACE_UI_ENABLED: ${{ matrix.workspace || 'false' }}
+      WORKSPACE_IMAGES_UI_ENABLED: ${{ matrix.images || 'false' }}
+      EMAIL_AUTH_UI_ENABLED: ${{ matrix.email }}
+      ACCOUNT_LINK_UI_ENABLED: ${{ matrix.linking }}
+      EMAIL_ATTACHMENT_UI_ENABLED: ${{ matrix.attachment }}
+      PRIVACY_UI_ENABLED: ${{ matrix.mode == 'workspace' && 'true' || 'false' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build production image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           load: true
@@ -81,8 +179,25 @@ jobs:
             SITE_URL=https://app.24rubridge.ru
             APP_VERSION=${{ github.sha }}
             CABINET_ENABLED=${{ matrix.cabinet }}
+            DOCUMENTS_UI_ENABLED=${{ env.DOCUMENTS_UI_ENABLED }}
+            WORKSPACE_UI_ENABLED=${{ env.WORKSPACE_UI_ENABLED }}
+            WORKSPACE_IMAGES_UI_ENABLED=${{ env.WORKSPACE_IMAGES_UI_ENABLED }}
+            EMAIL_AUTH_UI_ENABLED=${{ matrix.email }}
+            ACCOUNT_LINK_UI_ENABLED=${{ matrix.linking }}
+            EMAIL_ATTACHMENT_UI_ENABLED=${{ matrix.attachment }}
+            PRIVACY_UI_ENABLED=${{ env.PRIVACY_UI_ENABLED }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Scan the cabinet image for critical and high vulnerabilities
+        if: matrix.mode == 'workspace'
+        run: |
+          docker image tag brenvio-web:ci "brenvio-web:$GITHUB_SHA"
+          docker save -o "$RUNNER_TEMP/brenvio-web-image.tar" "brenvio-web:$GITHUB_SHA"
+          docker run --rm -v "$RUNNER_TEMP/brenvio-web-image.tar:/image.tar:ro" \
+            ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --timeout 5m
+      - name: Runtime image omits package managers
+        run: docker run --rm --entrypoint sh brenvio-web:ci -c '! command -v npm && ! command -v npx && ! command -v yarn && ! command -v corepack'
       - name: Image runs as non-root
         run: test "$(docker image inspect -f '{{.Config.User}}' brenvio-web:ci)" = "brenvio"
       - name: Start container (same hardening as production)
@@ -97,12 +212,63 @@ jobs:
           [ "$(docker inspect -f '{{.State.Health.Status}}' web)" = healthy ]
       - name: Smoke test
         run: bash scripts/smoke.sh http://127.0.0.1:3100 "${{ github.sha }}"
+      - name: Scan the cabinet image's shipped browser assets
+        if: matrix.mode == 'workspace'
+        run: |
+          mkdir -p "$RUNNER_TEMP/brenvio-shipped-assets"
+          docker cp web:/app/.next/static/. "$RUNNER_TEMP/brenvio-shipped-assets"
+          test -z "$(find "$RUNNER_TEMP/brenvio-shipped-assets" -type f -name '*.map' -print -quit)"
+          if ! docker run --rm --network none \
+            -v "$RUNNER_TEMP/brenvio-shipped-assets:/source:ro" \
+            ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir --redact=100 --no-banner /source > "$RUNNER_TEMP/brenvio-image-assets-scan.log" 2>&1; then
+            echo 'Credential scan failed for assets shipped in the cabinet image.' >&2
+            exit 1
+          fi
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: matrix.mode == 'workspace'
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Browser security against the scanned cabinet image
+        if: matrix.mode == 'workspace'
+        env:
+          BROWSER_TEST_CONTAINER: '1'
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run test:browser
       - name: Graceful shutdown on SIGTERM
         run: |
           start=$(date +%s); docker stop -t 20 web; took=$(( $(date +%s) - start ))
           code=$(docker inspect -f '{{.State.ExitCode}}' web)
           echo "stopped in ${took}s, exit code $code"
           [ "$took" -lt 15 ] && { [ "$code" = 0 ] || [ "$code" = 143 ]; }
+      - name: Package the qualified workspace image
+        if: matrix.mode == 'workspace' && github.event_name == 'push'
+        run: |
+          cd "$RUNNER_TEMP"
+          label=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' brenvio-web:ci)
+          test "$label" = "$GITHUB_SHA"
+          docker image inspect -f '{{.Id}}' brenvio-web:ci > brenvio-web-image-id.txt
+          gzip -1 brenvio-web-image.tar
+          sha256sum brenvio-web-image.tar.gz > brenvio-web-image.tar.gz.sha256
+          {
+            echo "Workspace image: $(cat brenvio-web-image-id.txt)"
+            echo "Archive digest: $(cut -d' ' -f1 brenvio-web-image.tar.gz.sha256)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the qualified workspace image
+        if: matrix.mode == 'workspace' && github.event_name == 'push'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qualified-workspace-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/brenvio-web-image.tar.gz
+            ${{ runner.temp }}/brenvio-web-image.tar.gz.sha256
+            ${{ runner.temp }}/brenvio-web-image-id.txt
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
       - name: Container logs
         if: always()
         run: docker logs web 2>&1 | tail -50 || true

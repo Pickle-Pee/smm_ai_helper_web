@@ -6,8 +6,8 @@ import { CABINET_ENABLED } from "@/lib/cabinet-mode";
 
 export const metadata: Metadata = { title: "Проекты" };
 
-export default function ProjectsPage() {
-  if (CABINET_ENABLED) return <CabinetProjectsView />;
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ create?: string | string[] }> }) {
+  if (CABINET_ENABLED) return <CabinetProjectsView initialBrandSetup={(await searchParams).create === "brand"} />;
   return (
     <Suspense>
       <ProjectsView />

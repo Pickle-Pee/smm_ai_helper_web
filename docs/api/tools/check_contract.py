@@ -6,7 +6,7 @@ anything and never calls a network service.
     python -m venv .venv-contract
     .venv-contract/bin/pip install -r docs/api/tools/requirements.txt
     .venv-contract/bin/python docs/api/tools/check_contract.py \
-        [--backend-repo ../smm_ai_helper --backend-ref 76b6c1b]
+        [--backend-repo ../smm_ai_helper]
 
 Exit code 0 only if every check passed. TypeScript generation is a separate step (see README §16).
 """
@@ -31,7 +31,7 @@ METHODS = ("get", "put", "post", "patch", "delete")
 UNSAFE = ("post", "put", "patch", "delete")
 # (stored schema_version, result_kind) pairs this contract registers a frozen decoder for.
 DECODERS = {("copilot_api.v1", k) for k in ("DIRECT_RESULT", "MODULE_RESULT", "NEEDS_INPUT", "RUN")} | {
-    ("web_api.v2", "UNSUPPORTED"), ("web_chat.v1", "CHAT_REPLY")}
+    ("web_api.v2", "UNSUPPORTED"), ("web_api.v2", "IMAGE"), ("web_chat.v1", "CHAT_REPLY")}
 
 failures = []
 passed = []
@@ -151,9 +151,14 @@ for n, s in schemas.items():
 check("proposed schemas do not depend on future schemas (except the reserved ResultSnapshot variant)", not bad, bad)
 
 # 4. Security / CSRF ----------------------------------------------------------------------------
+PRE_SESSION_UNSAFE = {
+    "exchangeTelegramLoginToken", "startTelegramLoginChallenge",
+    "registerEmail", "resendEmailVerification", "verifyEmailRegistration",
+    "loginWithEmail", "requestEmailPasswordReset", "resetEmailPassword",
+}
 bad = []
 for p, m, op in operations():
-    if m in UNSAFE and op["operationId"] not in ("exchangeTelegramLoginToken", "startTelegramLoginChallenge"):
+    if m in UNSAFE and op["operationId"] not in PRE_SESSION_UNSAFE:
         sec = op.get("security", spec["security"])
         if not any("csrfHeader" in req for req in sec):
             bad.append(op["operationId"])
@@ -385,6 +390,74 @@ def backend_checks(repo, ref):
         (pkg / name).write_bytes(src)
     sys.path.insert(0, str(tmp))
     from bk import api_contracts as ac, mentor_contracts as mc  # noqa: E402
+    for name in ("web_session_dto", "web_usage_dto"):
+        src = subprocess.run(["git", "-C", repo, "show", f"{ref}:app/{name}.py"],
+                             check=True, capture_output=True).stdout
+        (pkg / f"{name}.py").write_bytes(src.replace(b"from app.web_session_dto", b"from bk.web_session_dto"))
+    from bk import web_session_dto as session, web_usage_dto as usage  # noqa: E402
+    if "ActiveSessions" in schemas:
+        for name, model in (("ActiveSession", session.ActiveSession), ("ActiveSessions", session.ActiveSessions)):
+            projection = model.model_json_schema(mode="serialization")
+            check(f"backend: {name} field names", set(schemas[name]["properties"]) == set(projection["properties"]))
+            check(f"backend: {name} required fields are serialized", set(schemas[name]["required"]) == set(projection["required"]))
+    if "PrivacyExportPage" in schemas:
+        for name, mode, model in (
+            ("PrivacyExportPage", "serialization", session.PersonalDataExport),
+            ("PrivacyEraseConfirmation", "validation", session.ConfirmPersonalDataErasure),
+        ):
+            contract = schemas[name]
+            projected = model.model_json_schema(mode=mode)
+            check(f"backend: {name} field names", set(contract["properties"]) == set(projected["properties"]))
+            check(f"backend: {name} required fields", set(contract["required"]) == set(projected["required"]))
+        export_properties = session.PersonalDataExport.model_json_schema(mode="serialization")["properties"]
+        check("backend: privacy export sections",
+              set(schemas["PrivacySection"]["enum"]) == set(export_properties["section"]["enum"]))
+        check("backend: privacy export page size",
+              schemas["PrivacyExportPage"]["properties"]["items"]["maxItems"] == export_properties["items"]["maxItems"])
+        check("backend: privacy export cursor",
+              {"type": "string", "format": "uuid"} in export_properties["next_after"]["anyOf"]
+              and {"type": "null"} in export_properties["next_after"]["anyOf"]
+              and set(schemas["PrivacyExportPage"]["properties"]["next_after"]["type"]) == {"string", "null"}
+              and schemas["PrivacyExportPage"]["properties"]["next_after"]["format"] == "uuid")
+        confirm = session.ConfirmPersonalDataErasure.model_json_schema()["properties"]["confirm"]
+        check("backend: erasure requires explicit affirmative confirmation",
+              confirm["const"] is schemas["PrivacyEraseConfirmation"]["properties"]["confirm"]["const"] is True)
+    if "image_ids" in schemas["ArchiveSavedResult"]["properties"]:
+        src = subprocess.run(["git", "-C", repo, "show", f"{ref}:app/web_telegram_archive_dto.py"],
+                             check=True, capture_output=True).stdout
+        (pkg / "web_telegram_archive_dto.py").write_bytes(
+            src.replace(b"from app.web_session_dto", b"from bk.web_session_dto")
+        )
+        from bk.web_telegram_archive_dto import ArchiveResult  # noqa: E402
+        contract = schemas["ArchiveSavedResult"]
+        projected = ArchiveResult.model_json_schema(mode="serialization")
+        check("backend: saved archive result fields",
+              set(contract["properties"]) == set(projected["properties"]))
+        image_list = contract["properties"]["image_ids"]
+        projected_list = projected["properties"]["image_ids"]
+        check("backend: archive PNG per-result count", image_list["maxItems"] == projected_list["maxItems"])
+        payload = {"sections": [{"heading": "Saved result", "text": "QA"}]}
+        check("backend: historical text-only result has no image references",
+              ArchiveResult.model_validate(payload).image_ids == image_list["default"] == [])
+        backend_pattern = projected_list["items"]["pattern"]
+        contract_pattern = schemas["ImageArtifactId"]["pattern"]
+        for image_id in ("0a" * 16, "0A" * 16, "0" * 31, "0" * 33, "!" * 32):
+            check("backend: archive PNG identifier pattern",
+                  bool(re.fullmatch(backend_pattern, image_id)) == bool(re.fullmatch(contract_pattern, image_id)))
+
+    usage_schema = schemas["Usage"]
+    for name, contract, model in (
+        ("Features", schemas["Features"], session.Features),
+        ("Usage", usage_schema, usage.Usage),
+        ("Usage.allowance", usage_schema["properties"]["allowance"], usage.Allowance),
+        ("Usage.totals", usage_schema["properties"]["totals"], usage.Totals),
+        ("Usage.models.items", usage_schema["properties"]["models"]["items"], usage.ModelTotals),
+    ):
+        projected = model.model_json_schema(mode="serialization")
+        check(f"backend: {name} field names", set(contract["properties"]) == set(projected["properties"]))
+        required = set(contract.get("required", []))
+        check(f"backend: {name} required fields are serialized", required <= set(projected.get("required", [])))
+
     models = {**{n: getattr(ac, n) for n in dir(ac)}, **{n: getattr(mc, n) for n in dir(mc)}}
 
     # a) existing schemas: same property names as the pydantic model, and
@@ -460,7 +533,10 @@ def backend_checks(repo, ref):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--backend-repo")
-parser.add_argument("--backend-ref", default="76b6c1b")
+backend_baseline = spec["info"].get("x-backend-baseline", "")
+check("backend baseline pins a full commit SHA",
+      re.fullmatch(r"Pickle-Pee/smm_ai_helper@[0-9a-f]{40}", backend_baseline) is not None, backend_baseline)
+parser.add_argument("--backend-ref", default=backend_baseline.rpartition("@")[2])
 parser.add_argument("--verbose", action="store_true", help="list every passed check")
 args = parser.parse_args()
 if args.backend_repo:

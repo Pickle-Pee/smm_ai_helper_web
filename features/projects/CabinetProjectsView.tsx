@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Field, Input, Select } from "@/components/ui/Form";
+import { Field, Input, Select, Textarea } from "@/components/ui/Form";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { useCabinetSession } from "@/features/account/CabinetSession";
@@ -55,9 +55,10 @@ export function CabinetProjectList({ limit }: { limit?: number }) {
   );
 }
 
-export function CabinetProjectsView() {
+export function CabinetProjectsView({ initialBrandSetup = false }: { initialBrandSetup?: boolean }) {
   const { organization } = useCabinetProjects();
   const [creatingFor, setCreatingFor] = useState<string>();
+  const [setupDismissed, setSetupDismissed] = useState(false);
   const orgId = organization?.organization.id;
   const canCreate = organization && organization.role !== "viewer";
 
@@ -65,7 +66,12 @@ export function CabinetProjectsView() {
     <Page>
       <PageHeader title="Проекты и бренды" actions={canCreate && <Button variant="primary" icon={Plus} onClick={() => setCreatingFor(orgId)}>Новый проект</Button>} />
       <OrganizationSelector />
-      {canCreate && orgId && creatingFor === orgId && <CreateProject key={orgId} orgId={orgId} onClose={() => setCreatingFor(undefined)} />}
+      {canCreate && orgId && (creatingFor === orgId || (initialBrandSetup && !setupDismissed)) && (
+        <CreateProject key={orgId} orgId={orgId} onClose={() => {
+          setCreatingFor(undefined);
+          setSetupDismissed(true);
+        }} />
+      )}
       <CabinetProjectList />
     </Page>
   );
@@ -85,10 +91,21 @@ function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void 
   const attempt = useRef<{ key: string; body: ProjectCreate } | null>(null);
   useEffect(() => () => requestController.current?.abort(), []);
 
-  async function create(event: FormEvent) {
+  async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current || !name.trim()) return;
-    const body = { name: name.trim(), status };
+    const fields = new FormData(event.currentTarget);
+    const product = String(fields.get("product") ?? "").trim();
+    const audience = String(fields.get("audience") ?? "").trim();
+    const goal = String(fields.get("goal") ?? "").trim();
+    const body: ProjectCreate = { name: name.trim(), status };
+    if (product || audience || goal) {
+      body.brand = {
+        ...(product ? { product_description: product } : {}),
+        ...(audience ? { audience } : {}),
+        ...(goal ? { goals: [goal] } : {}),
+      };
+    }
     const request = attempt.current ?? { key: crypto.randomUUID(), body };
     attempt.current = request;
     const controller = new AbortController();
@@ -116,7 +133,7 @@ function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void 
 
   return (
     <Card padded>
-      <form className={cabinetStyles.form} onSubmit={create}>
+      <form method="post" className={cabinetStyles.form} onSubmit={create}>
         <h2>Новый проект</h2>
         <Field label="Название проекта" required>
           {(control) => <Input {...control} value={name} required maxLength={120} readOnly={busy || uncertain} onChange={(event) => setName(event.target.value)} />}
@@ -127,6 +144,18 @@ function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void 
             <option value="draft">Черновик</option>
           </Select>}
         </Field>
+        <fieldset className={cabinetStyles.brandSetup}>
+          <legend>Контекст бренда <span>· необязательно</span></legend>
+          <Field label="Продукт">{(control) => (
+            <Textarea {...control} name="product" rows={2} maxLength={4000} readOnly={busy || uncertain} />
+          )}</Field>
+          <Field label="Аудитория">{(control) => (
+            <Textarea {...control} name="audience" rows={2} maxLength={4000} readOnly={busy || uncertain} />
+          )}</Field>
+          <Field label="Цель">{(control) => (
+            <Input {...control} name="goal" maxLength={300} readOnly={busy || uncertain} />
+          )}</Field>
+        </fieldset>
         {error && <p role="alert">{error}</p>}
         <div className={cabinetStyles.actions}>
           <Button type="submit" variant="primary" disabled={busy || !name.trim()}>{uncertain ? "Повторить создание" : "Создать проект"}</Button>

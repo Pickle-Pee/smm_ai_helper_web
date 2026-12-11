@@ -62,6 +62,64 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     if (view.status === "available") expect(view.meta.presentation.upcasters).toEqual(["copilot_api.v0->copilot_api.v1/RUN"]);
   });
 
+  it("shows Mentor on a saved strategy only to its author", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    expect(presentSnapshot({ ...snapshot, author: { ...snapshot.author, is_self: true } }))
+      .toMatchObject({ status: "available", mentorAvailable: true });
+    expect(presentSnapshot({ ...snapshot, author: { ...snapshot.author, is_self: false } }))
+      .toMatchObject({ status: "available", mentorAvailable: false });
+  });
+
+  it("presents a saved Workspace chat reply with its follow-up question", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    expect(presentSnapshot({
+      ...snapshot,
+      result_kind: "CHAT_REPLY",
+      presentation: {
+        schema_version: "web_chat.v1", decoder: "web_chat.v1/CHAT_REPLY", upcasters: [],
+        payload: { schema_version: "web_chat.v1", kind: "CHAT_REPLY", reply: "**Ответ**", follow_up_question: "Есть уточнения?" },
+      },
+    })).toMatchObject({
+      status: "available", kind: "CHAT_REPLY",
+      blocks: [{ type: "markdown", text: "**Ответ**" }, { type: "paragraph", text: "Есть уточнения?" }],
+    });
+  });
+
+  it("includes accepted run findings, structured sources and evidence limitations in the result", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    snapshot.presentation.payload.details = [{
+      kind: "competitor_analysis",
+      findings: [{ topic: "brand", text: "Подтверждённое наблюдение", kind: "OBSERVATION", confidence: "HIGH" }],
+      sources: [{ label: "Обзор", url: "https://example.test/review" }],
+    }];
+    snapshot.presentation.payload.evidence_coverage = {
+      competitors_supplied: 2, competitors_accepted: 1, limitations: ["Второй источник недоступен."],
+    };
+
+    expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
+      expect.objectContaining({ type: "table", rows: [["Brand", "Подтверждённое наблюдение", "Наблюдение", "высокая"]] }),
+      { type: "sources", items: [{ label: "Обзор", url: "https://example.test/review" }] },
+      { type: "paragraph", text: "Материалы приняты по 1 из 2 указанных конкурентов." },
+      { type: "callout", tone: "warning", text: expect.stringContaining("Второй источник недоступен.") },
+    ]) });
+  });
+
+  it("labels a saved partial strategy even when the limitation details are unavailable", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    snapshot.presentation.payload.status = "COMPLETED_WITH_LIMITATIONS";
+    delete snapshot.presentation.payload.limitations;
+    delete snapshot.presentation.payload.evidence_coverage;
+    delete snapshot.presentation.payload.strategy?.limitations;
+
+    expect(presentSnapshot(snapshot)).toMatchObject({
+      status: "available",
+      title: "Стратегия с ограничениями",
+      mentorAvailable: true,
+    });
+  });
+
   it.each([
     ["messageDirect", "DIRECT_RESULT", "Расчёт"],
     ["messageModule", "MODULE_RESULT", "Публикация"],
@@ -82,6 +140,22 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(view.clarification.code).toBe("POSITIONING_CONTEXT_MISSING");
     expect(view.clarification.alternatives[0]).toContain("Задача или потребность клиента");
     expect(view.clarification.candidates).toHaveLength(2);
+  });
+
+  it("shows budgeting guidance and requests a rephrase for conflicting plan resources", () => {
+    const message = assistantOf("messageNeedsInput");
+    const snapshot = message.result;
+    if (snapshot?.result_kind !== "NEEDS_INPUT") throw new Error();
+    snapshot.presentation.payload.code = "strategy_resources_unclear";
+    snapshot.presentation.payload.alternatives = [["strategy_budget"]];
+    snapshot.presentation.payload.actions = ["Укажите один текущий бюджет и его валюту."];
+    snapshot.presentation.payload.owned_site = null;
+    expect(presentAssistantMessage(message)).toMatchObject({
+      status: "available",
+      summary: "Уточните данные и отправьте полный исправленный запрос.",
+      clarification: { requiresRephrase: true },
+      blocks: [{ type: "list", items: ["Укажите один текущий бюджет и его валюту."] }],
+    });
   });
 
   it("format_unsupported, corrupted and unreadable are separate non-content states", () => {

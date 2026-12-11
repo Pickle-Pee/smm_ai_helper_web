@@ -2,7 +2,7 @@
 # Brenvio web — production image (Next.js standalone output).
 # Build:  docker build --build-arg SITE_URL=https://app.example.com --build-arg APP_VERSION=$(git rev-parse --short HEAD) -t brenvio-web:local .
 
-ARG NODE_IMAGE=node:22-alpine
+ARG NODE_IMAGE=node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 
 # ---------- 1. Dependencies (reproducible: package-lock.json + npm ci) ----------
 FROM ${NODE_IMAGE} AS deps
@@ -19,7 +19,14 @@ ARG SITE_URL=http://localhost:3000
 ARG APP_VERSION=dev
 ARG ALLOW_INDEXING=false
 ARG CABINET_ENABLED=false
-ENV SITE_URL=${SITE_URL} APP_VERSION=${APP_VERSION} ALLOW_INDEXING=${ALLOW_INDEXING} CABINET_ENABLED=${CABINET_ENABLED}
+ARG DOCUMENTS_UI_ENABLED=false
+ARG WORKSPACE_UI_ENABLED=false
+ARG WORKSPACE_IMAGES_UI_ENABLED=false
+ARG EMAIL_AUTH_UI_ENABLED=false
+ARG ACCOUNT_LINK_UI_ENABLED=false
+ARG EMAIL_ATTACHMENT_UI_ENABLED=false
+ARG PRIVACY_UI_ENABLED=false
+ENV SITE_URL=${SITE_URL} APP_VERSION=${APP_VERSION} ALLOW_INDEXING=${ALLOW_INDEXING} CABINET_ENABLED=${CABINET_ENABLED} DOCUMENTS_UI_ENABLED=${DOCUMENTS_UI_ENABLED} WORKSPACE_UI_ENABLED=${WORKSPACE_UI_ENABLED} WORKSPACE_IMAGES_UI_ENABLED=${WORKSPACE_IMAGES_UI_ENABLED} EMAIL_AUTH_UI_ENABLED=${EMAIL_AUTH_UI_ENABLED} ACCOUNT_LINK_UI_ENABLED=${ACCOUNT_LINK_UI_ENABLED} EMAIL_ATTACHMENT_UI_ENABLED=${EMAIL_ATTACHMENT_UI_ENABLED} PRIVACY_UI_ENABLED=${PRIVACY_UI_ENABLED}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
@@ -34,7 +41,10 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     APP_VERSION=${APP_VERSION}
 
-RUN addgroup -S -g 1001 brenvio && adduser -S -u 1001 -G brenvio -H brenvio
+# The standalone server runs directly with Node. Package managers are build-time only.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+    && addgroup -S -g 1001 brenvio && adduser -S -u 1001 -G brenvio -H brenvio
 
 COPY --from=build --chown=brenvio:brenvio /app/.next/standalone ./
 COPY --from=build --chown=brenvio:brenvio /app/.next/static ./.next/static

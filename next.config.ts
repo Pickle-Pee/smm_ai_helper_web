@@ -1,28 +1,9 @@
 import type { NextConfig } from "next";
 
 const allowIndexing = process.env.ALLOW_INDEXING === "true";
-
-/**
- * Content-Security-Policy for a fully self-hosted app (fonts are bundled by next/font).
- * 'unsafe-inline' for scripts is required by Next.js inline bootstrap scripts without nonces;
- * no third-party origins are allowed.
- */
-const csp = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "object-src 'none'",
-].join("; ");
+const appVersion = process.env.APP_VERSION?.trim() ?? "";
 
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -32,13 +13,26 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  env: { CABINET_ENABLED: process.env.CABINET_ENABLED === "true" ? "true" : "false" },
+  env: {
+    CABINET_ENABLED: process.env.CABINET_ENABLED === "true" ? "true" : "false",
+    DOCUMENTS_UI_ENABLED: process.env.DOCUMENTS_UI_ENABLED === "true" ? "true" : "false",
+    WORKSPACE_UI_ENABLED: process.env.WORKSPACE_UI_ENABLED === "true" ? "true" : "false",
+    WORKSPACE_IMAGES_UI_ENABLED: process.env.WORKSPACE_IMAGES_UI_ENABLED === "true" ? "true" : "false",
+    EMAIL_AUTH_UI_ENABLED: process.env.EMAIL_AUTH_UI_ENABLED === "true" ? "true" : "false",
+    ACCOUNT_LINK_UI_ENABLED: process.env.ACCOUNT_LINK_UI_ENABLED === "true" ? "true" : "false",
+    EMAIL_ATTACHMENT_UI_ENABLED: process.env.EMAIL_ATTACHMENT_UI_ENABLED === "true" ? "true" : "false",
+    PRIVACY_UI_ENABLED: process.env.PRIVACY_UI_ENABLED === "true" ? "true" : "false",
+  },
   skipMiddlewareUrlNormalize: true,
   output: "standalone",
+  // Release images use the commit as their build ID. Ad hoc builds keep the Next.js default.
+  generateBuildId: async () => /^[a-f0-9]{40}$/.test(appVersion) ? appVersion : null,
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+    ];
   },
 };
 

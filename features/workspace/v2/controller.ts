@@ -1,4 +1,5 @@
 import type { WebApiV2 } from "@/lib/api/v2/contract";
+import type { CabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError, WebApiError } from "@/lib/api/v2/errors";
 import type { SubmitScenario } from "@/lib/api/v2/fixture-client";
 import { selectPendingRequestStore, type PendingStoreSelection } from "@/lib/api/v2/pending-store";
@@ -20,6 +21,7 @@ import {
 import {
   LocalSubmitGuardError,
   PendingStoreError,
+  PollLimitReachedError,
   RecoveryNotPermittedError,
   RequestCoordinator,
   isLateReply,
@@ -91,6 +93,8 @@ export interface ThreadRequestView {
 export interface ThreadDetailView {
   status: "loading" | "ready" | "error" | "not_found";
   messages: ThreadMessageView[];
+  previousBeforeSeq: number | null;
+  olderStatus: "idle" | "loading" | "error";
   request: ThreadRequestView;
   /**
    * Set on a thread created by an explicit restart while the earlier request was still pending/running in another
@@ -134,6 +138,8 @@ export interface WorkspaceV2Simulation {
 
 export interface WorkspaceV2ControllerOptions {
   api: WebApiV2;
+  threadManagement?: Pick<CabinetApi, "renameThread" | "removeThread">;
+  organizationId?: string;
   /** Defaults to the transient (memory) store: there is no verified principal before real sessions exist. */
   pendingStore?: PendingStoreSelection;
   simulation?: WorkspaceV2Simulation | null;
@@ -193,6 +199,8 @@ export class WorkspaceV2Controller {
   private state: WorkspaceV2State;
   private readonly listeners = new Set<() => void>();
   private readonly api: WebApiV2;
+  private readonly threadManagement: WorkspaceV2ControllerOptions["threadManagement"];
+  private readonly organizationId?: string;
   private readonly simulation: WorkspaceV2Simulation | null;
   private readonly newId: () => string;
   /** Latest server answer per thread (DTO, private): needed to clarify / resubmit / start over. */
@@ -201,6 +209,7 @@ export class WorkspaceV2Controller {
   private readonly threadDtos = new Map<string, Thread>();
   private readonly polls = new Map<string, AbortController>();
   private readonly loads = new Map<string, AbortController>();
+  private readonly olderLoads = new Map<string, AbortController>();
   private readonly projectLoads = new Map<string, Promise<void>>();
   private openThreadId: string | null = null;
   private startPromise: Promise<void> | null = null;
@@ -208,6 +217,8 @@ export class WorkspaceV2Controller {
 
   constructor(options: WorkspaceV2ControllerOptions) {
     this.api = options.api;
+    this.threadManagement = options.threadManagement;
+    this.organizationId = options.organizationId;
     this.simulation = options.simulation ?? null;
     this.newId = options.newId ?? defaultNewId;
     this.coordinator = new RequestCoordinator(options.api, {
@@ -246,7 +257,9 @@ export class WorkspaceV2Controller {
 
   private setDetail(threadId: string, fn: (d: ThreadDetailView) => Partial<ThreadDetailView>) {
     this.set((s) => {
-      const current = s.details[threadId] ?? { status: "loading" as const, messages: [], request: EMPTY_REQUEST };
+      const current = s.details[threadId] ?? {
+        status: "loading" as const, messages: [], previousBeforeSeq: null, olderStatus: "idle" as const, request: EMPTY_REQUEST,
+      };
       return { details: { ...s.details, [threadId]: { ...current, ...fn(current) } } };
     });
   }
@@ -287,14 +300,15 @@ export class WorkspaceV2Controller {
     this.set({ status: "loading" });
     try {
       const orgs = await this.api.listOrganizations();
-      const orgId = orgs.items[0]?.organization.id ?? null;
+      const orgId = this.organizationId ?? orgs.items[0]?.organization.id ?? null;
       if (!orgId) {
         this.set({ status: "ready", orgId: null, projects: [], threads: [] });
         return;
       }
-      const projects = (await this.api.listProjects(orgId)).items;
-      const lists = await Promise.all(projects.map((p) => this.api.listThreads(p.id)));
-      const threads = lists.flatMap((l) => l.items);
+      if (!orgs.items.some(({ organization }) => organization.id === orgId)) throw new Error("Organization unavailable");
+      const projects = await collectPages((cursor) => this.api.listProjects(orgId, cursor ? { cursor } : undefined));
+      const lists = await Promise.all(projects.map((p) => collectPages((cursor) => this.api.listThreads(p.id, cursor ? { cursor } : undefined))));
+      const threads = lists.flat();
       threads.forEach((t) => this.threadDtos.set(t.id, t));
       this.set({
         status: "ready",
@@ -360,13 +374,33 @@ export class WorkspaceV2Controller {
     }));
   }
 
+  async renameThread(threadId: string, title: string) {
+    if (!this.threadManagement) throw new Error("Thread management unavailable");
+    const updated = await this.threadManagement.renameThread(threadId, { title });
+    if (!this.disposed) this.upsertSummary(updated);
+  }
+
+  async removeThread(threadId: string) {
+    if (!this.threadManagement) throw new Error("Thread management unavailable");
+    await this.threadManagement.removeThread(threadId);
+    if (this.disposed) return;
+    if (threadId === this.openThreadId) this.closeThread();
+    this.latest.delete(threadId);
+    this.threadDtos.delete(threadId);
+    this.set((state) => {
+      const { [threadId]: _removed, ...details } = state.details;
+      return { threads: state.threads.filter((thread) => thread.id !== threadId), details };
+    });
+  }
+
   /**
    * Opens a thread: loads its history (lazily, on open) and reconciles its request state READ-ONLY
    * (`in_flight`, latest request, local unresolved records). Only the open thread polls.
    */
   async openThread(threadId: string): Promise<void> {
-    if (this.openThreadId && this.openThreadId !== threadId) this.stopPolling(this.openThreadId);
+    if (this.openThreadId !== threadId) this.closeThread();
     this.openThreadId = threadId;
+    this.stopOlderLoad(threadId);
     this.loads.get(threadId)?.abort();
     const ctrl = new AbortController();
     this.loads.set(threadId, ctrl);
@@ -375,10 +409,21 @@ export class WorkspaceV2Controller {
     if (!known || known.status !== "ready") this.setDetail(threadId, () => ({ status: "loading" }));
     try {
       const thread = await this.api.getThread(threadId, { signal });
+      if (signal.aborted) return;
       this.upsertSummary(thread);
       const page = await this.api.listThreadMessages(threadId, undefined, { signal });
+      if (signal.aborted) return;
       const messages = page.items.map(presentThreadMessage);
-      this.setDetail(threadId, (d) => ({ status: "ready", messages: mergeMessages(d.messages, messages) }));
+      this.setDetail(threadId, (d) => {
+        const firstSeq = messages[0]?.seq;
+        const overlaps = firstSeq !== undefined && d.messages.some((m) => m.seq === firstSeq);
+        const newer = d.messages.filter((m) => m.seq > (messages.at(-1)?.seq ?? 0));
+        return {
+          status: "ready",
+          messages: mergeMessages(overlaps ? d.messages : newer, messages),
+          previousBeforeSeq: overlaps ? d.previousBeforeSeq : page.prev_before_seq,
+        };
+      });
       const latestUser = [...page.items].reverse().find((m) => m.role === "user");
       const report = await this.coordinator.reconcileThread(thread, { latestMessageId: latestUser?.id ?? null, signal });
       if (signal.aborted) return;
@@ -400,11 +445,51 @@ export class WorkspaceV2Controller {
     }
   }
 
+  async loadOlderMessages(threadId: string): Promise<void> {
+    const detail = this.state.details[threadId];
+    if (this.openThreadId !== threadId || detail?.status !== "ready" || this.olderLoads.has(threadId)) return;
+    const before = detail.previousBeforeSeq;
+    if (before === null) return;
+
+    const ctrl = new AbortController();
+    const { signal } = ctrl;
+    this.olderLoads.set(threadId, ctrl);
+    this.setDetail(threadId, () => ({ olderStatus: "loading" }));
+    try {
+      const page = await this.api.listThreadMessages(threadId, { before_seq: before }, { signal });
+      if (signal.aborted) return;
+      this.setDetail(threadId, (d) => ({
+        messages: mergeMessages(page.items.map(presentThreadMessage), d.messages),
+        previousBeforeSeq: page.prev_before_seq !== null && page.prev_before_seq < before ? page.prev_before_seq : null,
+        olderStatus: "idle",
+      }));
+    } catch (error) {
+      if (signal.aborted) return;
+      const status = toWebApiError(error)?.status;
+      if (status === 404 || status === 401 || status === 403) {
+        this.setDetail(threadId, () => ({ status: status === 404 ? "not_found" : "error", messages: [], previousBeforeSeq: null, olderStatus: "idle" }));
+      } else {
+        this.setDetail(threadId, () => ({ olderStatus: "error" }));
+      }
+    } finally {
+      if (this.olderLoads.get(threadId) === ctrl) this.olderLoads.delete(threadId);
+    }
+  }
+
+  private stopOlderLoad(threadId: string) {
+    const load = this.olderLoads.get(threadId);
+    if (!load) return;
+    load.abort();
+    this.olderLoads.delete(threadId);
+    this.setDetail(threadId, () => ({ olderStatus: "idle" }));
+  }
+
   /** Leaving a thread (or the page): stop waiting. The server request is NOT cancelled. */
   closeThread() {
     if (this.openThreadId) {
       this.stopPolling(this.openThreadId);
       this.loads.get(this.openThreadId)?.abort();
+      this.stopOlderLoad(this.openThreadId);
     }
     this.openThreadId = null;
   }
@@ -415,10 +500,10 @@ export class WorkspaceV2Controller {
    * Creates a Copilot thread in `projectId` (fixture project ids only) and submits the first request in it.
    * Returns the new thread id immediately after creation so the UI can navigate; the request continues.
    */
-  async createThreadAndSubmit(options: { projectId: string; text: string; scenario?: SubmitScenario }): Promise<{ threadId: string } | { error: RequestErrorView }> {
+  async createThreadAndSubmit(options: { projectId: string; text: string; scenario?: SubmitScenario; image?: SubmittedInput["image"] }): Promise<{ threadId: string } | { error: RequestErrorView }> {
     const text = options.text.trim();
     const project = this.projectById(options.projectId);
-    if (!text || !project) return { error: { text: "Выберите проект из тестовых данных.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
+    if (!text || !project) return { error: { text: "Выберите проект для запроса.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     if (!project.canSubmit) return { error: { text: "Недостаточно прав: роль наблюдателя не может отправлять запросы.", code: "forbidden", status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     if (this.state.creating) return { error: { text: GUARD_TEXT.submission_in_progress, code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     // Synchronous check-and-set first: a second click in the same tick must not pass the guard.
@@ -441,12 +526,12 @@ export class WorkspaceV2Controller {
     this.upsertSummary(thread);
     this.setDetail(thread.id, () => ({ status: "ready", messages: [] }));
     this.set({ creating: false });
-    void this.submit(thread.id, text, options.scenario);
+    void this.submit(thread.id, text, options.scenario, options.image);
     return { threadId: thread.id };
   }
 
   /** A normal new request (new key). Refused while the thread is fenced. */
-  async submit(threadId: string, text: string, scenario?: SubmitScenario): Promise<void> {
+  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"]): Promise<void> {
     const message = text.trim();
     if (!message) return;
     const projectId = this.threadDtos.get(threadId)?.project_id;
@@ -455,7 +540,7 @@ export class WorkspaceV2Controller {
       return;
     }
     if (scenario) this.simulation?.setThreadScenario(threadId, scenario);
-    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message }, { projectId }));
+    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId }));
   }
 
   /** Answers `NEEDS_INPUT`: same key, next revision, same message (coordinator enforces it). */
@@ -499,7 +584,8 @@ export class WorkspaceV2Controller {
     const original: SubmittedInput | null = this.latestFencedInput(threadId) ?? latest?.user_message.input ?? null;
     const message = (input.text ?? original?.message ?? "").trim();
     if (!message) return null;
-    const payload: SubmittedInput = input.text ? { message } : { ...(original ? structuredClone(original) : {}), message };
+    const payload: SubmittedInput = input.text ? { message, ...(original?.image ? { image: original.image } : {}) }
+      : { ...(original ? structuredClone(original) : {}), message };
     const projectId = this.threadDtos.get(threadId)?.project_id;
     if (!this.canSubmitInProject(projectId) || !projectId) return null;
     let target = threadId;
@@ -574,6 +660,7 @@ export class WorkspaceV2Controller {
     for (const id of [...this.polls.keys()]) this.stopPolling(id);
     for (const ctrl of this.loads.values()) ctrl.abort();
     this.loads.clear();
+    for (const id of this.olderLoads.keys()) this.stopOlderLoad(id);
     this.openThreadId = null;
   }
 
@@ -695,11 +782,17 @@ export class WorkspaceV2Controller {
           if (!ctrl.signal.aborted) this.applyResultWithoutPolling(threadId, r);
         },
       });
-      if (this.polls.get(threadId) === ctrl) this.polls.delete(threadId);
+      if (this.polls.get(threadId) !== ctrl) return;
+      this.polls.delete(threadId);
       this.setRequest(threadId, { polling: false });
       this.applyResult(threadId, final);
     } catch (error) {
-      if (this.polls.get(threadId) === ctrl) this.polls.delete(threadId);
+      if (this.polls.get(threadId) !== ctrl) return;
+      this.polls.delete(threadId);
+      if (error instanceof PollLimitReachedError) {
+        this.setRequest(threadId, { polling: false, stoppedWaiting: true });
+        return;
+      }
       this.setRequest(threadId, { polling: false });
       const err = toWebApiError(error);
       if (!ctrl.signal.aborted && err && err.kind !== "aborted") this.setRequest(threadId, { error: errorView(err) });
@@ -751,6 +844,20 @@ export function titleFromText(text: string, max = 56): string {
   const clean = text.replace(/\s+/g, " ").trim();
   if (clean.length <= max) return clean;
   return `${clean.slice(0, max).replace(/\s+\S*$/, "")}…`;
+}
+
+async function collectPages<T extends { id: string }>(read: (cursor?: string) => Promise<{ items: T[]; next_cursor: string | null }>): Promise<T[]> {
+  let cursor: string | undefined;
+  const seen = new Set<string>();
+  const items = new Map<string, T>();
+  do {
+    const page = await read(cursor);
+    for (const item of page.items) items.set(item.id, item);
+    cursor = page.next_cursor ?? undefined;
+    if (cursor && seen.has(cursor)) throw new Error("Repeated cursor");
+    if (cursor) seen.add(cursor);
+  } while (cursor);
+  return [...items.values()];
 }
 
 /** App wiring: the fixture transport (only mode in F2) with the transient pending store of the public preview. */

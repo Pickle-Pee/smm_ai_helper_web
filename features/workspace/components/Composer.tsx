@@ -16,18 +16,20 @@ interface ComposerProps {
   placeholder?: string;
   /** Disables sending (the text stays editable unless `readOnly`). */
   disabled?: boolean;
+  readOnly?: boolean;
+  showAttachmentPlaceholder?: boolean;
   /** Explains why sending is disabled (announced and linked to the field). */
   disabledReason?: ReactNode;
   /** Extra controls above the input (e.g. the test-answer picker of the preview). */
   toolbar?: ReactNode;
-  /** Footnote under the composer; defaults to the local-only demo note. */
+  /** Footnote under the composer. Pass null to hide it. */
   note?: ReactNode;
 }
 
 const MAX_HEIGHT = 220;
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { value, onChange, onSubmit, placeholder = "Опишите задачу или задайте вопрос по бренду…", disabled, disabledReason, toolbar, note },
+  { value, onChange, onSubmit, placeholder = "Опишите задачу или задайте вопрос по бренду…", disabled, disabledReason, readOnly, showAttachmentPlaceholder, toolbar, note },
   ref,
 ) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -67,9 +69,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ref={textareaRef}
           rows={1}
           value={value}
+          readOnly={readOnly}
           placeholder={placeholder}
           className={styles.composerInput}
-          aria-describedby={disabled && disabledReason ? "workspace-composer-reason workspace-composer-note" : "workspace-composer-note"}
+          aria-describedby={[
+            disabled && disabledReason ? "workspace-composer-reason" : null,
+            note === null ? null : "workspace-composer-note",
+          ].filter(Boolean).join(" ") || undefined}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -79,7 +85,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           }}
         />
         <div className={styles.composerBar}>
-          <IconButton icon={Paperclip} label="Вложения появятся после подключения хранилища" disabled size="sm" />
+          {showAttachmentPlaceholder && <IconButton icon={Paperclip} label="Вложения появятся после подключения хранилища" disabled size="sm" />}
           <span className={styles.composerKeys} aria-hidden>
             Enter — отправить · Shift + Enter — новая строка
           </span>
@@ -93,10 +99,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           {disabledReason}
         </p>
       )}
-      <p className={styles.composerNote} id="workspace-composer-note">
+      {note !== null && <p className={styles.composerNote} id="workspace-composer-note">
         <CloudOff size={13} aria-hidden />
         {note ?? "Демо-версия: AI не подключён. Сообщения сохраняются только в этой вкладке и никуда не отправляются."}
-      </p>
+      </p>}
     </form>
   );
 });

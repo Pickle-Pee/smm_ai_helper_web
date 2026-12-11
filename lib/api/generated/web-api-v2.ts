@@ -1,11 +1,283 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 1c1361a950cee64f8db79daebca440daf3a9e867754541e0f5e6456de7919df5).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 65927019394e2f54dca6a8f6c17968d9b0e38504283456cc0fe82251ae738174).
  * Generator: openapi-typescript 7.13.0.
  */
 
 export interface paths {
+    "/v2/auth/email/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a browser-bound registration */
+        post: operations["registerEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace the browser proof and request a new message */
+        post: operations["resendEmailVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm email control and create an email-only session */
+        post: operations["verifyEmailRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a session using a verified email and password */
+        post: operations["loginWithEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request recovery without exposing whether an account exists */
+        post: operations["requestEmailPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume a recovery proof and revoke the account sessions */
+        post: operations["resetEmailPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Require the current password, change it and rotate the session */
+        post: operations["changeEmailPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/attachment/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a mailbox proof for a fresh Telegram Web session */
+        post: operations["startEmailAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/attachment/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach a proved mailbox and rotate the current session */
+        post: operations["confirmEmailAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/email/attachment/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the attached email method and revoke email sessions */
+        post: operations["unlinkEmailAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/account-links/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current email account link status */
+        get: operations["getAccountLinkStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/account-links/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a password-confirmed link from Web */
+        post: operations["startAccountLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/account-links/prove-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prove control of the existing email account for a Telegram invite */
+        post: operations["proveAccountLinkEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/account-links/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the counts for a proven pending link */
+        post: operations["previewAccountLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/account-links/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the previewed account link */
+        post: operations["confirmAccountLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/account-links/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove the account link and revoke Web sessions */
+        post: operations["unlinkAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/auth/telegram/challenge": {
         parameters: {
             query?: never;
@@ -106,6 +378,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active sessions for the authenticated account */
+        get: operations["listSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke a single session belonging to the authenticated account */
+        delete: operations["revokeSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/sessions/revoke-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke the other sessions and preserve the current session */
+        post: operations["revokeOtherSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/sessions/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke all sessions belonging to the authenticated account */
+        post: operations["revokeAllSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/privacy/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a page of personal data for the current account */
+        get: operations["exportPersonalData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/privacy/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm erasure of the current account */
+        post: operations["erasePersonalData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/me": {
         parameters: {
             query?: never;
@@ -132,12 +506,11 @@ export interface paths {
         };
         /**
          * The caller's own Telegram history (read-only, private)
-         * @description Read-only list of what the caller created through the Telegram bot. Delegates to the existing
-         *     `ProjectHistoryService` through an owner-id variant (proposed backend change B11).
+         * @description Read-only list of what the verified linked Telegram account created through the bot.
          *
          *     Privacy invariants:
-         *     * Scoped to `principal.user_id` only. There is no organization or project parameter and no other
-         *       user's history is reachable through any `/v2` path.
+         *     * An email-authenticated session must have an active verified account link.
+         *     * The Telegram source is resolved by the server. There is no organization or owner parameter.
          *     * Nothing here is shared with organization members, ever, by default. Importing a single item into a
          *       project is an explicit, per-item, future action (not in C0).
          *     * Requires a linked Telegram identity (`409 telegram_identity_required` otherwise).
@@ -154,7 +527,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v2/me/telegram-history/{public_id}": {
+    "/v2/me/telegram-history/{public_id}/conversation": {
         parameters: {
             query?: never;
             header?: never;
@@ -162,13 +535,84 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One legacy history item (DEFERRED - result shape not frozen)
-         * @description The existing `ProjectHistoryService.get` returns a per-source result as untyped dictionaries (task
-         *     result, fixed-workflow artifacts, graph case, receipt, conversation turns). C0 deliberately does NOT
-         *     invent a typed schema for them. The typed projection is to be designed in B11; until then this
-         *     operation is not implemented and the UI shows the list only.
+         * Read saved user and assistant turns from a verified Telegram source
+         * @description Accepts l:chat and c:<epoch> IDs only. The latest 50 rows are considered and only user and assistant turns are returned.
          */
+        get: operations["getTelegramArchiveConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-history/{public_id}/discussion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read authorized saved project discussion */
+        get: operations["getTelegramArchiveDiscussion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-history/{public_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an authorized saved result from Telegram */
         get: operations["getTelegramHistoryItem"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-history/{public_id}/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+                image_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a saved Telegram Archive PNG
+         * @description Requires current Telegram archive access and an image identifier from the specified workflow's saved result.
+         */
+        get: operations["getTelegramArchiveImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/me/telegram-brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the linked Telegram brand profile */
+        get: operations["getTelegramArchiveBrand"];
         put?: never;
         post?: never;
         delete?: never;
@@ -190,6 +634,25 @@ export interface paths {
          *     and member management (`/v2/orgs/{org_id}/members`) are FUTURE (B10) and not in this document.
          */
         get: operations["listOrganizations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/orgs/{org_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        /** Workspace usage and entitlements for an organization owner */
+        get: operations["getUsage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -327,6 +790,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/projects/{project_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a project's documents
+         * @description Documents are ordered by update time, newest first. Title search is case-insensitive.
+         */
+        get: operations["listDocuments"];
+        put?: never;
+        /**
+         * Create a project document
+         * @description Replaying the same Idempotency-Key and payload returns the existing document. A source must be a supported result in the same project.
+         */
+        post: operations["createDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /** Read the current document */
+        get: operations["getDocument"];
+        /**
+         * Save the next document revision
+         * @description The expected version prevents lost updates.
+         */
+        put: operations["saveDocument"];
+        post?: never;
+        /**
+         * Soft-delete a document
+         * @description An already deleted document with the same version can be deleted again.
+         */
+        delete: operations["deleteDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List document revisions
+         * @description Revisions are ordered newest first.
+         */
+        get: operations["listDocumentVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        /** Read a document revision */
+        get: operations["getDocumentVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a document revision
+         * @description Restores an older revision by appending a new revision.
+         */
+        post: operations["restoreDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/documents/{document_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download the current document
+         * @description Returns an attachment in the requested format. Markdown is the default.
+         */
+        get: operations["exportDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/projects/{project_id}/threads": {
         parameters: {
             query?: never;
@@ -375,18 +978,115 @@ export interface paths {
         post?: never;
         /**
          * Remove a thread from the project (does NOT erase underlying AI data)
-         * @description "Remove from project": soft-deletes the web rows (thread, messages, snapshots); they disappear from
-         *     every `/v2` read immediately and are hard-purged after the retention window (proposed 30 days).
+         * @description Marks the thread removed and hides the thread, messages and snapshots from Web Workspace reads.
+         *     Records are retained for provenance and idempotency until a retention policy is implemented.
          *
          *     This is NOT "erase underlying AI data". Core records created by the author (graph runs, artifacts,
          *     mentor companions) are user-owned and are not deleted by this call; core receipts expire on their own
          *     after 30 days. A core erasure service (B12) is not approved, database backups have no agreed lifetime
          *     (D18), therefore neither this API nor the UI may promise complete deletion.
          *
-         *     Allowed for the thread author (role editor or higher) and the organization owner. A request in flight
-         *     is not cancelled; it finishes in the core but is no longer reachable through this thread.
+         *     Allowed for the thread author (role editor or higher) and the organization owner. A provider call
+         *     already in progress may finish. Later provider admission for the removed thread is denied.
          */
         delete: operations["removeThread"];
+        options?: never;
+        head?: never;
+        /** Rename a thread in an active project */
+        patch: operations["renameThread"];
+        trace?: never;
+    };
+    "/v2/threads/{thread_id}/telegram-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        /** Read the Telegram share for an owned thread */
+        get: operations["getTelegramShare"];
+        /** Share an owned thread with the linked Telegram identity */
+        put: operations["setTelegramShare"];
+        post?: never;
+        /** Remove Telegram access to the owned thread */
+        delete: operations["removeTelegramShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/projects/{project_id}/telegram-origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Check whether a native Telegram conversation can join a project
+         * @description A current verified Telegram link, an eligible accepted conversation, and an active owned personal project with brand context are required.
+         */
+        get: operations["getTelegramOriginEligibility"];
+        put?: never;
+        /**
+         * Attach and approve continuation from a native Telegram conversation
+         * @description Explicit approval attaches a canonical Workspace thread and enables Telegram read and continuation access for the current link. Replaying a known attachment returns the same thread while keeping any revocation in force.
+         */
+        post: operations["attachTelegramOrigin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/threads/{thread_id}/telegram-origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the canonical thread's native Telegram history
+         * @description Server-authorized read-only history. The source prefix is unavailable after revocation, unlink, or a change in the write grant.
+         */
+        get: operations["getTelegramOriginHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/threads/{thread_id}/telegram-continuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        /** Read the Telegram write consent for an owned thread */
+        get: operations["getTelegramContinuation"];
+        /**
+         * Allow the linked Telegram account to continue an owned thread
+         * @description Requires existing read sharing on the current Telegram link and explicit write consent.
+         */
+        put: operations["setTelegramContinuation"];
+        post?: never;
+        /**
+         * Revoke Telegram write consent for the owned thread
+         * @description Idempotent. Revoking write consent retains the ability to read an independently shared thread.
+         */
+        delete: operations["removeTelegramContinuation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -418,9 +1118,15 @@ export interface paths {
         get: operations["listThreadMessages"];
         put?: never;
         /**
-         * Submit an AI request (or a clarification revision) to a Copilot thread
+         * Submit a task, conversation turn, or clarification to a Copilot thread
          * @description The only operation that can start AI work. The core is always invoked with
          *     `owner = principal.user_id` and the brand of the thread's project; the DTO has no owner field.
+         *
+         *     In the isolated synthetic conversation environment, the same endpoint returns a saved
+         *     `CHAT_REPLY` for conversation turns and edits to earlier answers. The server selects a
+         *     bounded set of accepted exchanges from the same thread, author, brand version and membership
+         *     version. Previous assistant content supplies conversational reference material. Reopening or
+         *     replaying a saved reply uses the existing result and request endpoints.
          *
          *     **Idempotency.** `(principal, request_key, revision)` identifies the request.
          *     * Same key, same revision, same payload: replay of a known receipt/snapshot. If the core receipt
@@ -447,7 +1153,8 @@ export interface paths {
          *     * Rate limits and quotas (`429`) are evaluated before the core is asked to admit anything.
          *
          *     **Long requests.** DIRECT and single-module results are computed inside this HTTP request by the
-         *     existing core, bounded by `GRAPH_TIMEOUT_SECONDS` (300 s today). The edge route timeout must exceed
+         *     existing core, along with conversation replies when enabled, bounded by `GRAPH_TIMEOUT_SECONDS`
+         *     (300 s today). The edge route timeout must exceed
          *     it. A client disconnect does not cancel the work; recover with `getRequestByKey`.
          *
          *     **No exactly-once.** The core commits its claim before any provider call and never re-executes a
@@ -456,7 +1163,8 @@ export interface paths {
          *
          *     **Authorization recheck.** Membership is checked before the core is called and again immediately
          *     before the response is built. If it was revoked in between, the response is `404` and the started
-         *     work continues as the author's own core record; it is not cancelled.
+         *     workflow continues as the author's own core record. For a synchronous chat reply, a change in
+         *     authorization or frozen scope also prevents saving the reply.
          */
         post: operations["submitMessage"];
         delete?: never;
@@ -617,6 +1325,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/messages/{message_id}/artifacts/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+                artifact_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a saved image artifact
+         * @description Requires current project read access and an artifact identifier listed in the message's saved image result.
+         */
+        get: operations["getMessageImageArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/messages/{message_id}/mentor": {
         parameters: {
             query?: never;
@@ -627,11 +1358,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Saved mentor explanation of a completed strategy
+         * Saved mentor explanation of a completed strategy for its author
          * @description Delegated read of the existing `CaseMentorService.get` with `owner = message.created_by`, after
-         *     project authorization and with the same membership recheck as `getMessage`. Applies only to a
+         *     project and author authorization, with an authorization recheck before returning data. Applies only to a
          *     request whose result is a `RUN` snapshot in `completed` / `completed_with_limitations`.
-         *     `404 mentor_explanation_missing` is returned only to callers who may read the message.
+         *     `404 mentor_explanation_missing` is returned only to the authorized author.
          */
         get: operations["getMentorExplanation"];
         put?: never;
@@ -657,7 +1388,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** History of mentor questions and answers */
+        /** History of mentor questions and answers for the result author */
         get: operations["listMentorQuestions"];
         put?: never;
         /**
@@ -747,7 +1478,7 @@ export interface components {
          *     core receipt is `ambiguous`, which `/v2` reports as the durable state `ambiguous`, not as an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
+        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "weak_password" | "fresh_auth_required" | "privacy_scope_requires_review" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
         /**
          * @description The only error body of `/v2`. It never echoes submitted values and has no free-text message: the UI
          *     maps `code` to localized text. `owned_site` mirrors the existing `copilot_api.v1` error field and is
@@ -767,9 +1498,9 @@ export interface components {
             quota?: components["schemas"]["QuotaInfo"] | null;
         };
         /**
-         * @description Which usage cap was hit and when it resets. `resets_at` is authoritative (server clock); the numeric
-         *     caps and the reset boundary (fixed UTC day vs rolling 24 h) are open decision OQ-6, so clients must
-         *     not assume either and must not display a computed countdown that disagrees with `resets_at`.
+         * @description Which usage cap was hit and when it resets. The backend evaluates a rolling 24-hour window.
+         *     `resets_at` is authoritative. When configuration must change before a new request can be admitted,
+         *     for example with a zero cap, there is no reset timestamp.
          */
         QuotaInfo: {
             /** @enum {string} */
@@ -799,6 +1530,82 @@ export interface components {
             display_name: string | null;
             /** @description True when this user is the caller of THIS request. Viewer-relative. */
             is_self: boolean;
+        };
+        EmailAddressRequest: {
+            /** Format: email */
+            email: string;
+        };
+        EmailRegistration: {
+            name: string;
+            /** Format: email */
+            email: string;
+            /** Format: password */
+            password: string;
+        };
+        EmailLogin: {
+            /** Format: email */
+            email: string;
+            /** Format: password */
+            password: string;
+        };
+        EmailProofCompletion: {
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        EmailPasswordChange: {
+            /** Format: password */
+            current_password: string;
+            /** Format: password */
+            new_password: string;
+        };
+        EmailAuthAccepted: {
+            schema_version: components["schemas"]["SchemaVersion"];
+        };
+        EmailAttachmentConfirmation: {
+            token: string;
+            /** Format: password */
+            password: string;
+            /** @constant */
+            confirm: true;
+        };
+        AccountLinkPassword: {
+            /** Format: password */
+            password: string;
+        };
+        AccountLinkToken: {
+            token: string;
+        };
+        AccountLinkEmailProof: {
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        AccountLinkConfirmation: {
+            token: string;
+            /** @constant */
+            confirm: true;
+        };
+        AccountLinkIssue: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        AccountLinkState: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            linked: boolean;
+            /** @enum {string|null} */
+            kind?: "two_owners" | "email_attachment" | "telegram_attachment" | null;
+        };
+        AccountLinkPreview: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            telegram_display_name: string | null;
+            telegram_history: number;
+            telegram_history_has_more: boolean;
+            telegram_brand: boolean;
+            web_projects: number;
+            web_projects_has_more: boolean;
         };
         TelegramExchangeRequest: {
             /** @description One-time login token taken from the URL fragment. Never logged, never placed in a query string. */
@@ -845,10 +1652,75 @@ export interface components {
             provider: "telegram" | "email" | "oidc";
             linked_at: components["schemas"]["Timestamp"];
         };
+        ActiveSessionId: string;
+        ActiveSession: {
+            id: components["schemas"]["ActiveSessionId"];
+            /** @enum {string} */
+            proof_method: "telegram" | "email";
+            issued_at: components["schemas"]["Timestamp"];
+            idle_expires_at: components["schemas"]["Timestamp"];
+            absolute_expires_at: components["schemas"]["Timestamp"];
+            is_current: boolean;
+        };
+        ActiveSessions: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            items: components["schemas"]["ActiveSession"][];
+            next_before_id: components["schemas"]["ActiveSessionId"] | null;
+        };
+        /** @enum {string} */
+        PrivacySection: "profile" | "projects" | "documents" | "history";
+        PrivacyExportPage: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            section: components["schemas"]["PrivacySection"];
+            items: {
+                [key: string]: unknown;
+            }[];
+            /** Format: uuid */
+            next_after: string | null;
+        };
+        PrivacyEraseConfirmation: {
+            /** @constant */
+            confirm: true;
+        };
         SessionInfo: {
             issued_at: components["schemas"]["Timestamp"];
             idle_expires_at: components["schemas"]["Timestamp"];
             absolute_expires_at: components["schemas"]["Timestamp"];
+        };
+        Usage: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            org_id: string;
+            since: components["schemas"]["Timestamp"];
+            as_of: components["schemas"]["Timestamp"];
+            allowance: {
+                plan: string;
+                access_enabled: boolean;
+                /** @enum {string|null} */
+                subscription_state: "active" | "paused" | "ended" | null;
+                member_request_limit: number;
+                organization_request_limit: number | null;
+                organization_image_limit: number | null;
+            };
+            totals: {
+                requests: number;
+                image_requests: number;
+                calls: number;
+                unresolved_calls: number;
+                image_outputs: number | null;
+                projects_created: number;
+                documents_created: number;
+                responses_saved: number;
+                input_tokens: number | null;
+                output_tokens: number | null;
+                cached_input_tokens: number | null;
+            };
+            models: {
+                model: string | null;
+                calls: number;
+                input_tokens: number | null;
+                output_tokens: number | null;
+            }[];
         };
         /**
          * @description Server-evaluated capability flags for this principal. The UI must not present a capability as
@@ -858,9 +1730,17 @@ export interface components {
             /** @description Structured Copilot scenarios (strategy, competitor/positioning, calculation). */
             copilot_requests: boolean;
             mentor: boolean;
-            /** @description True only when the principal has a Telegram identity and B11 is enabled. */
+            /** @description Availability of archive reads for a verified email session when archive and account-link routes are enabled. Archive reads also check the live Telegram link. */
             telegram_history: boolean;
-            /** @description `WEB_CHAT_ENABLED`. False in the internal technical beta. */
+            /** @description Availability of tracked Workspace usage. */
+            usage?: boolean;
+            /** @description Availability of explicit sharing to a linked Telegram identity in this session. */
+            telegram_thread_sharing?: boolean;
+            /** @description Availability of explicit Telegram write consent in this verified email session. Treat an absent value as false. */
+            telegram_thread_continuation?: boolean;
+            /** @description Availability of explicit native Telegram conversation attachment in this verified email session. Treat an absent value as false. */
+            telegram_origin_continuation?: boolean;
+            /** @description True when authenticated Workspace and the approved dialogue runtime are both available. */
             web_chat: boolean;
             /** @description B10. False in the internal technical beta. */
             team_organizations: boolean;
@@ -868,8 +1748,88 @@ export interface components {
             email_login: boolean;
             /** @description `WEB_BRAND_REIMPORT_ENABLED`. False until OQ-1 is decided. */
             brand_reimport: boolean;
-            /** @description Always false in this contract; the Documents section stays mock-only. */
+            /** @description True when WEB_DOCUMENTS_ENABLED enables the authenticated document workspace. */
             documents: boolean;
+        };
+        DocumentVersion: number;
+        DocumentCreate: {
+            title: string;
+            /** @default  */
+            markdown: string;
+            /** Format: uuid */
+            source_result_id?: string | null;
+        };
+        DocumentSave: {
+            title: string;
+            markdown: string;
+            expected_version: components["schemas"]["DocumentVersion"];
+        };
+        DocumentRestore: {
+            expected_version: components["schemas"]["DocumentVersion"];
+        };
+        DocumentSummary: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            org_id: string;
+            /** Format: uuid */
+            project_id: string;
+            title: string;
+            version: components["schemas"]["DocumentVersion"];
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            updated_at: components["schemas"]["Timestamp"];
+            can_edit: boolean;
+            /** Format: uuid */
+            source_result_id: string | null;
+            source_payload_sha256: string | null;
+        };
+        Document: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            org_id: string;
+            /** Format: uuid */
+            project_id: string;
+            title: string;
+            version: components["schemas"]["DocumentVersion"];
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            updated_at: components["schemas"]["Timestamp"];
+            can_edit: boolean;
+            /** Format: uuid */
+            source_result_id: string | null;
+            source_payload_sha256: string | null;
+            markdown: string;
+        };
+        DocumentList: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            items: components["schemas"]["DocumentSummary"][];
+            next_cursor: string | null;
+        };
+        RevisionSummary: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            version: components["schemas"]["DocumentVersion"];
+            title: string;
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            restored_from: number | null;
+        };
+        Revision: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            version: components["schemas"]["DocumentVersion"];
+            title: string;
+            created_by: number;
+            created_at: components["schemas"]["Timestamp"];
+            restored_from: number | null;
+            markdown: string;
+        };
+        RevisionList: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            items: components["schemas"]["RevisionSummary"][];
+            next_before: number | null;
         };
         Organization: {
             /** Format: uuid */
@@ -1045,13 +2005,13 @@ export interface components {
          *     | `pending` | Stored web request with no core receipt (verified absent) within the 7-day safe retry window. | no |
          *     | `running` | The core reports the receipt or graph run as running. Stays `running` however long it takes; age is surfaced only as the hint `MessageResult.running_overdue`. | no |
          *     | `needs_input` | Core asked for clarification. Terminal for THIS revision; answer with revision + 1 and the same key. | `NEEDS_INPUT` |
-         *     | `completed` | Finished. | `DIRECT_RESULT`, `MODULE_RESULT` or `RUN` |
+         *     | `completed` | Finished. | `DIRECT_RESULT`, `MODULE_RESULT`, `RUN`, `IMAGE` or `CHAT_REPLY` |
          *     | `completed_with_limitations` | Workflow finished with optional parts missing. | `RUN` |
          *     | `blocked` | Workflow needs context or an accessible source. | `RUN` with `failure` |
          *     | `failed` | Workflow failed. | `RUN` with `failure` |
          *     | `ambiguous` | The core receipt itself recorded an unknown outcome (core status `ambiguous`, read through the read-only `ExecutionStore.peek`). NEVER inferred from elapsed time. Never re-executed automatically. | none |
          *     | `expired` | No retrievable result under this key (receipt absent, no snapshot, retry window closed); prior model execution cannot be ruled out. Never regenerated. | none |
-         *     | `unsupported` | The core classified the request as free conversation and web chat is disabled. | `UNSUPPORTED` |
+         *     | `unsupported` | Conversation capability was unavailable at admission. | `UNSUPPORTED` |
          *
          *     "Temporarily unavailable" is deliberately NOT a state: when the server cannot read the core status
          *     reliably (`peek` unavailable, database or core outage) it answers `503 temporarily_unavailable` and
@@ -1099,6 +2059,7 @@ export interface components {
             /** @description Role allows it, the thread kind is enabled and no other request is in flight. */
             can_submit: boolean;
             can_remove: boolean;
+            can_rename?: boolean;
         };
         /**
          * @description A project-scoped container (`workspace_threads`). `org_id` / `project_id` never change. Threads,
@@ -1112,6 +2073,11 @@ export interface components {
             org_id: string;
             /** Format: uuid */
             project_id: string;
+            /**
+             * @description Stored origin of the thread. Omitted on older servers.
+             * @enum {string}
+             */
+            origin_channel?: "web" | "telegram";
             kind: components["schemas"]["ThreadKind"];
             title: string;
             created_by: components["schemas"]["UserRef"];
@@ -1127,6 +2093,51 @@ export interface components {
             /** @description Optional. Without it the server derives a bounded title from the first message. */
             title?: string;
         };
+        TelegramConversationPublicId: string;
+        TelegramOriginAttach: {
+            source_public_id: components["schemas"]["TelegramConversationPublicId"];
+            /** @constant */
+            confirm: true;
+        };
+        TelegramOriginEligibility: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** @constant */
+            eligible: true;
+            /** Format: uuid */
+            thread_id: string | null;
+        };
+        TelegramOriginAttachment: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            origin_channel: "telegram";
+        };
+        TelegramOriginMessage: {
+            id: number;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            text: string;
+        };
+        TelegramOriginHistory: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** Format: uuid */
+            thread_id: string;
+            source_public_id: components["schemas"]["TelegramConversationPublicId"];
+            source_author: {
+                id: number;
+                display_name: string | null;
+            };
+            items: components["schemas"]["TelegramOriginMessage"][];
+            previous_before_id: number | null;
+        };
+        TelegramShareState: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            active: boolean;
+        };
+        ThreadRename: {
+            title: string;
+        };
         ThreadList: {
             schema_version: components["schemas"]["SchemaVersion"];
             items: components["schemas"]["Thread"][];
@@ -1136,7 +2147,9 @@ export interface components {
          * @description `request_key` + `revision` plus the fields of the existing `ExecuteRequest` (same names, types and
          *     bounds). Differences from `copilot_api.v1`: there is no `context_version` (a Telegram chat concept;
          *     the web layer always passes `None`), `request_key` is restricted to the web format, and `revision`
-         *     is new. Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
+         *     is new. With `image`, send only `message`, `image`, `request_key` and `revision: 1`. The image
+         *     prompt allows 4000 characters and follows the same key recovery and message polling paths.
+         *     Extra fields are rejected. Serialized body budget 128 KiB (existing DTO budget).
          */
         SubmitMessageRequest: {
             request_key: components["schemas"]["RequestKey"];
@@ -1144,6 +2157,7 @@ export interface components {
             revision: number;
             /** @description Must contain a non-blank character. Unchanged across revisions. */
             message: string;
+            image?: components["schemas"]["WorkspaceImageOptions"];
             context?: components["schemas"]["BusinessContext"];
             owned_site_url?: string | null;
             competitor_urls?: string[];
@@ -1161,12 +2175,21 @@ export interface components {
          */
         SubmittedInput: {
             message: string;
+            image?: components["schemas"]["WorkspaceImageOptions"];
             context?: components["schemas"]["BusinessContext"];
             owned_site_url?: string | null;
             competitor_urls?: string[];
             market_source_urls?: string[];
             market_sources?: components["schemas"]["MarketSource"][];
             confirmation?: components["schemas"]["Confirmation"] | null;
+        };
+        WorkspaceImageOptions: {
+            /** @description Defaults to auto. */
+            platform?: string;
+            /** @description Defaults to auto. */
+            use_case?: string;
+            /** @description Defaults to one. */
+            variants?: number;
         };
         /** @description One request revision (`thread_messages`, role `user`). Unique per `(created_by, request_key, revision)`. */
         UserMessage: {
@@ -1181,6 +2204,11 @@ export interface components {
              * @enum {string}
              */
             role: "user";
+            /**
+             * @description Stored channel of the request. Older responses can omit it.
+             * @enum {string}
+             */
+            source_channel?: "web" | "telegram";
             created_at: components["schemas"]["Timestamp"];
             author: components["schemas"]["UserRef"];
             request_key: components["schemas"]["RequestKey"];
@@ -1214,6 +2242,11 @@ export interface components {
              * @enum {string}
              */
             role: "assistant";
+            /**
+             * @description Stored channel of the request. Older responses can omit it.
+             * @enum {string}
+             */
+            source_channel?: "web" | "telegram";
             created_at: components["schemas"]["Timestamp"];
             /**
              * Format: uuid
@@ -1276,14 +2309,14 @@ export interface components {
          *
          *     Provenance is protected by the INSERT-only rule, not by `stored.payload_sha256`, which covers the
          *     stored payload only. The core receipt id is internal and not exposed. `run_id` is present for graph
-         *     runs only; it is an identifier for support, never an address in this API.
+         *     and image workflow runs and is a support identifier.
          */
         SnapshotProvenance: {
             /**
-             * @description `receipt` - synchronous core receipt. `graph_run` - core workflow run. `web_chat_receipt` - FUTURE.
+             * @description `receipt` is a synchronous core receipt, `graph_run` is a Copilot graph, and `workflow_run` is a fixed image workflow.
              * @enum {string}
              */
-            source_kind: "receipt" | "graph_run" | "web_chat_receipt";
+            source_kind: "receipt" | "graph_run" | "workflow_run" | "web_chat_receipt";
             run_id: components["schemas"]["Sha256Hex"] | null;
             request_key: components["schemas"]["RequestKey"];
             revision: number;
@@ -1349,7 +2382,7 @@ export interface components {
          *     every Copilot kind). Introducing a newer presentation version is a change of THIS document (new
          *     presentation schema + regenerated client types); stored rows are never migrated.
          */
-        ResultSnapshot: components["schemas"]["DirectResultSnapshot"] | components["schemas"]["ModuleResultSnapshot"] | components["schemas"]["NeedsInputSnapshot"] | components["schemas"]["RunSnapshot"] | components["schemas"]["UnsupportedSnapshot"] | components["schemas"]["ChatReplySnapshot"];
+        ResultSnapshot: components["schemas"]["DirectResultSnapshot"] | components["schemas"]["ModuleResultSnapshot"] | components["schemas"]["NeedsInputSnapshot"] | components["schemas"]["RunSnapshot"] | components["schemas"]["WorkspaceImageSnapshot"] | components["schemas"]["UnsupportedSnapshot"] | components["schemas"]["ChatReplySnapshot"];
         DirectResultSnapshot: {
             /** Format: uuid */
             id: string;
@@ -1471,6 +2504,41 @@ export interface components {
             upcasters: components["schemas"]["Upcasters"];
             payload: components["schemas"]["RunResponse"];
         };
+        ImageArtifactId: string;
+        WorkspaceImageResult: {
+            /** @constant */
+            schema_version: "web_api.v2";
+            /** @constant */
+            kind: "IMAGE";
+            artifact_ids: components["schemas"]["ImageArtifactId"][];
+            preset_id: string;
+            size: string;
+        };
+        WorkspaceImagePresentation: {
+            /** @constant */
+            schema_version: "web_api.v2";
+            /** @constant */
+            decoder: "web_api.v2/IMAGE";
+            upcasters: components["schemas"]["Upcasters"];
+            payload: components["schemas"]["WorkspaceImageResult"];
+        };
+        WorkspaceImageSnapshot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            message_id: string;
+            /** @constant */
+            envelope_version: 1;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            result_kind: "IMAGE";
+            stored: components["schemas"]["StoredResult"];
+            provenance: components["schemas"]["SnapshotProvenance"];
+            author: components["schemas"]["UserRef"];
+            presentation: components["schemas"]["WorkspaceImagePresentation"];
+        };
         UnsupportedSnapshot: {
             /** Format: uuid */
             id: string;
@@ -1500,7 +2568,10 @@ export interface components {
             upcasters: components["schemas"]["Upcasters"];
             payload: components["schemas"]["UnsupportedResult"];
         };
-        /** @description FUTURE (B9). Reserved so that adding web chat does not change the envelope. */
+        /**
+         * @description Saved reply for an ordinary turn in a Copilot thread when the synthetic conversation
+         *     capability is enabled. Uses the same projection envelope as other Workspace results.
+         */
         ChatReplySnapshot: {
             /** Format: uuid */
             id: string;
@@ -1552,7 +2623,7 @@ export interface components {
             expected_last_seq: number;
         };
         /**
-         * @description Draft of `web_chat.v1`. An allowlisted projection of the existing `ChatMessageResponse`: `reply` and
+         * @description An allowlisted `web_chat.v1` projection of the shared chat response: `reply` and
          *     `follow_up_question` only. `debug` and `image` are never exposed. The legacy untyped `actions` list
          *     is intentionally not mapped until B9 defines a typed shape.
          */
@@ -1637,6 +2708,11 @@ export interface components {
             items: string[];
             numeric_context?: string[];
         };
+        RoadmapSection: {
+            text: string;
+            items: string[];
+            numeric_context?: string[];
+        };
         Strategy: {
             strategic_diagnosis: components["schemas"]["StrategySection"];
             main_growth_constraint: components["schemas"]["StrategySection"];
@@ -1644,7 +2720,8 @@ export interface components {
             trade_offs: components["schemas"]["StrategySection"];
             resource_priorities: components["schemas"]["StrategySection"];
             strategic_bets: components["schemas"]["StrategySection"];
-            roadmap: components["schemas"]["StrategySection"];
+            roadmap: components["schemas"]["StrategySection"] | components["schemas"]["RoadmapSection"];
+            funnel_report?: string[];
             risks: components["schemas"]["StrategySection"];
             decision_triggers: components["schemas"]["StrategySection"];
             limitations?: string[];
@@ -1735,8 +2812,8 @@ export interface components {
             actions: string[];
         };
         /**
-         * @description Public projection of a workflow run. `strategy` is present only after its artifact is accepted;
-         *     partial accepted research can appear in `details` while the run is active.
+         * @description Public projection of a workflow run. `strategy` is present only after its artifact is accepted.
+         *     Accepted research and ready-to-publish posts can appear in `details`.
          */
         RunResponse: {
             /** @constant */
@@ -1745,7 +2822,7 @@ export interface components {
             status: components["schemas"]["RunStatus"];
             strategy?: components["schemas"]["Strategy"] | null;
             experiments?: components["schemas"]["Experiments"] | null;
-            details?: components["schemas"]["Findings"][];
+            details?: (components["schemas"]["Findings"] | components["schemas"]["Post"])[];
             evidence_coverage?: components["schemas"]["Coverage"] | null;
             limitations?: string[];
             failure?: components["schemas"]["PublicFailure"] | null;
@@ -1832,15 +2909,40 @@ export interface components {
             items: components["schemas"]["LegacyHistoryItem"][];
             next_offset: number | null;
         };
-        /**
-         * @description DEFERRED. `result` is an untyped dictionary in the backend today and differs per source type; its
-         *     typed projection is a B11 design task. Listed only so the gap is explicit.
-         */
-        LegacyHistoryItemDetail: {
+        TelegramArchiveConversation: {
             schema_version: components["schemas"]["SchemaVersion"];
-            item: components["schemas"]["LegacyHistoryItem"];
-            /** @description Not frozen. Do not build against this field. */
-            result: Record<string, never> | null;
+            older_messages_omitted: boolean;
+            messages: {
+                /** @enum {string} */
+                role: "user" | "assistant";
+                text: string;
+            }[];
+        };
+        ArchiveDiscussion: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            next_offset: number | null;
+            turns: {
+                question: string;
+                reply: string;
+            }[];
+        };
+        ArchiveSavedResult: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** @default [] */
+            image_ids: components["schemas"]["ImageArtifactId"][];
+            sections: {
+                heading: string;
+                text: string;
+            }[];
+        };
+        ArchiveTelegramBrand: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            brand_name: string | null;
+            product_description: string | null;
+            audience: string | null;
+            tone: string | null;
+            goals: string[];
+            channels: string[];
         };
     };
     responses: {
@@ -1911,12 +3013,12 @@ export interface components {
         };
         /**
          * @description Rate limit or usage quota, evaluated before anything is stored or admitted (no message row, no core
-         *     claim, no model call). `Retry-After` is always present.
+         *     claim, no model call). `Retry-After` is present when the server knows when admission can resume.
          *
          *     * `rate_limited` - short window. The client may repeat the IDENTICAL request (same `request_key`)
          *       once after `Retry-After`; a second consecutive `429` is shown to the user instead of looping.
          *     * `quota_exceeded` - daily cap; `quota.resets_at` says when it resets and `Retry-After` counts down to
-         *       it (may be many hours). Never retried automatically; the UI shows the reset time. Because nothing
+         *       it (may be many hours). The configured zero cap has no clock-defined reset. Never retried automatically. Because nothing
          *       was admitted, a later explicit attempt may reuse the same key or start with a new one.
          */
         RateLimited: {
@@ -1958,6 +3060,12 @@ export interface components {
         Limit: number;
         /** @description Opaque keyset cursor from `next_cursor`. Not a stable export cursor across deletions. */
         Cursor: string;
+        DocumentCursor: string;
+        DocumentTitleQuery: string;
+        ExpectedDocumentVersion: components["schemas"]["DocumentVersion"];
+        BeforeDocumentVersion: components["schemas"]["DocumentVersion"];
+        DocumentId: string;
+        DocumentVersionPath: components["schemas"]["DocumentVersion"];
         /**
          * @description Client-generated UUID that makes a create safe to retry after a lost response. Scoped to the
          *     principal. Recommended for every create; without it a retried create can produce a duplicate.
@@ -1966,6 +3074,8 @@ export interface components {
     };
     requestBodies: never;
     headers: {
+        /** @description Browser-bound verification attempt cookie. */
+        EmailAttemptSetCookie: string;
         /** @description Host-only __Host-brenvio_attempt, Secure, HttpOnly, SameSite=Lax, Path=/, Max-Age bounded by remaining login TTL. */
         AttemptSetCookie: string;
         /** @description `__Host-brenvio_session=<opaque>; Path=/; HttpOnly; Secure; SameSite=Lax` */
@@ -1992,6 +3102,479 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    registerEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRegistration"];
+            };
+        };
+        responses: {
+            /** @description Accepted for processing. Delivery and account existence are not asserted. */
+            202: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["EmailAttemptSetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailAuthAccepted"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resendEmailVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRegistration"];
+            };
+        };
+        responses: {
+            /** @description Accepted for processing. Delivery and account existence are not asserted. */
+            202: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["EmailAttemptSetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailAuthAccepted"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    verifyEmailRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailProofCompletion"];
+            };
+        };
+        responses: {
+            /** @description A new browser session was created. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionSetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    loginWithEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailLogin"];
+            };
+        };
+        responses: {
+            /** @description A new browser session was created. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionSetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    requestEmailPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted for processing. Delivery and account existence are not asserted. */
+            202: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailAuthAccepted"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resetEmailPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailProofCompletion"];
+            };
+        };
+        responses: {
+            /** @description Password updated. Existing sessions are revoked. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    changeEmailPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailPasswordChange"];
+            };
+        };
+        responses: {
+            /** @description A new browser session was created. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionSetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    startEmailAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailAddressRequest"];
+            };
+        };
+        responses: {
+            /** @description Send a mailbox proof for a fresh Telegram Web session */
+            202: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailAuthAccepted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmEmailAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailAttachmentConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Attach a proved mailbox and rotate the current session */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionSetCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    unlinkEmailAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLinkPassword"];
+            };
+        };
+        responses: {
+            /** @description Remove the attached email method and revoke email sessions */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAccountLinkStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the current email account link status */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountLinkState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    startAccountLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLinkPassword"];
+            };
+        };
+        responses: {
+            /** @description Start a password-confirmed link from Web */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountLinkIssue"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    proveAccountLinkEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLinkEmailProof"];
+            };
+        };
+        responses: {
+            /** @description Prove control of the existing email account for a Telegram invite */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    previewAccountLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLinkToken"];
+            };
+        };
+        responses: {
+            /** @description Read the counts for a proven pending link */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountLinkPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmAccountLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLinkConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Confirm the previewed account link */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    unlinkAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountLinkPassword"];
+            };
+        };
+        responses: {
+            /** @description Remove the account link and revoke Web sessions */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionSetCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     startTelegramLoginChallenge: {
         parameters: {
             query?: never;
@@ -2099,6 +3682,174 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    listSessions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_id?: components["schemas"]["ActiveSessionId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of active sessions ordered by descending ID. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveSessions"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    revokeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: components["schemas"]["ActiveSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Session revoked. Revoking the current session also clears the cookie. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionClearCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    revokeOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Other sessions revoked. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    revokeAllSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All sessions revoked and the current session cookie cleared. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionClearCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportPersonalData: {
+        parameters: {
+            query?: {
+                section?: components["schemas"]["PrivacySection"];
+                /** @description The previous page's next_after cursor. Not used for profile. */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A bounded JSON attachment. A null cursor indicates the last page. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    /** @description attachment with the server-selected Brenvio section filename. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyExportPage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    erasePersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivacyEraseConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Erasure confirmed. All sessions are revoked and the current session and attempt cookies are cleared. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Set-Cookie": components["headers"]["SessionClearCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description The account requires separate review before erasure. */
+            409: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -2150,6 +3901,69 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Existing legacy history identifier (`g:`/`w:`/`t:`/`r:`/`l:`/`c:` prefixes). */
+                public_id: components["parameters"]["LegacyPublicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved conversation turns in chronological order. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramArchiveConversation"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveDiscussion: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Existing legacy history identifier (`g:`/`w:`/`t:`/`r:`/`l:`/`c:` prefixes). */
+                public_id: components["parameters"]["LegacyPublicId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A bounded page of saved questions and replies in chronological order. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveDiscussion"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["InvalidRequest"];
             503: components["responses"]["Unavailable"];
@@ -2167,17 +3981,73 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Item metadata plus an untyped, bounded result (shape to be defined in B11). */
+            /** @description Read an authorized saved result from Telegram */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControlPrivate"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LegacyHistoryItemDetail"];
+                    "application/json": components["schemas"]["ArchiveSavedResult"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_id: string;
+                image_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved private PNG. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramArchiveBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the linked Telegram brand profile */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveTelegramBrand"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
@@ -2203,6 +4073,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A rolling 24-hour total from recorded Workspace requests and provider calls. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -2457,6 +4354,308 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    listDocuments: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                cursor?: components["parameters"]["DocumentCursor"];
+                title?: components["parameters"]["DocumentTitleQuery"];
+            };
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createDocument: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Client-generated UUID that makes a create safe to retry after a lost response. Scoped to the
+                 *     principal. Recommended for every create; without it a retried create can produce a duplicate.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentCreate"];
+            };
+        };
+        responses: {
+            /** @description Idempotent replay. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            /** @description Document created. */
+            201: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    saveDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentSave"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteDocument: {
+        parameters: {
+            query: {
+                expected_version: components["parameters"]["ExpectedDocumentVersion"];
+            };
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document deleted. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listDocumentVersions: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                before?: components["parameters"]["BeforeDocumentVersion"];
+            };
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revision"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    restoreDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+                version: components["parameters"]["DocumentVersionPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentRestore"];
+            };
+        };
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Document"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exportDocument: {
+        parameters: {
+            query?: {
+                format?: "markdown" | "docx" | "pdf";
+            };
+            header?: never;
+            path: {
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                    "application/pdf": string;
+                    "text/markdown": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listThreads: {
         parameters: {
             query?: {
@@ -2584,7 +4783,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Removed from the project (idempotent for the author/owner until purge). */
+            /** @description Removed from the project. Repeated removal by an authorized caller returns 204. */
             204: {
                 headers: {
                     "Cache-Control": components["headers"]["CacheControlPrivate"];
@@ -2595,6 +4794,304 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    renameThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadRename"];
+            };
+        };
+        responses: {
+            /** @description The updated thread. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current status for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setTelegramShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current status for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeTelegramShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Telegram share is removed. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramOriginEligibility: {
+        parameters: {
+            query: {
+                source_public_id: components["schemas"]["TelegramConversationPublicId"];
+            };
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The authorized result. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramOriginEligibility"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    attachTelegramOrigin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelegramOriginAttach"];
+            };
+        };
+        responses: {
+            /** @description The authorized result. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramOriginAttachment"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramOriginHistory: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before_id?: number;
+            };
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The authorized result. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramOriginHistory"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current write consent for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current write consent for the linked Telegram identity. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelegramShareState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeTelegramContinuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Telegram write consent is revoked. Read sharing can remain active. */
+            204: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
             503: components["responses"]["Unavailable"];
         };
     };
@@ -2810,6 +5307,33 @@ export interface operations {
             };
         };
     };
+    getMessageImageArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+                artifact_id: components["schemas"]["ImageArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved PNG. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getMentorExplanation: {
         parameters: {
             query?: never;
@@ -2832,6 +5356,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
@@ -2889,6 +5414,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["InvalidRequest"];

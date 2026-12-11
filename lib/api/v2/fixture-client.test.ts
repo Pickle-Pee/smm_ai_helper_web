@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_IDS, fixtures } from "./fixtures";
 import { FixtureWebApiV2Client } from "./fixture-client";
@@ -114,7 +115,7 @@ describe("threads, history and snapshots", () => {
 
   it("Idempotency-Key on createThread replays the same thread and rejects a changed payload", async () => {
     const api = new FixtureWebApiV2Client();
-    const key = "5f0b8a3e-2d7c-4a1b-9e3f-6c5d4b3a2f10";
+    const key = randomUUID();
     const a = await api.createThread(FIXTURE_IDS.projectId, { kind: "copilot", title: "A" }, { idempotencyKey: key });
     const b = await api.createThread(FIXTURE_IDS.projectId, { kind: "copilot", title: "A" }, { idempotencyKey: key });
     expect(b.id).toBe(a.id);
@@ -126,6 +127,18 @@ describe("threads, history and snapshots", () => {
     const page = await api.listThreadMessages(FIXTURE_IDS.strategyThreadId);
     expect(page).toEqual(fixtures.responses.threadMessagesReopen());
     expect(api.stats).toEqual({ submitCalls: 0, simulatedCoreAdmissions: 0, recoveryReads: 0, pollReads: 0 });
+  });
+
+  it("returns the latest page by default and supports exclusive sequence cursors", async () => {
+    const api = new FixtureWebApiV2Client();
+    const id = FIXTURE_IDS.strategyThreadId;
+    const all = await api.listThreadMessages(id);
+    const [first, last] = all.items;
+    const latest = await api.listThreadMessages(id, { limit: 1 });
+    expect(latest).toMatchObject({ items: [last], prev_before_seq: last.seq });
+    expect(await api.listThreadMessages(id, { before_seq: last.seq })).toMatchObject({ items: [first], prev_before_seq: null });
+    expect(await api.listThreadMessages(id, { after_seq: first.seq })).toMatchObject({ items: [last] });
+    await expect(api.listThreadMessages(id, { before_seq: last.seq, after_seq: first.seq })).rejects.toMatchObject({ status: 422 });
   });
 
   it("snapshot read failures map to distinct codes", async () => {

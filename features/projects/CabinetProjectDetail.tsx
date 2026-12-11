@@ -10,6 +10,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/Form";
 import { Page, PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { useCabinetSession } from "@/features/account/CabinetSession";
+import { documentHref } from "@/features/documents/routes";
+import { DOCUMENTS_UI_ENABLED } from "@/lib/cabinet-mode";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import { PROJECT_ROLE_LABEL } from "@/lib/api/v2/presenters";
 import type { Project, ProjectBrand, ProjectBrandPatch, ProjectPatch } from "@/lib/api/v2/types";
@@ -38,7 +40,7 @@ export function CabinetProjectDetail({ projectId }: { projectId: string }) {
 }
 
 function ProjectEditor({ initialProject, initialBrand, reload }: { initialProject: Project; initialBrand: ProjectBrand; reload: () => void }) {
-  const { api } = useCabinetSession();
+  const { api, me } = useCabinetSession();
   const { memberships, reloadProjects } = useCabinetProjects();
   const [project, setProject] = useState(initialProject);
   const [brand, setBrand] = useState(initialBrand);
@@ -82,7 +84,10 @@ function ProjectEditor({ initialProject, initialBrand, reload }: { initialProjec
     <Page>
       <ButtonLink href="/projects" variant="ghost">К проектам</ButtonLink>
       <PageHeader title={project.name} description={[org?.organization.name, PROJECT_ROLE_LABEL[project.role]].filter(Boolean).join(" · ")}
-        actions={<Badge tone={statusTone[project.status]}>{projectStatusLabel[project.status]}</Badge>} />
+        actions={<>
+          <Badge tone={statusTone[project.status]}>{projectStatusLabel[project.status]}</Badge>
+          {DOCUMENTS_UI_ENABLED && me.features.documents && <ButtonLink size="sm" href={documentHref(project.id)}>Документы проекта</ButtonLink>}
+        </>} />
       {error && <Card padded><p role="alert">{error}</p>{refreshRequired && <Button onClick={() => { reloadProjects(); reload(); }}>Обновить данные и сбросить черновик</Button>}</Card>}
       {message && <p role="status">{message}</p>}
       <Card padded>
@@ -128,7 +133,7 @@ function ProjectForm({ project, disabled, onSave }: { project: Project; disabled
   const changed = (name.trim() && name.trim() !== project.name) || status !== project.status;
 
   return (
-    <form className={styles.form} onSubmit={(event) => {
+    <form method="post" className={styles.form} onSubmit={(event) => {
       event.preventDefault();
       if (disabled || !name.trim() || !changed) return;
       const body: ProjectPatch = { expected_version: project.version };
@@ -198,7 +203,7 @@ function BrandForm({ brand, disabled, onSave }: { brand: ProjectBrand; disabled:
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} onChange={() => { setDirty(true); setValidation(""); }}>
+    <form method="post" className={styles.form} onSubmit={submit} onChange={() => { setDirty(true); setValidation(""); }}>
       {BRAND_TEXT.map(({ key, label, max }) => (
         <Field key={key} label={label}>
           {(control) => key === "brand_name"

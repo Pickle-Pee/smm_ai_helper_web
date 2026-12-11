@@ -1,11 +1,9 @@
 name: Deploy preview
 
-# Production deploys run only from `main` (after review and merge) or manually.
+# Production operations require a manual dispatch from main.
 # Disabled until the repository variable DEPLOY_ENABLED is "true" and secrets are configured
 # (see docs/operations.md, "CI/CD setup").
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       action:
@@ -17,9 +15,14 @@ on:
         description: Tag for rollback (empty = previous release)
         type: string
         required: false
+      release_sha:
+        description: Full SHA of the accepted main commit (required for deploy)
+        type: string
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: deploy-production
@@ -29,6 +32,13 @@ env:
   SITE_URL: ${{ vars.SITE_URL || 'https://app.24rubridge.ru' }}
   DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
   CABINET_ENABLED: ${{ vars.CABINET_ENABLED == 'true' && 'true' || 'false' }}
+  EMAIL_AUTH_UI_ENABLED: ${{ vars.EMAIL_AUTH_UI_ENABLED == 'true' && 'true' || 'false' }}
+  DOCUMENTS_UI_ENABLED: ${{ vars.DOCUMENTS_UI_ENABLED == 'true' && 'true' || 'false' }}
+  WORKSPACE_UI_ENABLED: ${{ vars.WORKSPACE_UI_ENABLED == 'true' && 'true' || 'false' }}
+  WORKSPACE_IMAGES_UI_ENABLED: ${{ vars.WORKSPACE_IMAGES_UI_ENABLED == 'true' && 'true' || 'false' }}
+  ACCOUNT_LINK_UI_ENABLED: ${{ vars.ACCOUNT_LINK_UI_ENABLED == 'true' && 'true' || 'false' }}
+  EMAIL_ATTACHMENT_UI_ENABLED: ${{ vars.EMAIL_ATTACHMENT_UI_ENABLED == 'true' && 'true' || 'false' }}
+  PRIVACY_UI_ENABLED: ${{ vars.PRIVACY_UI_ENABLED == 'true' && 'true' || 'false' }}
 
 jobs:
   deploy:
@@ -39,7 +49,30 @@ jobs:
       name: production
       url: ${{ vars.SITE_URL || 'https://app.24rubridge.ru' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify the accepted revision and its CI
+        if: inputs.action == 'deploy'
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$CABINET_ENABLED" != true ]]; then
+            echo 'Production deploy requires the authenticated cabinet build.' >&2
+            exit 1
+          fi
+          if [[ ! "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ || "$RELEASE_SHA" != "$GITHUB_SHA" ]]; then
+            echo 'release_sha must equal the full SHA checked out from main' >&2
+            exit 1
+          fi
+          result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow frontend.yml \
+            --branch main --event push --commit "$RELEASE_SHA" --limit 1 \
+            --json headSha,status,conclusion \
+            --jq '.[0] | select(.status == "completed" and .conclusion == "success") | .headSha')
+          if [[ "$result" != "$RELEASE_SHA" ]]; then
+            echo 'Frontend checks must succeed on this exact main revision' >&2
+            exit 1
+          fi
 
       - name: Configure SSH
         env:
@@ -54,50 +87,84 @@ jobs:
           printf 'Host target\n  HostName %s\n  Port %s\n  User brenvio-deploy\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n' "$HOST" "$DEPLOY_PORT" > ~/.ssh/config
 
       - name: Status / rollback
-        if: github.event_name == 'workflow_dispatch' && inputs.action != 'deploy'
+        if: inputs.action != 'deploy'
+        env:
+          ACTION: ${{ inputs.action }}
+          ROLLBACK_TAG: ${{ inputs.rollback_tag }}
         run: |
-          if [ "${{ inputs.action }}" = rollback ]; then ssh target "rollback ${{ inputs.rollback_tag }}"; fi
+          if [[ "$ACTION" == rollback ]]; then
+            if [[ -z "$ROLLBACK_TAG" ]]; then
+              ssh target rollback
+            elif [[ "$ROLLBACK_TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+              ssh target "rollback $ROLLBACK_TAG"
+            else
+              echo 'Invalid rollback tag' >&2
+              exit 1
+            fi
+          fi
           ssh target status
 
       # ---- deploy path ----
-      - uses: actions/setup-node@v4
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+      - name: Check deploy host supports guarded rollback
+        if: inputs.action == 'deploy'
+        run: |
+          status=$(ssh target status)
+          grep -Fxq 'rollback-current: supported' <<< "$status"
+          grep -Fxq 'rollback-current: forwarded' <<< "$status"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: inputs.action == 'deploy'
         with:
           node-version: '22'
           cache: npm
       - name: Checks
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         run: npm ci --no-audit --no-fund && npm run lint && npm test
-      - uses: docker/setup-buildx-action@v3
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        if: inputs.action == 'deploy'
       - name: Build image
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         id: build
         run: |
-          TAG="${GITHUB_SHA::12}"
+          TAG="${GITHUB_SHA::12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           docker buildx build --load -t "brenvio-web:$TAG" \
-            --build-arg SITE_URL="$SITE_URL" --build-arg APP_VERSION="$TAG" --build-arg CABINET_ENABLED="$CABINET_ENABLED" .
+            --build-arg SITE_URL="$SITE_URL" --build-arg APP_VERSION="$GITHUB_SHA" \
+            --build-arg CABINET_ENABLED="$CABINET_ENABLED" \
+            --build-arg DOCUMENTS_UI_ENABLED="$DOCUMENTS_UI_ENABLED" \
+            --build-arg WORKSPACE_UI_ENABLED="$WORKSPACE_UI_ENABLED" \
+            --build-arg WORKSPACE_IMAGES_UI_ENABLED="$WORKSPACE_IMAGES_UI_ENABLED" \
+            --build-arg EMAIL_AUTH_UI_ENABLED="$EMAIL_AUTH_UI_ENABLED" \
+            --build-arg ACCOUNT_LINK_UI_ENABLED="$ACCOUNT_LINK_UI_ENABLED" \
+            --build-arg EMAIL_ATTACHMENT_UI_ENABLED="$EMAIL_ATTACHMENT_UI_ENABLED" \
+            --build-arg PRIVACY_UI_ENABLED="$PRIVACY_UI_ENABLED" .
       - name: Pre-deploy smoke test (local container)
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         run: |
           docker run -d --name web -p 127.0.0.1:3100:3000 --init --read-only --tmpfs /tmp \
             --tmpfs /app/.next/cache:uid=1001,gid=1001 --cap-drop ALL "brenvio-web:${{ steps.build.outputs.tag }}"
           for i in $(seq 1 40); do [ "$(docker inspect -f '{{.State.Health.Status}}' web)" = healthy ] && break; sleep 3; done
-          bash scripts/smoke.sh http://127.0.0.1:3100 "${{ steps.build.outputs.tag }}"
+          bash scripts/smoke.sh http://127.0.0.1:3100 "$GITHUB_SHA"
           docker rm -f web
       - name: Ship image and deploy
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         id: ship
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          current_main=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$current_main" != "$GITHUB_SHA" ]]; then
+            echo 'main changed after the workflow was dispatched' >&2
+            exit 1
+          fi
           docker save "brenvio-web:${{ steps.build.outputs.tag }}" | gzip -1 | ssh target "deploy ${{ steps.build.outputs.tag }}"
       - name: Public smoke test
-        if: github.event_name == 'push' || inputs.action == 'deploy'
+        if: inputs.action == 'deploy'
         run: |
           sleep 5
-          bash scripts/smoke.sh "$SITE_URL" "${{ steps.build.outputs.tag }}"
+          bash scripts/smoke.sh "$SITE_URL" "$GITHUB_SHA"
       # The server already rolls back by itself when the new container is unhealthy;
       # this covers a healthy container that fails the public smoke test.
       - name: Roll back on failed public smoke test
         if: failure() && steps.ship.outcome == 'success'
-        run: ssh target rollback || true
+        run: ssh target "rollback-current ${{ steps.build.outputs.tag }}"
