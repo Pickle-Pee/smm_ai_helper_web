@@ -18,7 +18,7 @@ function NavLink({ item, pathname }: { item: NavItem; pathname: string }) {
   const active = isActive(pathname, item.href);
   const Icon = item.icon;
   return (
-    <Link href={item.href} className={cx(styles.navLink, active && styles.navLinkActive)} aria-current={active ? "page" : undefined}>
+    <Link href={item.href} aria-label={item.label} className={cx(styles.navLink, active && styles.navLinkActive)} aria-current={active ? "page" : undefined}>
       <Icon size={19} strokeWidth={1.85} aria-hidden />
       <span className={styles.navLabel}>{item.label}</span>
       <span className={styles.navTooltip} aria-hidden>
@@ -55,7 +55,7 @@ export function SidebarFrame({ demo, projects, status, selectedProjectId, worksp
         </Link>
       </div>
 
-      {demo && <Link href="/workspace?new=1" className={styles.newRequest}>
+      {demo && <Link href="/workspace?new=1" aria-label="Новый запрос" className={styles.newRequest}>
         <Plus size={18} strokeWidth={2.2} aria-hidden />
         <span className={styles.navLabel}>Новый запрос</span>
         <span className={styles.navTooltip} aria-hidden>
