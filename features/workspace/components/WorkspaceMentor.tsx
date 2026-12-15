@@ -99,7 +99,7 @@ export function WorkspaceMentor({ api, messageId, principal }: {
         await store({ expected: current, next: { ...current, state: "rejected" } });
         setRejectedDraft(question.trim());
       } else if (draft !== undefined && (["getCsrfToken", "getMe"].includes(failure.operation) ||
-          (failure.kind === "http" && failure.code && ["csrf_failed", "forbidden", "invalid_request",
+          (failure.kind === "http" && failure.code && ["csrf_failed", "forbidden", "feature_disabled", "invalid_request",
             "mentor_not_applicable", "rate_limited", "quota_exceeded"].includes(failure.code)))) {
         await store({ expected: current, next: { ...current, state: "settled" } });
         setError(failure.operation !== "askMentorQuestion" ? "Не удалось подготовить отправку. Вопрос не отправлен."

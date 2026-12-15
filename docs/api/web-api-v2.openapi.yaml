@@ -2861,7 +2861,7 @@ paths:
       x-availability: internal-beta
       x-min-role: author
       x-delegates-to: CaseMentorService.question (proposed owner-id variant B3b)
-      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden], '404': [not_found], '409': [request_conflict, mentor_not_applicable], '422': [invalid_request], '429': [rate_limited, quota_exceeded], '500': [mentor_answer_rejected], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [request_conflict, mentor_not_applicable], '422': [invalid_request], '429': [rate_limited, quota_exceeded], '500': [mentor_answer_rejected], '503': [temporarily_unavailable]}
       security:
         - sessionCookie: []
           csrfHeader: []

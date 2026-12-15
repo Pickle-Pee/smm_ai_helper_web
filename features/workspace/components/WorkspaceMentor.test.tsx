@@ -8,6 +8,7 @@ import explanation from "@/docs/api/fixtures/responses/mentor-explanation.200.js
 import history from "@/docs/api/fixtures/responses/mentor-history.200.json";
 import answer from "@/docs/api/fixtures/responses/mentor-answer.200.json";
 import rejected from "@/docs/api/fixtures/errors/mentor-answer-rejected.500.json";
+import disabled from "@/docs/api/fixtures/errors/feature-disabled.403.json";
 import quota from "@/docs/api/fixtures/errors/quota-exceeded.429.json";
 import unknown from "@/docs/api/fixtures/errors/temporarily-unavailable.503.json";
 import { WebApiV2Client } from "@/lib/api/v2/http-client";
@@ -84,8 +85,8 @@ describe("Workspace Mentor", () => {
     expect(new Headers(fetch.mock.calls.find(([, init]) => init.method === "POST")![1].headers).get("X-CSRF-Token")).toBe(csrf.csrf_token);
   });
 
-  it("keeps pre-admission denial editable", async () => {
-    const { submitted } = setup(() => json(quota, 429));
+  it.each([[quota, 429], [disabled, 403]] as const)("keeps pre-admission denial editable ($code)", async (body, status) => {
+    const { submitted } = setup(() => json(body, status));
     const input = await submit();
     await screen.findByText(/Вопрос не принят/);
     expect(input.value).toBe(draft);
@@ -123,6 +124,17 @@ describe("Workspace Mentor", () => {
     await screen.findByText(/не прошёл проверку/);
     expect(submitted).toHaveLength(1);
     expect(reads).toEqual(Array(3).fill(`/api/v2/messages/${messageId}/mentor/questions/${submitted[0].request_key}`));
+  });
+
+  it("does not mistake a denied GET for a pre-admission denial", async () => {
+    const { submitted } = setup(() => json(unknown, 503), () => json(disabled, 403));
+    const input = await submit();
+    await screen.findByText(/пока не подтверждён/);
+    fireEvent.click(check());
+    await screen.findByText(/пока не подтверждён/);
+    expect(input.readOnly).toBe(true);
+    expect(send().disabled).toBe(true);
+    expect(submitted).toHaveLength(1);
   });
 
   it("recovers a matching durable answer using one GET without resubmitting", async () => {

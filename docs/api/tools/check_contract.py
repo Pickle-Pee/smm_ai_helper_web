@@ -216,6 +216,8 @@ for operation, method in (("getMentorQuestion", "get"), ("askMentorQuestion", "p
           and rejection["content"]["application/json"]["schema"]["$ref"] == "#/components/schemas/MentorRejection")
     check(f"{operation} saved answer", op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
           == "#/components/schemas/MentorAnswerResult")
+check("Mentor POST may be refused before admission",
+      "feature_disabled" in ops_by_id["askMentorQuestion"][2]["x-error-codes"]["403"])
 check("Mentor status is a pure read", "requestBody" not in ops_by_id["getMentorQuestion"][2])
 for kind in ("history", "explanation", "answer"):
     check(f"Mentor {kind} is scoped to the assistant message",
