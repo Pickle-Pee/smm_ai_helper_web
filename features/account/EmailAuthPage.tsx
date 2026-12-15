@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Logo } from "@/components/brand/Logo";
+import { notifySessionChange } from "./sessionRefresh";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Form";
@@ -90,7 +91,10 @@ export function EmailAuthPage({ mode, startWithResend = false, sessionEnded = fa
         else await api.registerEmail(body);
       }
       if (mode === "forgot") await api.requestEmailPasswordReset({ email });
-      if (mode === "reset" && proofToken) await api.resetEmailPassword({ token: proofToken, password });
+      if (mode === "reset" && proofToken) {
+        await api.resetEmailPassword({ token: proofToken, password });
+        notifySessionChange();
+      }
       if (mode === "login" || mode === "verify") {
         const session = mode === "login"
           ? await api.loginWithEmail({ email, password })
