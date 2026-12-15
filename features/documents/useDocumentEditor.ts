@@ -26,7 +26,7 @@ type State = {
   document: Document;
   fields: DocumentFields;
   draftVersion: number;
-  phase: "idle" | "saving" | "error" | "conflict" | "restoring" | "deleting";
+  phase: "idle" | "saving" | "error" | "conflict" | "checking" | "restoring" | "deleting";
   storageFailed?: boolean;
   error?: string;
 };
@@ -137,6 +137,30 @@ export function useDocumentEditor(api: DocumentApi, initial: Document, userId: n
     set({ ...value, fields: keepDraft ? value.fields : fieldsOf(value.document), draftVersion: value.document.version, phase: "idle" });
   }
 
+  const restoreTarget = useRef<number | null>(null);
+  async function checkRestore() {
+    const attempt = current.current;
+    if (attempt.phase !== "checking") return;
+    set({ ...attempt, phase: "restoring" });
+    try {
+      const latest = assertDocumentScope(await api.getDocument(initial.id), initial.id, initial.project_id, initial.org_id);
+      if (latest.version < attempt.document.version || !Number.isSafeInteger(latest.version)) throw new Error("Invalid document version");
+      if (latest.version === attempt.document.version + 1 && restoreTarget.current !== null) {
+        const revision = await api.getDocumentVersion(initial.id, latest.version);
+        if (revision.version === latest.version && revision.restored_from === restoreTarget.current && sameFields(revision, latest)) {
+          set({ document: latest, fields: fieldsOf(latest), draftVersion: latest.version, phase: "idle" });
+          if (mounted.current) onSaved(latest);
+          return;
+        }
+      }
+      set({ document: latest, fields: fieldsOf(latest), draftVersion: latest.version, phase: "error",
+        error: "Загружена версия " + latest.version + ". Проверьте историю изменений перед восстановлением." });
+      if (mounted.current) onSaved(latest);
+    } catch {
+      set({ ...attempt, phase: "checking" });
+    }
+  }
+
   async function mutate(phase: "restoring" | "deleting", action: () => Promise<Document | void>, onRemove?: () => void) {
     const attempt = current.current;
     if ((attempt.phase !== "idle" && attempt.phase !== "error") ||
@@ -145,6 +169,9 @@ export function useDocumentEditor(api: DocumentApi, initial: Document, userId: n
     try {
       const updated = await action();
       if (!mounted.current) return false;
+      if (phase === "restoring" && (!updated || updated.version !== attempt.document.version + 1)) {
+        throw new Error("Unexpected restore response");
+      }
       if (updated) {
         assertDocumentScope(updated, initial.id, initial.project_id, initial.org_id);
         set({ document: updated, fields: fieldsOf(updated), draftVersion: updated.version, phase: "idle" });
@@ -155,6 +182,13 @@ export function useDocumentEditor(api: DocumentApi, initial: Document, userId: n
       }
       return true;
     } catch (error) {
+      if (phase === "restoring" && (!isWebApiError(error) || error.outcomeUnknown || (error.status ?? 0) >= 500 || error.code === "stale_document")) {
+        if (!mounted.current) return false;
+        if (isWebApiError(error) && error.code === "stale_document") restoreTarget.current = null;
+        set({ ...attempt, phase: "checking" });
+        await checkRestore();
+        return false;
+      }
       if (isWebApiError(error) && (error.code === "stale_document" || error.outcomeUnknown)) {
         try {
           const latest = assertDocumentScope(await api.getDocument(initial.id), initial.id, initial.project_id, initial.org_id);
@@ -188,8 +222,11 @@ export function useDocumentEditor(api: DocumentApi, initial: Document, userId: n
 
   return {
     ...state, dirty, canSave,
-    update, save, resolveConflict, applySuggestion,
-    restore: (version: number) => mutate("restoring", () => api.restoreDocumentVersion(initial.id, version, current.current.document.version)),
+    update, save, resolveConflict, applySuggestion, checkRestore,
+    restore: (version: number) => mutate("restoring", () => {
+      restoreTarget.current = version;
+      return api.restoreDocumentVersion(initial.id, version, current.current.document.version);
+    }),
     remove: (onRemove: () => void) => mutate("deleting", () => api.deleteDocument(initial.id, current.current.document.version), onRemove),
   };
 }

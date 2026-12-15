@@ -62,7 +62,7 @@ export function DocumentEditor({ api, initial, userId, aiEnabled = false, sugges
   const input = useRef<HTMLTextAreaElement>(null);
   const exportRequest = useRef<AbortController | null>(null);
   useEffect(() => () => exportRequest.current?.abort(), []);
-  const mutating = phase === "restoring" || phase === "deleting";
+  const mutating = phase === "checking" || phase === "restoring" || phase === "deleting";
   const actionsBlocked = dirty || phase === "saving" || mutating || phase === "conflict";
   const editing = document.can_edit && !mutating;
   const titleInvalid = !validDocumentFields({ title: fields.title, markdown: "" });
@@ -107,6 +107,7 @@ export function DocumentEditor({ api, initial, userId, aiEnabled = false, sugges
       <div>
         <h2>{document.title}</h2>
         <p className={styles.muted} role="status">{phase === "saving" ? "Сохраняем изменения…"
+          : phase === "checking" ? "Восстановление не подтверждено"
           : phase === "restoring" ? "Восстанавливаем версию…"
           : phase === "deleting" ? "Удаляем документ…"
           : phase === "conflict" ? "Обнаружена более новая версия"
@@ -120,6 +121,10 @@ export function DocumentEditor({ api, initial, userId, aiEnabled = false, sugges
         {document.can_edit && <Button size="sm" variant="primary" icon={Save} disabled={!editor.canSave} onClick={() => void editor.save()}>Сохранить</Button>}
       </div>
     </header>
+    {phase === "checking" && <div>
+      <p role="alert">Ответ не получен. Проверьте версию на сервере перед дальнейшими изменениями.</p>
+      <Button onClick={() => void editor.checkRestore()}>Проверить версию</Button>
+    </div>}
     {editor.error && phase === "error" && <p role="alert" className={styles.error}>{editor.error}</p>}
     {storageFailed && <p role="alert" className={styles.error}>Браузер не смог сохранить резервный черновик. Сохраните изменения перед переходом.</p>}
     {phase === "conflict" && <div className={styles.conflict}>
@@ -176,8 +181,11 @@ export function DocumentEditor({ api, initial, userId, aiEnabled = false, sugges
       {document.can_edit && <Button size="sm" variant="ghost" icon={Trash2} disabled={actionsBlocked} onClick={() => setDeleteOpen(true)}>Удалить</Button>}
     </footer>
     {exportError && <p role="alert" className={styles.error}>{exportError}</p>}
-    {historyOpen && <DocumentHistory api={api} document={document} blocked={actionsBlocked} onClose={() => setHistoryOpen(false)}
-      onRestore={async (version) => { if (await editor.restore(version)) setHistoryOpen(false); }} />}
+    {historyOpen && phase === "restoring" && <Dialog open title="История версий" onClose={() => setHistoryOpen(false)}>
+      <p role="status">Восстанавливаем версию…</p>
+    </Dialog>}
+    {historyOpen && phase !== "restoring" && <DocumentHistory api={api} document={document} blocked={actionsBlocked} onClose={() => setHistoryOpen(false)}
+      onRestore={async (version) => { await editor.restore(version); setHistoryOpen(false); }} />}
     <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Удалить документ?"
       description="Документ исчезнет из списка проекта."
       footer={<>
