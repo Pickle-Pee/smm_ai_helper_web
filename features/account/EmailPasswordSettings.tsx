@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { notifySessionChange } from "./sessionRefresh";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Field, Input } from "@/components/ui/Form";
@@ -36,6 +37,7 @@ export function EmailPasswordSettings() {
         current_password: currentPassword,
         new_password: newPassword,
       });
+      notifySessionChange();
       setSuccess(true);
     } catch (reason) {
       if (isWebApiError(reason) && reason.code === "forbidden") {

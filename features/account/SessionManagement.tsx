@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { notifySessionChange } from "./sessionRefresh";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Dialog } from "@/components/ui/Dialog";
@@ -14,7 +15,7 @@ import styles from "./Settings.module.css";
 type Revoke = { kind: "single"; session: Schemas["ActiveSession"] } | { kind: "others" } | { kind: "all" };
 
 export function SessionManagement() {
-  const { api, completeLogout } = useCabinetSession();
+  const { api, me, completeLogout } = useCabinetSession();
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
   const load = useCallback((signal: AbortSignal) => api.listSessions({ before_id: cursor }, { signal }), [api, cursor]);
@@ -24,6 +25,16 @@ export function SessionManagement() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const pending = useRef(false);
+
+  // A new verified /me may represent a rotated session or a remote revocation.
+  const verified = useRef(me);
+  useEffect(() => {
+    if (verified.current === me) return;
+    verified.current = me;
+    setCursors([]);
+    if (!pending.current) setAction(undefined);
+    reload();
+  }, [me, reload]);
 
   async function revoke() {
     if (!action || pending.current) return;
@@ -40,6 +51,7 @@ export function SessionManagement() {
         return;
       }
       setCursors([]);
+      notifySessionChange();
       setNotice(action.kind === "others" ? "Другие сессии завершены." : "Сессия завершена.");
       reload();
     } catch (reason) {
