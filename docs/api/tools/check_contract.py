@@ -205,6 +205,22 @@ listed = {f["file"] for f in index["fixtures"]}
 on_disk = {p.relative_to(FIX).as_posix() for p in FIX.rglob("*.json") if p.name != "index.json"}
 check("index.json lists exactly the fixture files on disk", listed == on_disk, listed ^ on_disk)
 ops_by_id = {op["operationId"]: (p, m, op) for p, m, op in operations()}
+check("Mentor rejection cannot be retried", catalog["mentor_answer_rejected"]["retry"] == "never")
+for operation, method in (("getMentorQuestion", "get"), ("askMentorQuestion", "post")):
+    path, verb, op = ops_by_id[operation]
+    check(f"{operation} verb and key path", verb == method and
+          path == "/v2/messages/{message_id}/mentor/questions" + ("/{request_key}" if method == "get" else ""))
+    rejection = deref(op["responses"]["500"])
+    check(f"{operation} terminal rejection only", op["x-error-codes"]["500"] == ["mentor_answer_rejected"]
+          and "Retry-After" not in rejection["headers"]
+          and rejection["content"]["application/json"]["schema"]["$ref"] == "#/components/schemas/MentorRejection")
+    check(f"{operation} saved answer", op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+          == "#/components/schemas/MentorAnswerResult")
+check("Mentor status is a pure read", "requestBody" not in ops_by_id["getMentorQuestion"][2])
+for kind in ("history", "explanation", "answer"):
+    check(f"Mentor {kind} is scoped to the assistant message",
+          load_json(f"responses/mentor-{kind}.200.json")["message_id"]
+          == load_json("responses/message-strategy-completed.200.json")["assistant_message"]["id"])
 validated = 0
 for f in index["fixtures"]:
     data = load_json(f["file"])

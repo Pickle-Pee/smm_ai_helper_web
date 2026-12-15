@@ -8,12 +8,18 @@ import { isWebApiError } from "@/lib/api/v2/errors";
 import { presentError } from "@/lib/api/v2/presenters";
 import { createRequestKey } from "@/lib/api/v2/request-key";
 import type { Schemas } from "@/lib/api/v2/types";
+import { mentorReceipt, type MentorReceipt, type PendingStorePrincipal } from "@/lib/api/v2/pending-store-idb";
 import { ResultMarkdown } from "./ResultMarkdown";
 import styles from "./RequestState.module.css";
 
-type MentorApi = Pick<CabinetApi, "getMentorExplanation" | "createMentorExplanation" | "listMentorQuestions" | "askMentorQuestion">;
+class ReceiptUnavailable extends Error {}
 
-export function WorkspaceMentor({ api, messageId }: { api: MentorApi; messageId: string }) {
+type MentorApi = Pick<CabinetApi, "getMentorExplanation" | "createMentorExplanation" | "listMentorQuestions" | "askMentorQuestion" | "getMentorQuestion">;
+
+export function WorkspaceMentor({ api, messageId, principal }: {
+  api: MentorApi; messageId: string; principal: PendingStorePrincipal;
+}) {
+  const scope = { ...principal, messageId };
   const fieldId = useId();
   const active = useRef(false);
   const [open, setOpen] = useState(false);
@@ -22,7 +28,23 @@ export function WorkspaceMentor({ api, messageId }: { api: MentorApi; messageId:
   const [history, setHistory] = useState<Schemas["MentorHistoryResult"]>();
   const [explanation, setExplanation] = useState<Schemas["MentorExplanationResult"] | null>();
   const [question, setQuestion] = useState("");
-  const [pending, setPending] = useState<Schemas["MentorQuestion"]>();
+  const [receipt, setReceipt] = useState<MentorReceipt | null>();
+  const [rejectedDraft, setRejectedDraft] = useState("");
+  const pending = receipt?.state === "pending";
+  const rejected = receipt?.state === "rejected";
+  const canSend = history?.can_ask && explanation?.can_ask && receipt !== undefined && !pending &&
+    !!question.trim() && (!rejected || question.trim() !== rejectedDraft);
+
+  async function store(change?: Parameters<typeof mentorReceipt>[1]) {
+    try {
+      const current = await mentorReceipt(scope, change);
+      setReceipt(current);
+      return current;
+    } catch {
+      setReceipt(undefined);
+      throw new ReceiptUnavailable();
+    }
+  }
 
   async function run(action: () => Promise<void>) {
     if (active.current) return;
@@ -32,7 +54,9 @@ export function WorkspaceMentor({ api, messageId }: { api: MentorApi; messageId:
     try {
       await action();
     } catch (failure) {
-      setError(isWebApiError(failure) ? presentError(failure).text : "Не удалось связаться с Mentor.");
+      setError(failure instanceof ReceiptUnavailable
+        ? "Не удалось подтвердить состояние вопроса в этом браузере. Проверьте историю перед отправкой."
+        : isWebApiError(failure) ? presentError(failure).text : "Не удалось связаться с Mentor.");
     } finally {
       setBusy(false);
       active.current = false;
@@ -40,38 +64,67 @@ export function WorkspaceMentor({ api, messageId }: { api: MentorApi; messageId:
   }
 
   async function read() {
+    setReceipt(undefined);
     const saved = await api.getMentorExplanation(messageId).catch((failure) => {
       if (isWebApiError(failure) && failure.code === "mentor_explanation_missing") return null;
       throw failure;
     });
     const turns = await api.listMentorQuestions(messageId);
+    if (turns.message_id !== messageId || (saved && saved.message_id !== messageId)) throw new Error();
     setExplanation(saved);
     setHistory(turns);
-    if (pending && turns.history.turns.some((turn) => turn.request_key === pending.request_key)) {
-      setPending(undefined);
+
+    const current = await store();
+    if (current?.state === "pending") {
+      await resolveQuestion(current, turns.history.run_id);
+    } else if (current?.state === "rejected" && !rejected) {
+      setRejectedDraft(question.trim());
+    } else if (current?.state === "settled" && turns.history.turns.some(
+      (turn) => turn.request_key === current.key && turn.question === question.trim())) {
       setQuestion("");
     }
   }
 
-  async function ask() {
-    const body = pending ?? { request_key: createRequestKey(), question: question.trim() };
-    if (!body.question) return;
-    setPending(body);
+  async function resolveQuestion(current: MentorReceipt, runId: string, draft?: string) {
+    // Only the explicit form submit supplies a draft. Recovery can never POST.
+    let result: Schemas["MentorAnswerResult"];
     try {
-      const { request_key, answer } = await api.askMentorQuestion(messageId, body);
-      setHistory((previous) => previous && {
-        ...previous,
-        history: { ...previous.history, turns: [
-          ...previous.history.turns.filter((turn) => turn.request_key !== request_key),
-          { request_key, question: body.question, answer },
-        ] },
-      });
-      setQuestion("");
-      setPending(undefined);
+      result = draft === undefined
+        ? await api.getMentorQuestion(messageId, current.key)
+        : await api.askMentorQuestion(messageId, { request_key: current.key, question: draft });
     } catch (failure) {
-      if (isWebApiError(failure) && failure.status && failure.status < 500) setPending(undefined);
-      throw failure;
+      if (!isWebApiError(failure)) return;
+      if (failure.kind === "http" && failure.code === "mentor_answer_rejected" &&
+          failure.status === 500 && (failure.operation === "askMentorQuestion" || failure.operation === "getMentorQuestion")) {
+        await store({ expected: current, next: { ...current, state: "rejected" } });
+        setRejectedDraft(question.trim());
+      } else if (draft !== undefined && (["getCsrfToken", "getMe"].includes(failure.operation) ||
+          (failure.kind === "http" && failure.code && ["csrf_failed", "forbidden", "invalid_request",
+            "mentor_not_applicable", "rate_limited", "quota_exceeded"].includes(failure.code)))) {
+        await store({ expected: current, next: { ...current, state: "settled" } });
+        setError(failure.operation !== "askMentorQuestion" ? "Не удалось подготовить отправку. Вопрос не отправлен."
+          : "Вопрос не принят. " + presentError(failure).text);
+      }
+      return;
     }
+    const { request_key, answer } = result;
+    if (answer.run_id !== runId) return;
+    await store({ expected: current, next: { ...current, state: "settled" } });
+    setHistory((previous) => previous && {
+      ...previous,
+      history: { ...previous.history, turns: [
+        ...previous.history.turns.filter((turn) => turn.request_key !== request_key),
+        { request_key, question: answer.question, answer },
+      ] },
+    });
+    if (answer.question === question.trim()) setQuestion("");
+  }
+
+  async function ask() {
+    if (!canSend || !history || receipt === undefined) return;
+    const next: MentorReceipt = { key: createRequestKey(), state: "pending" };
+    await store({ expected: receipt, next });
+    await resolveQuestion(next, history.history.run_id, question.trim());
   }
 
   if (!open) {
@@ -101,21 +154,19 @@ export function WorkspaceMentor({ api, messageId }: { api: MentorApi; messageId:
           <ResultMarkdown text={turn.answer.paragraphs.join("\n\n")} />
         </div>
       ))}
-      {history?.can_ask && explanation && (
-        <form className={styles.mentorForm} onSubmit={(event) => { event.preventDefault(); void run(ask); }}>
+      {history?.can_ask && explanation?.can_ask && (
+        <form className={styles.mentorForm} onSubmit={(event) => { event.preventDefault(); if (canSend) void run(ask); }}>
           <label htmlFor={fieldId}>Вопрос о стратегии</label>
           <Textarea id={fieldId} value={question} onChange={(event) => setQuestion(event.target.value)}
-            maxLength={2000} rows={2} readOnly={busy || !!pending} />
-          <Button size="sm" type="submit" disabled={busy || !question.trim()}>
-            {pending ? "Повторить отправку с тем же ключом" : "Спросить Mentor"}
-          </Button>
-          {pending && !busy && <>
-            <p>Ответ пока не подтверждён. Можно проверить историю или перейти к другому вопросу.</p>
-            <Button size="sm" variant="ghost" onClick={() => { setPending(undefined); setQuestion(""); }}>Другой вопрос</Button>
-          </>}
+            maxLength={2000} rows={2} autoComplete="off" readOnly={busy || pending} />
+          <Button size="sm" type="submit" disabled={busy || !canSend}>Спросить Mentor</Button>
         </form>
       )}
-      {(pending || error) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(read)}>Проверить историю</Button>}
+      {!busy && pending && <p role="status">Ответ пока не подтверждён. Проверка статуса не отправляет вопрос повторно.</p>}
+      {!busy && rejected && <p role="alert">Ответ Mentor получен, но не прошёл проверку. Повторной отправки не будет. Для нового вопроса измените текст.</p>}
+      {(pending || error) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(read)}>
+        {pending ? "Проверить статус" : "Проверить историю"}
+      </Button>}
     </section>
   );
 }

@@ -385,3 +385,47 @@ export async function clearPrincipalRecords(factory: IDBFactory, userId: string,
     db.close();
   }
 }
+
+// No prompts, answers, account IDs or message IDs in the database. Retain the last
+// opaque key even after completion so a stale tab cannot claim the previous state.
+export type MentorReceipt = { key: string; state: "pending" | "rejected" | "settled" };
+export type MentorScope = PendingStorePrincipal & { messageId: string };
+
+export async function mentorReceipt(scope: MentorScope, change?: {
+  expected: MentorReceipt | null;
+  next: MentorReceipt;
+}): Promise<MentorReceipt | null> {
+  const identity = new TextEncoder().encode(scopeOf(scope) + "|m:" + scope.messageId);
+  const digest = await crypto.subtle.digest("SHA-256", identity);
+  const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const open = indexedDB.open("brenvio-mentor", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("receipts");
+  const db = await req(open);
+  try {
+    const tx = db.transaction("receipts", change ? "readwrite" : "readonly");
+    const store = tx.objectStore("receipts");
+    const read = store.get(id);
+    let receipt: MentorReceipt | null = null;
+    read.onsuccess = () => {
+      const row = read.result;
+      if (row !== undefined && (!row || typeof row.key !== "string" || !isRequestKey(row.key) ||
+        !["pending", "rejected", "settled"].includes(row.state))) {
+        tx.abort();
+        return;
+      }
+      receipt = row ?? null;
+      if (!change) return;
+      // Compare and write in the same transaction, including on browsers without Web Locks.
+      if (change.expected?.key !== receipt?.key || change.expected?.state !== receipt?.state) {
+        tx.abort();
+        return;
+      }
+      receipt = change.next;
+      store.put(receipt, id);
+    };
+    await done(tx);
+    return receipt;
+  } finally {
+    db.close();
+  }
+}

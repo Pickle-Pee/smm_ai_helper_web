@@ -127,7 +127,7 @@ handle /api/v2/* {
 | Бренды | `getProjectBrand`, `updateProjectBrand`, `importTelegramBrand` |
 | Треды и сообщения | `listThreads`, `createThread`, `getThread`, `removeThread`, `listThreadMessages`, `submitMessage`, `getRequestByKey`, `getMessage` |
 | AI-результаты | `getMessageResult` |
-| Наставник | `getMentorExplanation`, `createMentorExplanation`, `listMentorQuestions`, `askMentorQuestion` |
+| Наставник | `getMentorExplanation`, `createMentorExplanation`, `listMentorQuestions`, `getMentorQuestion`, `askMentorQuestion` |
 | История Telegram | `listTelegramHistory`, `getTelegramHistoryItem` (deferred) |
 | Веб-чат (future) | `submitChatMessage` |
 
@@ -382,9 +382,15 @@ Telegram-identity; параметров организации или проек
 | 410 | `result_gone` | «результат недоступен»; новый запрос — только по явному действию |
 | 413 / 422 | `payload_too_large`, `invalid_request`, `invalid_confirmation` | исправить запрос |
 | 429 | `rate_limited`, `quota_exceeded` | см. §9.1; лимиты проверяются **до** записи сообщения и обращения к ядру |
+| 500 | `mentor_answer_rejected` | Ответ получен и окончательно отклонён. Повтор запрещён. |
 | 503 | `temporarily_unavailable`, `result_corrupted`, `result_unreadable` | восстановление по ключу / сообщение о сбое |
 
 Все ответы, включая ошибки, приходят с `Cache-Control: private, no-store` (§3.1).
+
+Для Mentor после потери ответа доступна только проверка `GET /v2/messages/{message_id}/mentor/questions/{request_key}`.
+Она возвращает сохранённый ответ или подтверждённое отклонение без генерации. Ошибка чтения, 404, 503 и отсутствие
+в истории не снимают блокировку. Браузер сохраняет ключ и состояние в области пользователя, организации и сообщения.
+Текст остаётся в памяти вкладки. После окончательного отклонения для нового вопроса нужно изменить текст.
 
 ### 9.1 Rate limiting и квоты
 
