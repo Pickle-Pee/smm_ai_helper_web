@@ -212,11 +212,15 @@ it("sends a cabinet image request through the existing coordinator", async () =>
   render(<CabinetWorkspaceControllerProvider controller={controller}>
     <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} imagesEnabled /></ToastProvider>
   </CabinetWorkspaceControllerProvider>);
+  // The image toggle mounts before the thread and its request state have loaded.
+  await screen.findByRole("article", { name: "Стратегия продвижения" });
+  await waitFor(() => expect(controller.getSnapshot().details[threadId].request.phase).toBe("settled"));
   fireEvent.click(await screen.findByRole("checkbox", { name: "Создать изображение" }));
   const input = composer();
   fireEvent.change(input, { target: { value: "А".repeat(4001) } });
   expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(input, { target: { value: "Баннер о графике записи" } });
+  await waitFor(() => expect((sendButton() as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(sendButton());
   await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   expect(submit.mock.calls[0][0]).toBe(threadId);
