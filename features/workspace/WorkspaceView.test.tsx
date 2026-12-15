@@ -6,7 +6,7 @@ import { FIXTURE_IDS, fixtures } from "@/lib/api/v2/fixtures";
 import { WebApiV2Client } from "@/lib/api/v2/http-client";
 import { ToastProvider } from "@/components/ui/Toast";
 import { FixtureWebApiV2Client, type FixtureClientOptions } from "@/lib/api/v2/fixture-client";
-import { MemoryPendingRequestStore, type Sleep } from "@/lib/api/v2/requests";
+import { LocalSubmitGuardError, MemoryPendingRequestStore, type Sleep } from "@/lib/api/v2/requests";
 import { AppTestProviders } from "@/features/testing/AppTestProviders";
 import { useWorkspace } from "./store";
 import { WorkspaceV2Controller } from "./v2/controller";
@@ -178,6 +178,26 @@ it("loads the previous messages without starting a request", async () => {
   } finally {
     history.mockRestore();
   }
+});
+
+it("shows a busy tab refusal over the previous result and preserves the new input", async () => {
+  nav.set("thread=" + FIXTURE_IDS.strategyThreadId);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const controller = new WorkspaceV2Controller({
+    api, organizationId: FIXTURE_IDS.orgId,
+    threadLock: async () => { throw new LocalSubmitGuardError("submission_in_progress"); },
+  });
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+  await screen.findByRole("article", { name: "Стратегия продвижения" });
+  await waitFor(() => expect(controller.getSnapshot().details[FIXTURE_IDS.strategyThreadId].request.phase).toBe("settled"));
+  fireEvent.change(composer(), { target: { value: "Следующий вопрос" } });
+  fireEvent.click(sendButton());
+  expect(await screen.findByText(/Запрос уже отправляется/)).toBeTruthy();
+  expect(composer().value).toBe("Следующий вопрос");
+  expect(submit).not.toHaveBeenCalled();
 });
 
 it("sends a cabinet image request through the existing coordinator", async () => {

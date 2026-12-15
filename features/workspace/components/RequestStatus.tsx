@@ -65,7 +65,7 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
     label = "Запрос не принят";
     tone = "danger";
     text = `${error.text} Ничего не было запущено.`;
-  } else if (phase === "refused" && refusal && !execution) {
+  } else if (phase === "refused" && refusal) {
     label = "Не отправлено";
     tone = "warning";
     text = refusal.text;

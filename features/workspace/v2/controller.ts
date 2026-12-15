@@ -388,6 +388,7 @@ export class WorkspaceV2Controller {
     await this.threadManagement.removeThread(threadId);
     if (this.disposed) return;
     if (threadId === this.openThreadId) this.closeThread();
+    this.refusedDrafts.delete(threadId);
     this.latest.delete(threadId);
     this.threadDtos.delete(threadId);
     this.set((state) => {
@@ -538,7 +539,7 @@ export class WorkspaceV2Controller {
     const message = text.trim();
     if (!message) return;
     const projectId = this.threadDtos.get(threadId)?.project_id;
-    if (!this.canSubmitInProject(projectId)) {
+    if (!this.canSubmitInProject(projectId) || !this.threadDtos.get(threadId)?.permissions.can_submit) {
       this.setRequest(threadId, { refusal: { reason: "not_permitted", text: "Недостаточно прав: роль наблюдателя не может отправлять запросы." } });
       return;
     }
