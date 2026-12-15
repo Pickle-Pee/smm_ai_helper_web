@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { SESSION_CHANNEL, REFRESH_SESSIONS } from "./sessionRefresh";
 import { Button } from "@/components/ui/Button";
 import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
 import { clearDocumentAiIntents } from "@/features/documents/documentAi";
@@ -12,7 +13,7 @@ import styles from "./TelegramLogin.module.css";
 
 type Session = { api: CabinetApi; me: Me; logout: () => Promise<void>; completeLogout: () => void };
 const SessionContext = createContext<Session | null>(null);
-const SESSION_CHANNEL = "brenvio:cabinet-session";
+
 
 export function useCabinetSession() {
   const session = useContext(SessionContext);
@@ -90,12 +91,14 @@ export function CabinetSession({ children }: { children: ReactNode }) {
       if (document.visibilityState === "visible") verify();
     };
     verify();
+    window.addEventListener(REFRESH_SESSIONS, verify);
     window.addEventListener("focus", verify);
     window.addEventListener("pagehide", prepareForHistory);
     window.addEventListener("pageshow", restore);
     document.addEventListener("visibilitychange", checkVisibility);
     return () => {
       controller?.abort();
+      window.removeEventListener(REFRESH_SESSIONS, verify);
       window.removeEventListener("focus", verify);
       window.removeEventListener("pagehide", prepareForHistory);
       window.removeEventListener("pageshow", restore);
@@ -114,6 +117,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     channel.current = broadcast;
     broadcast.onmessage = ({ data }) => {
       if (data === "logout") endSession(false);
+      if (data === REFRESH_SESSIONS) setCheck((value) => value + 1);
     };
     return () => {
       channel.current = null;
