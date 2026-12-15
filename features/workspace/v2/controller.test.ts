@@ -481,7 +481,7 @@ describe("429 limits", () => {
     await controller.start();
     const text = "  Вопрос о спросе  ";
     const id = await newRequest(controller, "quota_exceeded", text);
-    expect(controller.rejectedDraft(id)).toEqual({ text, image: false });
+    expect(controller.rejectedDraft(id)).toMatchObject({ text, image: false, rejectedKey: expect.any(String) });
     expect(controller.rejectedDraft(FIXTURE_IDS.strategyThreadId)).toBeUndefined();
     await controller.submit(id, text, "direct_result");
     expect(controller.rejectedDraft(id)).toBeUndefined();

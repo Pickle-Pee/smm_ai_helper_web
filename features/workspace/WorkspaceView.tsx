@@ -62,7 +62,7 @@ interface PreviewWorkspace {
 }
 
 type AssistantMessageView = Extract<ThreadMessageView, { role: "assistant" }>;
-type CabinetComposerDraft = { text: string; image: boolean; scenario: ScenarioId | null };
+type CabinetComposerDraft = { rejectedKey?: string; text: string; image: boolean; scenario: ScenarioId | null };
 const EMPTY_COMPOSER_DRAFT: CabinetComposerDraft = { text: "", image: false, scenario: null };
 
 export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor, renderDocument, documentEdit, renderThreadShare }: {
@@ -310,7 +310,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
         delete next[composerScope];
         return next;
       });
-      await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image);
+      await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image, projectDraft.rejectedKey);
       return;
     }
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
@@ -514,7 +514,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               disabledReason={disabledReason ?? (tooLong ? "Запрос должен быть не длиннее 12 000 символов."
                 : imageRequest && composerText.trim().length > 4000 ? "Описание изображения должно быть не длиннее 4 000 символов." : undefined)}
               placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для AI…"}
-              note={fixture ? PREVIEW_NOTE : recovered && composerText === recovered.text
+              note={fixture ? PREVIEW_NOTE : recovered && detail?.request.phase !== "refused" && composerText === recovered.text
                 ? "Текст отклонённого запроса восстановлен. Проверьте его и нажмите «Отправить» для повтора." : null}
               toolbar={imagesEnabled && !documentEdit ? (
                 <label className={stateStyles.simBar}>

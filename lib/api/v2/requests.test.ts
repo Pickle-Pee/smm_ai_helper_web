@@ -256,6 +256,15 @@ describe("unresolved outcome fences the thread (review P1)", () => {
     expect(submit).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["getCsrfToken", "getMe"] as const)("offline during %s keeps a retryable draft", async (operation) => {
+    const { api, coordinator, submit, recover } = setup();
+    const thread = await newThread(api);
+    submit.mockRejectedValueOnce(new WebApiError({ kind: "network", operation, status: null, code: null }));
+    expect(await coordinator.submitNew(thread.id, calc)).toMatchObject({ kind: "rejected" });
+    expect(recover).not.toHaveBeenCalled();
+    expect(coordinator.unresolvedRequests(thread.id)).toEqual([]);
+  });
+
   it.each([401, 403, 409, 422, 429])("HTTP %s at admission is a single explicit rejection", async (status) => {
     const { api, coordinator, submit, recover } = setup();
     const thread = await newThread(api);
