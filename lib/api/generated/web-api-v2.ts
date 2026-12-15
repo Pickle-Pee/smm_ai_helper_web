@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 65927019394e2f54dca6a8f6c17968d9b0e38504283456cc0fe82251ae738174).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f091cbc554c5bcf8cbf6b6dc8c11214a27b7daf26b571f38dda7b26bb072126d).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -2763,13 +2763,26 @@ export interface components {
             outputs: components["schemas"]["CalculationOutputs"];
             assumptions: string[];
         };
+        /** @description Each output maps a display label to a complete equation with units. row_order lists every label exactly once. */
+        ObservedCalculation: {
+            /** @constant */
+            calculation_type: "observed_metrics";
+            formula: string;
+            inputs: components["schemas"]["CalculationInputs"];
+            outputs: {
+                [key: string]: string;
+            };
+            assumptions: string[];
+            table: boolean;
+            row_order: string[];
+        };
         DirectResponse: {
             /** @constant */
             schema_version: "copilot_api.v1";
             owned_site?: components["schemas"]["OwnedSiteResult"] | null;
             /** @constant */
             kind: "DIRECT_RESULT";
-            calculation: components["schemas"]["Calculation"];
+            calculation: components["schemas"]["Calculation"] | components["schemas"]["ObservedCalculation"];
         };
         ModuleResponse: {
             /** @constant */

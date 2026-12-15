@@ -392,13 +392,16 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
   const meta = metaOf(snapshot);
   const base = { status: "available" as const, kind: snapshot.result_kind, meta, clarification: null };
   switch (snapshot.result_kind) {
-    case "DIRECT_RESULT":
-      return { ...base, ...presentCalculation(snapshot.presentation.payload.calculation) };
+    case "DIRECT_RESULT": {
+      const content = presentCalculation(snapshot.presentation.payload.calculation);
+      return content ? { ...base, ...content } : { status: "unreadable", ...UNAVAILABLE_TEXT.unreadable };
+    }
     case "MODULE_RESULT":
       return { ...base, ...presentModule(snapshot.presentation.payload.result) };
     case "NEEDS_INPUT": {
       const payload = snapshot.presentation.payload;
-      const requiresRephrase = payload.code === "strategy_resources_unclear";
+      const requiresRephrase = payload.code === "strategy_resources_unclear" ||
+        payload.alternatives.some((group) => group.some((key) => Object.hasOwn(REPHRASE_LABELS, key)));
       const clarification: ClarificationView = {
         code: payload.code,
         requiresRephrase,
@@ -407,7 +410,7 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
         candidates: (payload.owned_site?.candidates ?? []).map((c) => ({ statementId: c.statement_id, statement: c.statement, sourceUrl: c.source_url })),
         snapshotId: payload.owned_site?.snapshot_id ?? null,
       };
-      const blocks: ResultBlock[] = requiresRephrase
+      const blocks: ResultBlock[] = payload.code === "strategy_resources_unclear" && payload.actions?.length
         ? [{ type: "list", items: payload.actions ?? [] }]
         : clarification.alternatives.flatMap((group, i): ResultBlock[] =>
         clarification.alternatives.length > 1
@@ -491,14 +494,25 @@ const CALC_OUTPUT_LABELS: Record<string, string> = {
   required_budget: "Нужный бюджет",
 };
 
-function presentCalculation(calc: Schemas["Calculation"]): Content {
-  const outputs = Object.entries(calc.outputs)
-    .filter(([, v]) => v !== null && v !== undefined)
-    .map(([k, v]) => ({ label: CALC_OUTPUT_LABELS[k] ?? k, value: String(v) }));
+function presentCalculation(calc: Schemas["DirectResponse"]["calculation"]): Content | null {
+  const observed = calc.calculation_type === "observed_metrics";
+  if (observed) {
+    const order = calc.row_order;
+    if (!Array.isArray(order) || !order.length || new Set(order).size !== order.length ||
+      order.length !== Object.keys(calc.outputs).length ||
+      order.some((key) => !Object.hasOwn(calc.outputs, key) || typeof calc.outputs[key] !== "string")) return null;
+  }
+  const outputs = observed
+    ? calc.row_order.map((label) => ({ label, value: calc.outputs[label] }))
+    : Object.entries(calc.outputs)
+      .filter(([, v]) => v !== null && v !== undefined)
+      .map(([k, v]) => ({ label: CALC_OUTPUT_LABELS[k] ?? k, value: String(v) }));
   const inputs = Object.entries(calc.inputs)
     .filter(([, v]) => v !== null && v !== undefined)
     .map(([k, v]) => `${CALC_INPUT_LABELS[k] ?? k}: ${v}`);
-  const blocks: ResultBlock[] = [{ type: "metrics", items: outputs }];
+  const blocks: ResultBlock[] = observed && calc.table
+    ? [{ type: "table", caption: "Показатели", columns: ["Метрика", "Расчёт"], rows: outputs.map(({ label, value }) => [label, value]) }]
+    : [{ type: "metrics", items: outputs }];
   if (inputs.length) blocks.push({ type: "heading", text: "Исходные данные" }, { type: "list", items: inputs });
   blocks.push({ type: "paragraph", text: `Формула: ${calc.formula}` });
   if (calc.assumptions.length) blocks.push({ type: "callout", tone: "info", text: `Допущения: ${calc.assumptions.join("; ")}` });
@@ -618,7 +632,20 @@ function presentRun(run: Schemas["RunResponse"]): Content {
   };
 }
 
+// These inputs belong in a revised message, not in BusinessContext.
+const REPHRASE_LABELS: Record<string, string> = {
+  positive_denominator: "Укажите ненулевое исходное количество.",
+  cohort_counts: "Для каждой группы укажите отдельные показатели за один период.",
+  observed_spend: "Укажите фактические расходы и валюту.",
+  observed_count: "Укажите фактическое количество действий.",
+  conversion_base: "Уточните, от какого количества считать конверсию.",
+  original_text: "Добавьте исходный текст для правки.",
+  product_or_category: "Укажите продукт или категорию рынка.",
+  market_research_source: "Добавьте источник данных о рынке.",
+};
+
 const INPUT_LABELS: Record<string, string> = {
+  ...REPHRASE_LABELS,
   business_goal: "Бизнес-цель",
   product: "Продукт",
   target: "Целевая аудитория",

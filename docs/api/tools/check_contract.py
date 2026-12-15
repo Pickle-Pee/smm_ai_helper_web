@@ -492,6 +492,23 @@ def backend_checks(repo, ref):
             return check(f"backend DTO {cls.__name__} accepts {where}", False, str(exc)[:300])
         return check(f"backend DTO {cls.__name__} round-trips {where}", obj.model_dump(mode="json") == payload)
 
+    # A nested union can change even when DirectResponse keeps the same fields.
+    observed = load_json("responses/message-direct-result.200.json")["assistant_message"]["result"]["presentation"]["payload"]
+    observed["calculation"] = {
+        "calculation_type": "observed_metrics", "formula": "расходы / число действий",
+        "inputs": {key: None for key in schemas["CalculationInputs"]["properties"]},
+        "outputs": {"Стоимость визита": "24000/30 = 800 ₽", "Стоимость записи": "24000/40 = 600 ₽"},
+        "row_order": ["Стоимость записи", "Стоимость визита"], "table": True, "assumptions": [],
+    }
+    errors = errors_of("#/components/schemas/DirectResponse", observed)
+    check("observed metrics fit the DirectResponse union", not errors, errors[:3])
+    roundtrip(ac.DirectResponse, observed, "observed_metrics")
+    market = load_json("responses/message-clarification-completed.200.json")["assistant_message"]["result"]["presentation"]["payload"]
+    market["result"]["kind"] = "market_analysis"
+    errors = errors_of("#/components/schemas/ModuleResponse", market)
+    check("market findings fit the ModuleResponse union", not errors, errors[:3])
+    roundtrip(ac.ModuleResponse, market, "market_analysis")
+
     count = 0
     for f in index["fixtures"]:
         data = load_json(f["file"])

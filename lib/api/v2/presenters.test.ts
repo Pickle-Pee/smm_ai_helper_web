@@ -142,6 +142,41 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(view.clarification.candidates).toHaveLength(2);
   });
 
+  it("uses the observation order and keeps equations and currencies intact even for non-table results", () => {
+    const message = assistantOf("messageDirect");
+    if (message.result?.result_kind !== "DIRECT_RESULT") throw new Error();
+    const calculation = {
+      calculation_type: "observed_metrics" as const, table: false, assumptions: [], inputs: {},
+      formula: "расходы / число действий",
+      outputs: { "Декабрь": "1500000/3000 = 500 USD", "Ноябрь": "1200,5/10 = 120,05 RUB" },
+      row_order: ["Ноябрь", "Декабрь"],
+    };
+    message.result.presentation.payload.calculation = calculation;
+    const view = presentAssistantMessage(message);
+    if (view.status !== "available") throw new Error();
+    expect(view.blocks[0]).toEqual({ type: "metrics", items: [
+      { label: "Ноябрь", value: "1200,5/10 = 120,05 RUB" },
+      { label: "Декабрь", value: "1500000/3000 = 500 USD" },
+    ] });
+    for (const order of [["Ноябрь"], ["Ноябрь", "Ноябрь"], ["Ноябрь", "Март"]]) {
+      calculation.row_order = order;
+      expect(presentAssistantMessage(message).status).toBe("unreadable");
+    }
+  });
+
+  it("asks for missing observations in the message without inventing fields in BusinessContext", () => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    Object.assign(message.result.presentation.payload, {
+      code: "observed_metrics_incomplete", alternatives: [["observed_spend"]], owned_site: null,
+      actions: ["Supply the missing business context or review the source observations."],
+    });
+    expect(presentAssistantMessage(message)).toMatchObject({
+      status: "available", clarification: { requiresRephrase: true },
+      blocks: [{ type: "list", items: ["Укажите фактические расходы и валюту."] }],
+    });
+  });
+
   it("shows budgeting guidance and requests a rephrase for conflicting plan resources", () => {
     const message = assistantOf("messageNeedsInput");
     const snapshot = message.result;
