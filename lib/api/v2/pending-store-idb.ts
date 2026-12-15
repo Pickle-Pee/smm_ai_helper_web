@@ -56,6 +56,7 @@ interface StoredRow {
   schemaVersion: number;
   status: PendingRequestStatus;
   payload: SubmitMessageRequest;
+  composerText?: string;
   supersededBy?: string;
   projectId?: string;
   /** Written by this store for a record whose payload was already unavailable; the placeholder is never resent. */
@@ -91,6 +92,7 @@ export function decodeRow(row: unknown): PendingRequestRecord | null {
     threadId: r.threadId,
     requestKey: r.requestKey,
     revision,
+    ...(typeof r.composerText === "string" && r.composerText.trim() === r.payload?.message ? { composerText: r.composerText } : {}),
     ...(typeof r.projectId === "string" ? { projectId: r.projectId } : {}),
     ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
     ...(typeof r.supersededBy === "string" && isRequestKey(r.supersededBy) ? { supersededBy: r.supersededBy } : {}),
@@ -117,6 +119,7 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
     status: record.status,
     payload: structuredClone(record.payload) as SubmitMessageRequest,
     ...(record.supersededBy ? { supersededBy: record.supersededBy } : {}),
+    ...(record.composerText !== undefined ? { composerText: record.composerText } : {}),
     ...(record.projectId ? { projectId: record.projectId } : {}),
     ...(record.payloadUnavailable ? { payloadUnavailable: true as const } : {}),
     createdAt: record.createdAt ?? now.toISOString(),

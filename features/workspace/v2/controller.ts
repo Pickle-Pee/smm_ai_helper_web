@@ -61,6 +61,7 @@ export type RequestPhase =
   | "idle"
   /** POST (or recovery read after it) in progress. */
   | "submitting"
+  | "checking"
   /** Server reported `pending`/`running`; following it by reading. */
   | "waiting"
   /** Last request reached a durable server state (`execution` says which). */
@@ -204,6 +205,7 @@ export class WorkspaceV2Controller {
   private readonly simulation: WorkspaceV2Simulation | null;
   private readonly newId: () => string;
   /** Latest server answer per thread (DTO, private): needed to clarify / resubmit / start over. */
+  private readonly refusedDrafts = new Map<string, { text: string; image: boolean }>();
   private readonly latest = new Map<string, MessageResult>();
   /** Thread DTOs (private). */
   private readonly threadDtos = new Map<string, Thread>();
@@ -526,7 +528,7 @@ export class WorkspaceV2Controller {
     this.upsertSummary(thread);
     this.setDetail(thread.id, () => ({ status: "ready", messages: [] }));
     this.set({ creating: false });
-    void this.submit(thread.id, text, options.scenario, options.image);
+    void this.submit(thread.id, options.text, options.scenario, options.image);
     return { threadId: thread.id };
   }
 
@@ -539,8 +541,25 @@ export class WorkspaceV2Controller {
       this.setRequest(threadId, { refusal: { reason: "not_permitted", text: "Недостаточно прав: роль наблюдателя не может отправлять запросы." } });
       return;
     }
+    if (this.coordinator.isSubmitting(threadId)) return;
     if (scenario) this.simulation?.setThreadScenario(threadId, scenario);
-    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId }));
+    this.refusedDrafts.set(threadId, { text, image: !!image });
+    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId, composerText: text }));
+    if (this.state.details[threadId]?.request.phase !== "refused") this.refusedDrafts.delete(threadId);
+  }
+
+  /** Only a definitive rejection can prefill the composer. Recovery reads never authorize a POST. */
+  rejectedDraft(threadId: string) {
+    const thread = this.threadDtos.get(threadId);
+    const detail = this.state.details[threadId];
+    if (!thread || detail?.status !== "ready" || !thread.permissions.can_submit ||
+      thread.org_id !== this.state.orgId || !this.canSubmitInProject(thread.project_id)) return;
+    if (detail.request.phase === "refused") return this.refusedDrafts.get(threadId);
+    if (!this.canStartNormalRequest(threadId)) return;
+    const rejected = this.coordinator.store.list().find((record) =>
+      record.threadId === threadId && record.projectId === thread.project_id && record.status === "rejected" &&
+      record.revision === 1 && !record.payloadUnavailable && record.composerText !== undefined);
+    if (rejected?.composerText) return { text: rejected.composerText, image: !!rejected.payload.image };
   }
 
   /** Answers `NEEDS_INPUT`: same key, next revision, same message (coordinator enforces it). */
@@ -609,7 +628,7 @@ export class WorkspaceV2Controller {
       return;
     }
     const records = this.coordinator.unresolvedRequests(threadId);
-    this.setRequest(threadId, { phase: "submitting", refusal: null });
+    this.setRequest(threadId, { phase: "checking", refusal: null });
     let last: RequestOutcome | null = null;
     for (const record of records) {
       last = await this.coordinator.recover(record);
@@ -674,7 +693,7 @@ export class WorkspaceV2Controller {
   canStartNormalRequest(threadId: string): boolean {
     const detail = this.state.details[threadId];
     const projectId = this.threadDtos.get(threadId)?.project_id;
-    if (!this.canSubmitInProject(projectId)) return false;
+    if (!this.canSubmitInProject(projectId) || !this.threadDtos.get(threadId)?.permissions.can_submit || detail?.request.phase === "checking") return false;
     if (!this.coordinator.isStoreTrusted()) return false;
     if (this.coordinator.isSubmitting(threadId) || this.coordinator.unresolvedRequests(threadId).length) return false;
     const status = detail?.request.execution?.status;

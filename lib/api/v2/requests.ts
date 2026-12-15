@@ -46,6 +46,8 @@ export interface PendingRequestRecord {
   threadId: string;
   requestKey: RequestKey;
   revision: number;
+  /** Original composer whitespace for draft recovery only. Never sent to the API. */
+  composerText?: string;
   /** The exact body sent (or to be sent). Frozen: a resend can never alter it. */
   payload: Readonly<SubmitMessageRequest>;
   status: PendingRequestStatus;
@@ -219,6 +221,7 @@ export interface RequestCoordinatorOptions {
 
 /** Extra context recorded with a new request. */
 export interface SubmitContext {
+  composerText?: string;
   projectId?: string;
 }
 
@@ -278,8 +281,14 @@ export class RequestCoordinator {
     return this.guarded(threadId, async () => {
       await this.refreshForAdmission();
       this.assertCanStart(threadId);
-      const record = this.persist({ ...input, request_key: createRequestKey(this.keySource), revision: 1 }, threadId, context.projectId);
+      const record = this.persist({ ...input, request_key: createRequestKey(this.keySource), revision: 1 }, threadId, context.projectId, context.composerText);
       await this.ensureDurable(record);
+      // A new durable attempt replaces older editable drafts, never unresolved requests.
+      for (const old of this.store.list()) {
+        if (old.threadId === threadId && old.projectId === context.projectId && old.status === "rejected" && old.composerText !== undefined) {
+          this.store.delete(old.requestKey);
+        }
+      }
       return this.send(record);
     });
   }
@@ -386,8 +395,8 @@ export class RequestCoordinator {
       const err = toWebApiError(error);
       this.markUnresolved(record.requestKey);
       if (err.code === "not_found" && err.status === 404) return { kind: "unknown", reason: "no_visible_record", record: known(), error: err };
-      if (err.outcomeUnknown) return { kind: "unknown", reason: "status_unavailable", record: known(), error: err };
-      return { kind: "rejected", record: known(), error: err };
+      // Even a definitive refusal to READ says nothing about admission of the original POST.
+      return { kind: "unknown", reason: "status_unavailable", record: known(), error: err };
     }
   }
 
@@ -499,7 +508,7 @@ export class RequestCoordinator {
     if (fenced.length) throw new LocalSubmitGuardError("unresolved_request", fenced);
   }
 
-  private persist(payload: SubmitMessageRequest, threadId: string, projectId?: string): PendingRequestRecord {
+  private persist(payload: SubmitMessageRequest, threadId: string, projectId?: string, composerText?: string): PendingRequestRecord {
     const prior = this.store.get(payload.request_key);
     const resolvedProject = projectId ?? prior?.projectId;
     const record: PendingRequestRecord = deepFreeze({
@@ -507,6 +516,7 @@ export class RequestCoordinator {
       requestKey: payload.request_key,
       revision: payload.revision,
       payload: structuredClone(payload),
+      ...(composerText !== undefined ? { composerText } : {}),
       status: "sending",
       createdAt: prior?.createdAt ?? this.now().toISOString(),
       ...(resolvedProject ? { projectId: resolvedProject } : {}),
@@ -610,7 +620,7 @@ export class RequestCoordinator {
     } catch (error) {
       const err = toWebApiError(error);
       // 503 / network / timeout / edge: the request may or may not have been admitted. Read, never resend.
-      if (err.outcomeUnknown) {
+      if (err.outcomeUnknown || (err.status ?? 0) >= 500) {
         this.setStatus(record.requestKey, "unresolved");
         return this.recover(record);
       }
