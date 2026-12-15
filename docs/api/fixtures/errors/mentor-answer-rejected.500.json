@@ -1,0 +1,6 @@
+{
+  "schema_version": "web_api.v2",
+  "kind": "ERROR",
+  "code": "mentor_answer_rejected",
+  "request_id": "abcdef0123456789abcdef0123456789"
+}

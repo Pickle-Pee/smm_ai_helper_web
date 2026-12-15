@@ -1,4 +1,5 @@
-import { OPERATIONS, WEB_API_V2_CONTRACT, type OperationId } from "@/lib/api/generated/web-api-v2.meta";
+import { isRequestKey } from "./request-key";
+import { ERROR_CATALOG, OPERATIONS, WEB_API_V2_CONTRACT, type OperationId } from "@/lib/api/generated/web-api-v2.meta";
 import type { WebApiV2 } from "./contract";
 import { codeForEdgeStatus, isErrorResponse, parseRetryAfter, WebApiError, type WebApiErrorKind } from "./errors";
 import type {
@@ -549,10 +550,30 @@ export class WebApiV2Client implements WebApiV2 {
     return (await this.call<Schemas["MentorHistoryResult"]>("listMentorQuestions", { path: { message_id: messageId } })).data;
   }
 
+  async getMentorQuestion(messageId: string, key: RequestKey): Promise<Schemas["MentorAnswerResult"]> {
+    if (!isRequestKey(key)) throw new Error("Invalid Mentor key");
+    return this.mentorAnswer("getMentorQuestion", messageId, key);
+  }
+
   async askMentorQuestion(messageId: string, body: Schemas["MentorQuestion"]): Promise<Schemas["MentorAnswerResult"]> {
-    return (await this.call<Schemas["MentorAnswerResult"]>("askMentorQuestion", {
-      path: { message_id: messageId }, body, csrfRetry: true, timeoutMs: this.submitTimeoutMs,
-    })).data;
+    return this.mentorAnswer("askMentorQuestion", messageId, body.request_key, body);
+  }
+
+  private async mentorAnswer(operation: "getMentorQuestion" | "askMentorQuestion", messageId: string,
+    key: string, body?: Schemas["MentorQuestion"]) {
+    const { data, status } = await this.call<Schemas["MentorAnswerResult"]>(operation, body
+      ? { path: { message_id: messageId }, body, csrfRetry: false, timeoutMs: this.submitTimeoutMs }
+      : { path: { message_id: messageId, request_key: key } });
+    const answer = data.answer;
+    if (status !== 200 || data.message_id !== messageId || data.request_key !== key ||
+        answer?.schema_version !== "case_mentor_answer.v1" || typeof answer.run_id !== "string" ||
+        typeof answer.question !== "string" || !answer.question.trim() || (body && answer.question !== body.question) ||
+        !["alternative", "verification", "resources", "evidence", "overview"].includes(answer.focus) ||
+        !Array.isArray(answer.paragraphs) || !answer.paragraphs.length ||
+        !answer.paragraphs.every((p) => typeof p === "string" && p.trim())) {
+      throw new WebApiError({ kind: "invalid_response", operation, status, code: null });
+    }
+    return data;
   }
 
   /* ---------------- transport ---------------- */
@@ -703,6 +724,15 @@ export class WebApiV2Client implements WebApiV2 {
 
       if (parsed.ok && isErrorResponse(parsed.value)) {
         const body = parsed.value;
+        // A proxy error or a malformed rejection must never unlock another paid question.
+        if (operation === "askMentorQuestion" || operation === "getMentorQuestion") {
+          if (body.schema_version !== "web_api.v2" || ERROR_CATALOG[body.code].status !== response.status ||
+              !/^[A-Za-z0-9_-]{8,64}$/.test(body.request_id) ||
+              (body.code === "mentor_answer_rejected" && (Object.keys(body).length !== 4 ||
+                !/^[0-9a-f]{32}$/.test(body.request_id) || response.headers.has("retry-after")))) {
+            throw fail("invalid_response", { status: response.status });
+          }
+        }
         throw new WebApiError({
           kind: "http",
           operation,

@@ -36,7 +36,7 @@ info:
     name: Brenvio web contract (issue tracker)
     url: https://github.com/Pickle-Pee/smm_ai_helper_web/issues/7
   x-contract-status: proposed
-  x-backend-baseline: Pickle-Pee/smm_ai_helper@7b820340717d9bb2bb971dab97a9bd39a45197a7
+  x-backend-baseline: Pickle-Pee/smm_ai_helper@c10b1a2edd768f760ad49fe49b0dbad70984b098
   x-response-schema-version: web_api.v2
 
 servers:
@@ -100,6 +100,10 @@ x-error-catalog:
     status: 404
     retry: never
     meaning: 'The resource does not exist OR belongs to another tenant/user. The two are indistinguishable by design.'
+  mentor_answer_rejected:
+    status: 500
+    retry: never
+    meaning: 'The returned Mentor answer was rejected locally and that decision committed. No replay.'
   mentor_explanation_missing:
     status: 404
     retry: never
@@ -2849,14 +2853,15 @@ paths:
         Calls a model. Idempotent by the client `request_key` (existing mentor contract): the same key and
         question replays the saved answer; the same key with another question is `409 request_conflict`.
         An unknown provider outcome is never re-run automatically: the key keeps answering
-        `503 temporarily_unavailable` and the user may ask again with a new key.
+        `503 temporarily_unavailable`. Reconcile only through getMentorQuestion. A committed
+        rejection is terminal for the key (500 mentor_answer_rejected).
         Rate limits and quotas are evaluated before the model is called.
       x-status: proposed
       x-stage: B8
       x-availability: internal-beta
       x-min-role: author
       x-delegates-to: CaseMentorService.question (proposed owner-id variant B3b)
-      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden], '404': [not_found], '409': [request_conflict, mentor_not_applicable], '422': [invalid_request], '429': [rate_limited, quota_exceeded], '503': [temporarily_unavailable]}
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [request_conflict, mentor_not_applicable], '422': [invalid_request], '429': [rate_limited, quota_exceeded], '500': [mentor_answer_rejected], '503': [temporarily_unavailable]}
       security:
         - sessionCookie: []
           csrfHeader: []
@@ -2883,6 +2888,41 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/InvalidRequest'}
         '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/MentorAnswerRejected'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/messages/{message_id}/mentor/questions/{request_key}:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+      - $ref: '#/components/parameters/RequestKeyPath'
+    get:
+      tags: [mentor]
+      operationId: getMentorQuestion
+      summary: Read the author's saved Mentor outcome without running a model
+      description: |
+        Never generates, admits, or retries a question. 404 hides a missing or inaccessible key.
+        Missing, executing, unknown or unrecognized outcomes do not authorize a new POST.
+      x-status: proposed
+      x-stage: B8
+      x-availability: internal-beta
+      x-min-role: author
+      x-error-codes: {'401': [unauthenticated], '403': [forbidden], '404': [not_found], '409': [mentor_not_applicable], '422': [invalid_request], '500': [mentor_answer_rejected], '503': [temporarily_unavailable]}
+      responses:
+        '200':
+          description: The saved answer for this key and message.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MentorAnswerResult'}
+              examples:
+                default: {externalValue: fixtures/responses/mentor-answer.200.json}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '500': {$ref: '#/components/responses/MentorAnswerRejected'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v2/threads/{thread_id}/chat-messages:
@@ -3189,6 +3229,16 @@ components:
           examples:
             rateLimited: {externalValue: fixtures/errors/rate-limited.429.json}
             quotaExceeded: {externalValue: fixtures/errors/quota-exceeded.429.json}
+    MentorAnswerRejected:
+      description: Terminal, durable local rejection of a returned answer. Never retry this operation.
+      headers:
+        Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+        X-Request-ID: {$ref: '#/components/headers/RequestId'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/MentorRejection'}
+          examples:
+            rejected: {externalValue: fixtures/errors/mentor-answer-rejected.500.json}
     Unavailable:
       description: |
         Outcome not determined or a dependency is unavailable. For `submitMessage` this never means
@@ -3254,6 +3304,7 @@ components:
         - feature_disabled
         - not_found
         - mentor_explanation_missing
+        - mentor_answer_rejected
         - request_conflict
         - revision_conflict
         - thread_busy
@@ -3280,6 +3331,17 @@ components:
         - temporarily_unavailable
         - result_corrupted
         - result_unreadable
+
+    MentorRejection:
+      x-status: proposed
+      type: object
+      additionalProperties: false
+      required: [schema_version, kind, code, request_id]
+      properties:
+        schema_version: {$ref: '#/components/schemas/SchemaVersion'}
+        kind: {type: string, const: ERROR}
+        code: {type: string, const: mentor_answer_rejected}
+        request_id: {type: string, pattern: '^[0-9a-f]{32}$'}
 
     ErrorResponse:
       x-status: proposed

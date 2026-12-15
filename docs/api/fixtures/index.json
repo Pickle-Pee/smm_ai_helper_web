@@ -1,10 +1,18 @@
 {
   "schema_version": "fixtures.v1",
   "openapi": "../web-api-v2.openapi.yaml",
-  "backend_baseline": "Pickle-Pee/smm_ai_helper@76b6c1b",
+  "backend_baseline": "Pickle-Pee/smm_ai_helper@c10b1a2edd768f760ad49fe49b0dbad70984b098",
   "note": "Все значения вымышлены. Токены — заглушки, не секреты. Формы Copilot/mentor payload получены из реальных DTO backend.",
   "canonical_json": "json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False) -> UTF-8 -> sha256 hex",
   "fixtures": [
+    {
+      "file": "errors/mentor-answer-rejected.500.json",
+      "type": "error",
+      "title": "Окончательное отклонение ответа Mentor",
+      "operation_id": "getMentorQuestion",
+      "status": 500,
+      "schema": "#/components/schemas/MentorRejection"
+    },
     {
       "file": "errors/csrf-failed.403.json",
       "type": "error",
