@@ -122,7 +122,7 @@ export function DocumentEditor({ api, initial, userId, aiEnabled = false, sugges
       </div>
     </header>
     {phase === "checking" && <div>
-      <p role="alert">Ответ не получен. Проверьте версию на сервере перед дальнейшими изменениями.</p>
+      <p role="alert">{editor.error ?? "Проверьте версию на сервере перед дальнейшими изменениями."}</p>
       <Button onClick={() => void editor.checkRestore()}>Проверить версию</Button>
     </div>}
     {editor.error && phase === "error" && <p role="alert" className={styles.error}>{editor.error}</p>}

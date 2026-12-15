@@ -19,6 +19,8 @@ export function documentError(error: unknown, fallback: string) {
 
 export function assertDocumentScope(document: Document, id: string, projectId: string, orgId: string) {
   if (document.id !== id || document.project_id !== projectId || document.org_id !== orgId) throw new Error("Document scope mismatch");
+  if (typeof document.title !== "string" || typeof document.markdown !== "string" ||
+    !Number.isSafeInteger(document.version) || document.version < 1) throw new Error("Invalid document data");
   return document;
 }
 
@@ -144,7 +146,7 @@ export function useDocumentEditor(api: DocumentApi, initial: Document, userId: n
     set({ ...attempt, phase: "restoring" });
     try {
       const latest = assertDocumentScope(await api.getDocument(initial.id), initial.id, initial.project_id, initial.org_id);
-      if (latest.version < attempt.document.version || !Number.isSafeInteger(latest.version)) throw new Error("Invalid document version");
+      if (latest.version < attempt.document.version) throw new Error("Invalid document version");
       if (latest.version === attempt.document.version + 1 && restoreTarget.current !== null) {
         const revision = await api.getDocumentVersion(initial.id, latest.version);
         if (revision.version === latest.version && revision.restored_from === restoreTarget.current && sameFields(revision, latest)) {
@@ -156,8 +158,8 @@ export function useDocumentEditor(api: DocumentApi, initial: Document, userId: n
       set({ document: latest, fields: fieldsOf(latest), draftVersion: latest.version, phase: "error",
         error: "Загружена версия " + latest.version + ". Проверьте историю изменений перед восстановлением." });
       if (mounted.current) onSaved(latest);
-    } catch {
-      set({ ...attempt, phase: "checking" });
+    } catch (reason) {
+      set({ ...attempt, phase: "checking", error: documentError(reason, "Не удалось проверить версию. Проверьте подключение.") });
     }
   }
 

@@ -128,6 +128,18 @@ describe("document editor concurrency and draft recovery", () => {
     expect(onSaved).toHaveBeenCalledWith(restored);
   });
 
+  it("keeps the previous content when restore data is incomplete and access is revoked", async () => {
+    const api = {
+      restoreDocumentVersion: async () => ({ ...initial, version: 4, title: undefined }),
+      getDocument: vi.fn().mockRejectedValue(new WebApiError({ kind: "http", operation: "getDocument", status: 404, code: "not_found" })),
+    } as unknown as DocumentApi;
+    const { result } = renderHook(() => useDocumentEditor(api, { ...initial, version: 3 }, 7, vi.fn()));
+    await act(async () => { await result.current.restore(2); });
+    expect(result.current.fields.title).toBe(initial.title);
+    expect(result.current.error).toContain("недоступен");
+    expect(result.current.phase).toBe("checking");
+  });
+
   it("shows a newer competing version without replaying the restore", async () => {
     const newer = { ...initial, version: 5, markdown: "Другая вкладка" };
     const restoreDocumentVersion = vi.fn().mockRejectedValue(stale());
