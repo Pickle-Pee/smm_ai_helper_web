@@ -56,6 +56,7 @@ interface StoredRow {
   schemaVersion: number;
   status: PendingRequestStatus;
   payload: SubmitMessageRequest;
+  composerText?: string;
   supersededBy?: string;
   projectId?: string;
   /** Written by this store for a record whose payload was already unavailable; the placeholder is never resent. */
@@ -91,6 +92,7 @@ export function decodeRow(row: unknown): PendingRequestRecord | null {
     threadId: r.threadId,
     requestKey: r.requestKey,
     revision,
+    ...(typeof r.composerText === "string" && r.composerText.trim() === r.payload?.message ? { composerText: r.composerText } : {}),
     ...(typeof r.projectId === "string" ? { projectId: r.projectId } : {}),
     ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
     ...(typeof r.supersededBy === "string" && isRequestKey(r.supersededBy) ? { supersededBy: r.supersededBy } : {}),
@@ -117,6 +119,7 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
     status: record.status,
     payload: structuredClone(record.payload) as SubmitMessageRequest,
     ...(record.supersededBy ? { supersededBy: record.supersededBy } : {}),
+    ...(record.composerText !== undefined ? { composerText: record.composerText } : {}),
     ...(record.projectId ? { projectId: record.projectId } : {}),
     ...(record.payloadUnavailable ? { payloadUnavailable: true as const } : {}),
     createdAt: record.createdAt ?? now.toISOString(),
@@ -236,6 +239,27 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
     this.cache.set(record.requestKey, record);
     const row = encodeRow(this.principal, record, this.now());
     this.enqueue((store) => store.put(row));
+  }
+
+  /** Consume a draft once, including in browsers without Web Locks. Commit before POST. */
+  async replaceRejected(key: string, next: PendingRequestRecord) {
+    await this.flush();
+    const tx = this.db.transaction(STORE, "readwrite");
+    const store = tx.objectStore(STORE);
+    const id = [scopeOf(this.principal), key];
+    const row = await req(store.get(id));
+    const prior = row && decodeRow(row);
+    if (!prior || prior.status !== "rejected" || prior.threadId !== next.threadId ||
+      prior.projectId !== next.projectId || !prior.composerText || prior.payloadUnavailable) return false;
+    store.delete(id);
+    store.add(encodeRow(this.principal, next, this.now()));
+    await done(tx);
+    this.localWrites.set(key, ++this.generation);
+    this.localWrites.set(next.requestKey, ++this.generation);
+    this.cache.delete(key);
+    this.cache.set(next.requestKey, next);
+    this.channel?.postMessage({ type: "changed" });
+    return true;
   }
 
   delete(requestKey: string) {

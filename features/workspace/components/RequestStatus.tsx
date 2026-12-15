@@ -53,15 +53,19 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
     label = "Отправляем запрос";
     tone = "info";
     text = fixture ? "Ожидаем ответ тестового сервера. Повторное нажатие ничего не отправит." : "Ожидаем подтверждение сервера.";
-  } else if (phase === "unknown" && unknown) {
+  } else if (phase === "checking") {
+    label = "Проверяем статус";
+    tone = "info";
+    text = "Повторной отправки нет.";
+  } else if (phase === "unknown") {
     label = "Исход не подтверждён";
     tone = "warning";
-    text = unknown.text;
+    text = unknown?.text ?? "Проверьте статус перед следующим запросом.";
   } else if (phase === "rejected" && error) {
     label = "Запрос не принят";
     tone = "danger";
     text = `${error.text} Ничего не было запущено.`;
-  } else if (phase === "refused" && refusal && !execution) {
+  } else if (phase === "refused" && refusal) {
     label = "Не отправлено";
     tone = "warning";
     text = refusal.text;
@@ -69,7 +73,8 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
 
   const warning = tone === "warning" || tone === "danger";
   const waiting = phase === "waiting";
-  const offersNew = canAct && (execution?.offersNewRequest || phase === "unknown");
+  const canSend = canAct && phase !== "submitting" && phase !== "checking" && (fixture || phase !== "unknown");
+  const offersNew = canSend && (execution?.offersNewRequest || phase === "unknown");
 
   return (
     <section className={cx(styles.status, warning && styles.statusWarning)} aria-label="Состояние запроса" data-phase={phase} data-state={execution?.status ?? ""}>
@@ -108,12 +113,12 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
             Проверить статус
           </Button>
         )}
-        {canAct && execution?.canResubmitSameKey && phase !== "submitting" && (
+        {canSend && execution?.canResubmitSameKey && (
           <Button size="sm" variant="primary" icon={SendHorizontal} onClick={actions.onResubmitSameKey}>
             Отправить тот же запрос
           </Button>
         )}
-        {offersNew && phase !== "submitting" && (
+        {offersNew && (
           <Button size="sm" icon={RotateCcw} onClick={actions.onStartNew}>
             Начать новый запрос…
           </Button>

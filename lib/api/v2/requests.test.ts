@@ -251,9 +251,37 @@ describe("unresolved outcome fences the thread (review P1)", () => {
     const thread = await newThread(api);
     submit.mockRejectedValueOnce(new WebApiError({ kind: "network", operation: "submitMessage", status: null, code: null }));
     recover.mockRejectedValueOnce(new WebApiError({ kind: "http", operation: "getRequestByKey", status: 401, code: "unauthenticated" }));
-    expect(await coordinator.submitNew(thread.id, calc)).toMatchObject({ kind: "rejected", record: { status: "unresolved" } });
+    expect(await coordinator.submitNew(thread.id, calc)).toMatchObject({ kind: "unknown", record: { status: "unresolved" } });
     await expect(coordinator.submitNew(thread.id, calc)).rejects.toMatchObject({ reason: "unresolved_request" });
     expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["getCsrfToken", "getMe"] as const)("offline during %s keeps a retryable draft", async (operation) => {
+    const { api, coordinator, submit, recover } = setup();
+    const thread = await newThread(api);
+    submit.mockRejectedValueOnce(new WebApiError({ kind: "network", operation, status: null, code: null }));
+    expect(await coordinator.submitNew(thread.id, calc)).toMatchObject({ kind: "rejected" });
+    expect(recover).not.toHaveBeenCalled();
+    expect(coordinator.unresolvedRequests(thread.id)).toEqual([]);
+  });
+
+  it.each([401, 403, 409, 422, 429])("HTTP %s at admission is a single explicit rejection", async (status) => {
+    const { api, coordinator, submit, recover } = setup();
+    const thread = await newThread(api);
+    submit.mockRejectedValueOnce(new WebApiError({ kind: "http", operation: "submitMessage", status, code: null }));
+    expect(await coordinator.submitNew(thread.id, calc)).toMatchObject({ kind: "rejected" });
+    expect(submit).toHaveBeenCalledOnce();
+    expect(recover).not.toHaveBeenCalled();
+  });
+
+  it.each(["network", "timeout", "http"] as const)("fences %s loss even if the status read is forbidden", async (kind) => {
+    const { api, coordinator, submit, recover } = setup();
+    const thread = await newThread(api);
+    submit.mockRejectedValueOnce(new WebApiError({ kind, operation: "submitMessage", status: kind === "http" ? 500 : null, code: null }));
+    recover.mockRejectedValueOnce(new WebApiError({ kind: "http", operation: "getRequestByKey", status: 403, code: "forbidden" }));
+    expect(await coordinator.submitNew(thread.id, calc)).toMatchObject({ kind: "unknown" });
+    await expect(coordinator.submitNew(thread.id, calc)).rejects.toMatchObject({ reason: "unresolved_request" });
+    expect(submit).toHaveBeenCalledOnce();
   });
 
   it("a later successful recovery read lifts the fence", async () => {
