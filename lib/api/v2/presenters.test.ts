@@ -162,6 +162,8 @@ describe("result presentation: stored vs presentation vs viewer", () => {
       calculation.row_order = order;
       expect(presentAssistantMessage(message).status).toBe("unreadable");
     }
+    Object.assign(calculation, { outputs: null, row_order: ["Ноябрь", "Декабрь"] });
+    expect(presentAssistantMessage(message).status).toBe("unreadable");
   });
 
   it("asks for missing observations in the message without inventing fields in BusinessContext", () => {

@@ -498,7 +498,8 @@ function presentCalculation(calc: Schemas["DirectResponse"]["calculation"]): Con
   const observed = calc.calculation_type === "observed_metrics";
   if (observed) {
     const order = calc.row_order;
-    if (!Array.isArray(order) || !order.length || new Set(order).size !== order.length ||
+    if (!calc.outputs || typeof calc.outputs !== "object" || Array.isArray(calc.outputs) ||
+      !Array.isArray(order) || !order.length || new Set(order).size !== order.length ||
       order.length !== Object.keys(calc.outputs).length ||
       order.some((key) => !Object.hasOwn(calc.outputs, key) || typeof calc.outputs[key] !== "string")) return null;
   }
