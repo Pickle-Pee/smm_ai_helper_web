@@ -62,7 +62,7 @@ interface PreviewWorkspace {
 }
 
 type AssistantMessageView = Extract<ThreadMessageView, { role: "assistant" }>;
-type CabinetComposerDraft = { text: string; image: boolean; scenario: ScenarioId | null };
+type CabinetComposerDraft = { rejectedKey?: string; text: string; image: boolean; scenario: ScenarioId | null };
 const EMPTY_COMPOSER_DRAFT: CabinetComposerDraft = { text: "", image: false, scenario: null };
 
 export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor, renderDocument, documentEdit, renderThreadShare }: {
@@ -215,7 +215,9 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   const activeComposerScope = useRef<string | null>(null);
   const submitScope = documentEdit ? "document:" + documentEdit.id : composerScope;
   activeComposerScope.current = submitScope;
-  const projectDraft = composerScope ? drafts[composerScope] ?? EMPTY_COMPOSER_DRAFT : EMPTY_COMPOSER_DRAFT;
+  const recovered = !fixture && summary ? controller?.rejectedDraft(summary.id) : undefined;
+  const projectDraft = (composerScope && drafts[composerScope]) ||
+    (recovered ? { ...recovered, scenario: null } : EMPTY_COMPOSER_DRAFT);
   const composerText = documentEdit ? (documentDraft?.id === documentEdit.id ? documentDraft.text : documentEdit.prompt)
     : fixture ? draft : projectDraft.text;
   const imageRequest = fixture ? previewImageRequest : !documentEdit && projectDraft.image;
@@ -223,7 +225,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
 
   function updateScopedDraft(update: Partial<CabinetComposerDraft>) {
     if (!composerScope) return;
-    setDrafts((existing) => ({ ...existing, [composerScope]: { ...(existing[composerScope] ?? EMPTY_COMPOSER_DRAFT), ...update } }));
+    setDrafts((existing) => ({ ...existing, [composerScope]: { ...(existing[composerScope] ?? projectDraft), ...update } }));
   }
 
   function setComposerText(text: string) {
@@ -302,12 +304,17 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
     const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
     if (image && text.length > 4000) return;
     if (summary) {
-      setComposerText("");
-      await controller.submit(summary.id, text, fixture ? fixtureAnswer : undefined, image);
+      if (fixture) setComposerText("");
+      else if (composerScope) setDrafts((existing) => {
+        const next = { ...existing };
+        delete next[composerScope];
+        return next;
+      });
+      await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image, projectDraft.rejectedKey);
       return;
     }
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
-    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text, scenario: fixture ? fixtureAnswer : undefined, image });
+    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
       if (documentEdit) documentEdit.onThreadCreated(result.threadId);
       else if (!fixture && composerScope) setDrafts((existing) => existing[composerScope] === projectDraft
@@ -507,7 +514,8 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               disabledReason={disabledReason ?? (tooLong ? "Запрос должен быть не длиннее 12 000 символов."
                 : imageRequest && composerText.trim().length > 4000 ? "Описание изображения должно быть не длиннее 4 000 символов." : undefined)}
               placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для AI…"}
-              note={fixture ? PREVIEW_NOTE : null}
+              note={fixture ? PREVIEW_NOTE : recovered && detail?.request.phase !== "refused" && composerText === recovered.text
+                ? "Текст отклонённого запроса восстановлен. Проверьте его и нажмите «Отправить» для повтора." : null}
               toolbar={imagesEnabled && !documentEdit ? (
                 <label className={stateStyles.simBar}>
                   <input type="checkbox" checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
@@ -603,6 +611,7 @@ function composerBlockReason(input: {
   if (input.kind !== "copilot") return "Свободный веб-чат появится на следующих этапах. Сейчас доступны только Copilot-сценарии.";
   if (!input.projectCanSubmit) return "Ваша роль в проекте — наблюдатель: отправлять запросы нельзя.";
   const { phase, execution, refusal } = input.detail.request;
+  if (phase === "checking") return "Проверяем статус…";
   if (phase === "submitting") return "Запрос отправляется…";
   if (refusal?.reason === "store_unavailable") return "Сохранённые запросы этого браузера не прочитаны. Нажмите «Проверить статус» выше.";
   if (input.controller.canStartNormalRequest(input.threadId)) return null;

@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 65927019394e2f54dca6a8f6c17968d9b0e38504283456cc0fe82251ae738174).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 0da395aacd7c6bc438d659365b36e6bfb80e405e654ec5b343187e3ddc8f97a2).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -1396,10 +1396,35 @@ export interface paths {
          * @description Calls a model. Idempotent by the client `request_key` (existing mentor contract): the same key and
          *     question replays the saved answer; the same key with another question is `409 request_conflict`.
          *     An unknown provider outcome is never re-run automatically: the key keeps answering
-         *     `503 temporarily_unavailable` and the user may ask again with a new key.
+         *     `503 temporarily_unavailable`. Reconcile only through getMentorQuestion. A committed
+         *     rejection is terminal for the key (500 mentor_answer_rejected).
          *     Rate limits and quotas are evaluated before the model is called.
          */
         post: operations["askMentorQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/messages/{message_id}/mentor/questions/{request_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+                request_key: components["parameters"]["RequestKeyPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the author's saved Mentor outcome without running a model
+         * @description Never generates, admits, or retries a question. 404 hides a missing or inaccessible key.
+         *     Missing, executing, unknown or unrecognized outcomes do not authorize a new POST.
+         */
+        get: operations["getMentorQuestion"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1478,7 +1503,15 @@ export interface components {
          *     core receipt is `ambiguous`, which `/v2` reports as the durable state `ambiguous`, not as an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "weak_password" | "fresh_auth_required" | "privacy_scope_requires_review" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
+        ErrorCode: "unauthenticated" | "login_token_invalid" | "csrf_failed" | "forbidden" | "feature_disabled" | "not_found" | "mentor_explanation_missing" | "mentor_answer_rejected" | "request_conflict" | "revision_conflict" | "thread_busy" | "stale_thread" | "stale_project" | "stale_document" | "idempotency_conflict" | "confirmation_changed" | "confirmation_unavailable" | "telegram_identity_required" | "import_source_missing" | "mentor_not_applicable" | "result_not_ready" | "result_format_unsupported" | "result_gone" | "payload_too_large" | "invalid_request" | "weak_password" | "fresh_auth_required" | "privacy_scope_requires_review" | "invalid_confirmation" | "rate_limited" | "quota_exceeded" | "temporarily_unavailable" | "result_corrupted" | "result_unreadable";
+        MentorRejection: {
+            schema_version: components["schemas"]["SchemaVersion"];
+            /** @constant */
+            kind: "ERROR";
+            /** @constant */
+            code: "mentor_answer_rejected";
+            request_id: string;
+        };
         /**
          * @description The only error body of `/v2`. It never echoes submitted values and has no free-text message: the UI
          *     maps `code` to localized text. `owned_site` mirrors the existing `copilot_api.v1` error field and is
@@ -3030,6 +3063,17 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Terminal, durable local rejection of a returned answer. Never retry this operation. */
+        MentorAnswerRejected: {
+            headers: {
+                "Cache-Control": components["headers"]["CacheControlPrivate"];
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["MentorRejection"];
             };
         };
         /**
@@ -5452,6 +5496,38 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["InvalidRequest"];
             429: components["responses"]["RateLimited"];
+            500: components["responses"]["MentorAnswerRejected"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getMentorQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+                request_key: components["parameters"]["RequestKeyPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved answer for this key and message. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MentorAnswerResult"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            500: components["responses"]["MentorAnswerRejected"];
             503: components["responses"]["Unavailable"];
         };
     };

@@ -106,7 +106,7 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
             }
             return <SaveResultDocument projectId={projectId} orgId={orgId} messageId={message.id} result={message.result} />;
           } : undefined}
-          renderMentor={me.features.mentor ? (messageId) => <WorkspaceMentor api={api} messageId={messageId} /> : undefined}
+          renderMentor={me.features.mentor ? (messageId) => <WorkspaceMentor key={messageId} api={api} messageId={messageId} principal={{ userId, orgId }} /> : undefined}
         />
       </ToastProvider>
     </CabinetWorkspaceControllerProvider>

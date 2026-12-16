@@ -32,6 +32,26 @@ async function tab(factory: IDBFactory, api: FixtureWebApiV2Client, principal = 
   return { store, coordinator };
 }
 
+it("consumes a rejected draft only once across tabs even without Web Locks", async () => {
+  const factory = new IDBFactory();
+  const { api, submit } = server({ scenario: "direct_result" });
+  const a = await tab(factory, api);
+  const b = await tab(factory, api);
+  const thread = await api.createThread(FIXTURE_IDS.projectId, { kind: "copilot", title: "Тест" });
+  const draft = record({ threadId: thread.id, status: "rejected", projectId: thread.project_id, composerText: "x" });
+  a.store.put(draft);
+  await a.store.flush();
+  const context = { projectId: thread.project_id, rejectedKey: draft.requestKey, composerText: calc.message };
+  const outcomes = await Promise.allSettled([a, b].map(({ coordinator }) => coordinator.submitNew(thread.id, calc, context)));
+  expect(outcomes.filter(item => item.status === "fulfilled")).toHaveLength(1);
+  await a.store.flush();
+  await b.store.flush();
+  await expect(b.coordinator.submitNew(thread.id, calc, context)).rejects.toMatchObject({ reason: "stale_draft" });
+  expect(submit).toHaveBeenCalledOnce();
+  a.store.close();
+  b.store.close();
+});
+
 function server(options: FixtureClientOptions = {}) {
   const api = new FixtureWebApiV2Client(options);
   return { api, submit: vi.spyOn(api, "submitMessage") };

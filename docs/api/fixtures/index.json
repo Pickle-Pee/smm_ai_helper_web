@@ -6,6 +6,14 @@
   "canonical_json": "json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False) -> UTF-8 -> sha256 hex",
   "fixtures": [
     {
+      "file": "errors/mentor-answer-rejected.500.json",
+      "type": "error",
+      "title": "Окончательное отклонение ответа Mentor",
+      "operation_id": "getMentorQuestion",
+      "status": 500,
+      "schema": "#/components/schemas/MentorRejection"
+    },
+    {
       "file": "errors/csrf-failed.403.json",
       "type": "error",
       "title": "Нет или неверный X-CSRF-Token / чужой Origin",
