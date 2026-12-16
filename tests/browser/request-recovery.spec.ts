@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type BrowserContext } from "@playwright/test";
 import me from "../../docs/api/fixtures/responses/me.200.json";
 import orgs from "../../docs/api/fixtures/responses/orgs.200.json";
 
@@ -10,6 +10,8 @@ import completed from "../../docs/api/fixtures/responses/message-strategy-comple
 import explanation from "../../docs/api/fixtures/responses/mentor-explanation.200.json";
 import history from "../../docs/api/fixtures/responses/mentor-history.200.json";
 import rejected from "../../docs/api/fixtures/errors/mentor-answer-rejected.500.json";
+import forbidden from "../../docs/api/fixtures/errors/forbidden.403.json";
+import answer from "../../docs/api/fixtures/responses/mentor-answer.200.json";
 import disabled from "../../docs/api/fixtures/errors/feature-disabled.403.json";
 
 test.beforeEach(async ({ baseURL, context }) => {
@@ -75,7 +77,7 @@ test("UAT-BUG-008 recover the rejected draft, then fence a lost outcome even aft
   expect(new Set(keys).size).toBe(2);
 });
 
-test("limited strategy and Mentor history survive reload, two tabs reconcile one question via GET only", async ({ context, page }) => {
+async function savedMentor(context: BrowserContext) {
   const { id } = messages.thread;
   const partial = (value: unknown) => JSON.parse(JSON.stringify(value, (_, v) =>
     v === "completed" ? "completed_with_limitations" : v === "COMPLETED" ? "COMPLETED_WITH_LIMITATIONS" : v));
@@ -85,6 +87,11 @@ test("limited strategy and Mentor history survive reload, two tabs reconcile one
   await context.route("**/api/v2/threads/" + id + "/messages", route => route.fulfill({ json: partial(messages) }));
   await context.route("**/api/v2/messages/" + completed.user_message.id, route => route.fulfill({ json: partial(completed) }));
   const base = "**/api/v2/messages/" + history.message_id + "/mentor";
+  return { base, id };
+}
+
+test("limited strategy and Mentor history survive reload, two tabs reconcile one question via GET only", async ({ context, page }) => {
+  const { base, id } = await savedMentor(context);
   const posts: string[] = [];
   const reads: string[] = [];
   await context.route(base, route => {
@@ -128,4 +135,51 @@ test("limited strategy and Mentor history survive reload, two tabs reconcile one
   await expect(page.getByRole("button", { name: "Спросить Mentor" })).toBeDisabled();
   expect(posts).toHaveLength(1);
   expect(reads).toEqual([posts[0], posts[0]]);
+});
+
+test("an authorization change after Mentor dispatch never permits a new POST", async ({ context, page }) => {
+  const { base, id } = await savedMentor(context);
+  const draft = "С чего начать проверку?";
+  const posts: string[] = [];
+  const reads: string[] = [];
+  let visible = true;
+  await context.route(base, route => {
+    expect(route.request().method()).toBe("GET");
+    return visible ? route.fulfill({ json: explanation }) : route.fulfill({ status: 403, json: forbidden });
+  });
+  await context.route(base + "/questions", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: history });
+    posts.push(route.request().postDataJSON().request_key);
+    // The result may already exist when the authorization check for disclosure fails.
+    visible = false;
+    return route.fulfill({ status: 403, json: forbidden });
+  });
+  await context.route(base + "/questions/*", route => {
+    expect(route.request().method()).toBe("GET");
+    reads.push(route.request().url().split("/").pop()!);
+    return route.fulfill({ json: { ...answer, request_key: posts[0], answer: { ...answer.answer, question: draft } } });
+  });
+
+  await page.goto("/workspace?thread=" + id);
+  const open = page.getByRole("button", { name: "Обсудить с Mentor" });
+  const send = page.getByRole("button", { name: "Спросить Mentor" });
+  const input = page.getByLabel("Вопрос о стратегии");
+  await open.click();
+  await input.fill(draft);
+  await send.click();
+  await expect(page.getByText(/пока не подтверждён/)).toBeVisible();
+  await expect(page.getByText(/Вопрос не принят/)).toHaveCount(0);
+  await expect(send).toBeDisabled();
+  await expect(input).not.toBeEditable();
+  await page.reload();
+  await open.click();
+  await expect(page.getByRole("button", { name: "Проверить историю" })).toBeVisible();
+  await expect(input).toHaveCount(0);
+  expect(reads).toEqual([]);
+  visible = true;
+  await page.getByRole("button", { name: "Проверить историю" }).click();
+  await expect(page.getByText(draft, { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("");
+  expect(posts).toHaveLength(1);
+  expect(reads).toEqual([posts[0]]);
 });

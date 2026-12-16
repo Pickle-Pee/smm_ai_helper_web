@@ -97,6 +97,9 @@ describe("Workspace Mentor", () => {
   it.each([
     ["network", () => { throw new TypeError(); }],
     ["503", () => json(unknown, 503)],
+    ["access changed", () => json({ ...rejected, code: "forbidden" }, 403)],
+    ["strategy no longer accessible", () => json({ ...rejected, code: "mentor_not_applicable" }, 409)],
+    ["hidden message", () => json({ ...rejected, code: "not_found" }, 404)],
     ["conflict", () => json({ ...rejected, code: "request_conflict" }, 409)],
     ["foreign 4xx", () => new Response("denied", { status: 403 })],
     ["proxy", () => new Response("unknown", { status: 500 })],

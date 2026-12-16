@@ -98,11 +98,15 @@ export function WorkspaceMentor({ api, messageId, principal }: {
           failure.status === 500 && (failure.operation === "askMentorQuestion" || failure.operation === "getMentorQuestion")) {
         await store({ expected: current, next: { ...current, state: "rejected" } });
         setRejectedDraft(question.trim());
-      } else if (draft !== undefined && (["getCsrfToken", "getMe"].includes(failure.operation) ||
-          (failure.kind === "http" && failure.code && ["csrf_failed", "forbidden", "feature_disabled", "invalid_request",
-            "mentor_not_applicable", "rate_limited", "quota_exceeded"].includes(failure.code)))) {
+      } else if (draft !== undefined) {
+        // Authorization and strategy availability can change after dispatch.
+        // Only a failed preflight or a proven admission refusal releases this key.
+        const preflight = failure.operation === "getCsrfToken" || failure.operation === "getMe";
+        const refused = failure.operation === "askMentorQuestion" && failure.kind === "http" && failure.code &&
+          ["csrf_failed", "feature_disabled", "invalid_request", "rate_limited", "quota_exceeded"].includes(failure.code);
+        if (!preflight && !refused) return;
         await store({ expected: current, next: { ...current, state: "settled" } });
-        setError(failure.operation !== "askMentorQuestion" ? "Не удалось подготовить отправку. Вопрос не отправлен."
+        setError(preflight ? "Не удалось подготовить отправку. Вопрос не отправлен."
           : "Вопрос не принят. " + presentError(failure).text);
       }
       return;
