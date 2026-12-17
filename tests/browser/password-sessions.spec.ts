@@ -36,8 +36,14 @@ test("UAT-BUG-010 change of password refreshes both tabs from the first page", a
     await tab.getByRole("button", { name: "Следующая страница" }).click();
     await expect(tab.getByText("Вход через Telegram", { exact: true })).toBeVisible();
   }
-  await page.getByLabel("Текущий пароль", { exact: false }).first().fill("previous password for tests");
-  await page.getByLabel("Новый пароль").fill("replacement password for tests");
+  await page.getByLabel(/^Текущий пароль/).first().fill("previous password for tests");
+  await page.getByLabel(/^Новый пароль/).fill("replacement password for tests");
+  await page.getByRole("button", { name: "Показать текущий пароль" }).first().click();
+  await expect(page.locator("input[name=current_password]")).toHaveAttribute("type", "text");
+  await expect(page.locator("input[name=new_password]")).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Показать новый пароль" }).click();
+  await expect(page.locator("input[name=current_password]")).toHaveAttribute("type", "password");
+  await expect(page.locator("input[name=new_password]")).toHaveAttribute("type", "text");
   await page.getByRole("button", { name: "Изменить пароль" }).click();
   await expect(page.getByText(/Пароль изменён/)).toBeVisible();
   for (const tab of [page, second]) {

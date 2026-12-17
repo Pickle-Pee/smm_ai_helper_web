@@ -35,6 +35,22 @@
 
 Docker volumes `brenvio_caddy_data` / `brenvio_caddy_config` хранят сертификаты и ACME-аккаунт. Не удаляйте их: повторный выпуск упирается в лимиты Let's Encrypt.
 
+## Проверка edge перед разрешённой установкой
+
+Для linux/amd64 используются локальные OCI-архивы из артефакта `edge-<Web SHA>` успешного push в интеграционную ветку. Оба образа загружаются вместе на Docker с containerd image store. Compose запрещает загрузку из публичного реестра. До отдельного разрешения проверять только на изолированной машине. Сверить SHA запуска, digest артефакта Actions, затем после распаковки выполнить из корня соответствующего checkout в Bash, указав каталог в `EDGE_DIR`.
+
+```bash
+set -euo pipefail
+for service in nginx caddy; do
+  pin=$(awk -v prefix="brenvio-$service@" '$1=="image:" && index($2,prefix)==1 {print $2}' deploy/edge/compose.yaml)
+  test "$(tar -xOf "$EDGE_DIR/$service.tar" index.json | jq -er 'select(.manifests|length==1) | .manifests[0].digest')" = "${pin#*@}"
+  docker load -i "$EDGE_DIR/$service.tar"
+  docker image inspect "$pin" >/dev/null
+done
+```
+
+Повторная сборка для проверки доступна через `bash scripts/build-edge.sh "$EDGE_DIR"` с BuildKit из frontend.yml и отдельным каталогом. Сборка использует [стандартную точку входа Caddy](https://caddyserver.com/docs/build) и обновлённые зависимости. При несовпадении digest, недоступном пакете или HIGH/CRITICAL остановиться и заново квалифицировать пару. Сохранить предыдущие проверенные архивы, конфигурацию и тома. Для отката требуется отдельное решение о допустимости уязвимостей предыдущей версии.
+
 ## Первичная установка (выполняется один раз под root)
 
 Перед первым выпуском с общей блокировкой root обновляет установленный скрипт Web и создаёт в каталоге Web `state/backend-release.lock` как принадлежащую root символьную ссылку на существующий файл блокировки релизов backend. Сверьте номер устройства и inode файла backend и ссылки Web командой `stat -Lc '%d:%i'`. Сохраняйте общий inode между релизами.
@@ -46,6 +62,7 @@ install -d -m 755 /opt/brenvio-web/bin /opt/brenvio-web/edge
 install -d -m 700 /opt/brenvio-web/state
 install -m 644 /opt/brenvio-web/src/deploy/compose.yaml /opt/brenvio-web/compose.yaml
 install -m 644 /opt/brenvio-web/src/deploy/edge/compose.yaml /opt/brenvio-web/edge/compose.yaml
+install -m 644 /opt/brenvio-web/src/deploy/edge/login-throttle.conf /opt/brenvio-web/edge/login-throttle.conf
 install -m 644 /opt/brenvio-web/src/deploy/edge/Caddyfile /opt/brenvio-web/edge/Caddyfile
 install -m 755 /opt/brenvio-web/src/deploy/bin/*.sh /opt/brenvio-web/bin/
 install -m 600 /opt/brenvio-web/src/deploy/env.example /opt/brenvio-web/.env   # затем отредактировать
@@ -152,7 +169,7 @@ echo | openssl s_client -connect 127.0.0.1:443 -servername $DOMAIN 2>/dev/null |
 ## Закрытый доступ (basic auth)
 
 ```bash
-docker run --rm caddy:2.10-alpine caddy hash-password --plaintext '<пароль>'
+docker compose -f /opt/brenvio-web/edge/compose.yaml exec caddy caddy hash-password
 ```
 
 Добавить в `.env` `BRENVIO_BASIC_AUTH_USER=<логин>` и `BRENVIO_BASIC_AUTH_HASH=<хэш>`. Раскомментировать блок `basic_auth` в `edge/Caddyfile` и пересоздать Caddy. Пароль в открытом виде нигде не хранить.

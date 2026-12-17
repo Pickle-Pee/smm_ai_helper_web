@@ -7,6 +7,7 @@ import { Logo } from "@/components/brand/Logo";
 import { notifySessionChange } from "./sessionRefresh";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { PasswordInput } from "./PasswordInput";
 import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
@@ -164,7 +165,7 @@ export function EmailAuthPage({ mode, startWithResend = false, sessionEnded = fa
             )}</Field>}
             {mode !== "forgot" && <Field label={mode === "reset" ? "Новый пароль" : "Пароль"} required
               hint={mode !== "login" ? NEW_PASSWORD_LENGTH_HINT : undefined}>{(props) => (
-              <Input {...props} name="password" type="password" autoComplete={mode === "login" || mode === "verify" ? "current-password" : "new-password"}
+              <PasswordInput {...props} name="password" autoComplete={mode === "login" || mode === "verify" ? "current-password" : "new-password"}
                 required />
             )}</Field>}
             <Button type="submit" variant="primary" disabled={busy}>{busy ? "Подождите…" : action}</Button>
