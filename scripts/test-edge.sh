@@ -11,7 +11,7 @@ caddy=$(docker run --rm -d --network "container:$web" --cap-drop ALL --cap-add N
   -e WORKSPACE_EDGE_ENABLED=true -e DOCUMENTS_EDGE_ENABLED=true \
   -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" brenvio-caddy:rc)
 trap 'docker rm -f "$caddy" "$nginx" >/dev/null' EXIT
-for i in {1..30}; do
+for _ in {1..30}; do
   if ca=$(docker exec "$caddy" cat /data/caddy/pki/authorities/local/root.crt 2>/dev/null); then break; fi
   sleep 1
 done
