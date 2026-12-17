@@ -28,6 +28,30 @@ jobs:
             -e WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED=true -e WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED=true \
             -e DOCUMENTS_EDGE_ENABLED=true -e WEB_SESSION_MANAGEMENT_EDGE_ENABLED=true -e WEB_PRIVACY_EDGE_ENABLED=true -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
             "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Validate the pinned login throttle without network access
+        run: |
+          image=$(awk '$1 == "image:" && $2 ~ /^nginx:/ {print $2}' deploy/edge/compose.yaml)
+          [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+          docker run --rm --network none --read-only --tmpfs /tmp --entrypoint nginx \
+            -v "$PWD/deploy/edge/login-throttle.conf:/etc/nginx/nginx.conf:ro" "$image" -t
+      - name: Scan both edge images for regressions and report remaining high findings
+        run: |
+          scanner=ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          mkdir -p "$RUNNER_TEMP/edge-cache"
+          docker run --rm -v "$RUNNER_TEMP/edge-cache:/root/.cache/trivy" "$scanner" image --download-db-only
+          for service in caddy nginx; do
+            image=$(awk -v prefix="$service:" '$1 == "image:" && index($2,prefix)==1 {print $2}' deploy/edge/compose.yaml)
+            docker save -o "$RUNNER_TEMP/$service.tar" "$(docker image inspect -f '{{.Id}}' "$image")"
+            docker run --rm --network none -v "$RUNNER_TEMP/edge-cache:/root/.cache/trivy" \
+              -v "$RUNNER_TEMP/$service.tar:/image.tar:ro" "$scanner" image --input /image.tar \
+              --offline-scan --skip-db-update --scanners vuln --severity HIGH,CRITICAL --format json > "$RUNNER_TEMP/$service.json"
+            jq '[.Results[]?.Vulnerabilities[]?.Severity] | group_by(.) | map({severity: .[0], count: length})' "$RUNNER_TEMP/$service.json"
+            # Ratchet the 2026-12-17 scan. Remaining HIGH findings still require release review.
+            case "$service" in caddy) limit=21 ;; nginx) limit=6 ;; esac
+            jq -e --argjson limit "$limit" '(.Results | length > 0) and
+              all(.Results[]?.Vulnerabilities[]?; .Severity != "CRITICAL") and
+              ([.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH")] | length <= $limit)' "$RUNNER_TEMP/$service.json"
+          done
 
   supply-chain:
     name: Supply-chain security
