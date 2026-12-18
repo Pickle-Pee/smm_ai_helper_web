@@ -23,7 +23,7 @@ import type { ID, ScenarioId } from "@/lib/types";
 import { useWorkspace } from "./store";
 import { scenarioById, scenarioPrompt, scenarios } from "./scenarios";
 import { useWorkspaceV2 } from "./v2/provider";
-import type { ThreadDetailView, WorkspaceV2Controller } from "./v2/controller";
+import { SUBMISSION_UNAVAILABLE, type ThreadDetailView, type WorkspaceV2Controller } from "./v2/controller";
 import { defaultFixtureAnswer, FIXTURE_ANSWERS, FIXTURE_LABEL } from "./v2/simulation";
 import { ClarificationForm } from "./components/ClarificationForm";
 import { Composer, type ComposerHandle } from "./components/Composer";
@@ -603,13 +603,13 @@ function composerBlockReason(input: {
   if (!input.controller) return "Загружаем проекты и диалоги…";
   if (input.isNew) {
     if (!input.draftProjectId) return "Выберите проект, чтобы отправить запрос.";
-    if (!input.projectCanSubmit) return "Ваша роль в проекте — наблюдатель: отправлять запросы нельзя.";
+    if (!input.projectCanSubmit) return SUBMISSION_UNAVAILABLE;
     if (input.creating) return "Создаём диалог…";
     return null;
   }
   if (!input.threadId || !input.detail || input.detail.status !== "ready") return "Загружаем диалог…";
   if (input.kind !== "copilot") return "Свободный веб-чат появится на следующих этапах. Сейчас доступны только Copilot-сценарии.";
-  if (!input.projectCanSubmit) return "Ваша роль в проекте — наблюдатель: отправлять запросы нельзя.";
+  if (!input.projectCanSubmit) return SUBMISSION_UNAVAILABLE;
   const { phase, execution, refusal } = input.detail.request;
   if (phase === "checking") return "Проверяем статус…";
   if (phase === "submitting") return "Запрос отправляется…";

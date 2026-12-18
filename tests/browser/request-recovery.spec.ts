@@ -28,6 +28,38 @@ test.beforeEach(async ({ baseURL, context }) => {
     route.fulfill({ json: { schema_version: "web_api.v2", csrf_token: "c".repeat(43) } }));
 });
 
+for (const [role, label] of [["owner", "Владелец"], ["editor", "Редактор"], ["viewer", "Наблюдатель"]] as const) {
+  test(`project role ${role} stays visible before, during and after recovery`, async ({ page }) => {
+    let canSubmit = false;
+    const writes: string[] = [];
+    page.on("request", request => {
+      if (request.url().includes("/api/v2/") && request.method() !== "GET") writes.push(request.method());
+    });
+    await page.route(/\/api\/v2\/orgs\/[^/]+\/projects(?:\?|$)/, route => route.fulfill({ json: {
+      schema_version: me.schema_version, next_cursor: null,
+      items: [{ ...project, role, permissions: { ...project.permissions, can_submit: canSubmit, can_edit: canSubmit } }],
+    } }));
+    await page.route("**/api/v2/projects/" + project.id + "/brand", route => route.fulfill({ json: project.brand }));
+    await page.route("**/api/v2/projects/" + project.id + "/threads", route =>
+      route.fulfill({ json: { schema_version: me.schema_version, items: [], next_cursor: null } }));
+    for (const recovery of [false, true, false]) {
+      canSubmit = !recovery && role !== "viewer";
+      await page.goto("/projects");
+      await expect(page.getByRole("listitem").filter({ hasText: project.name }).getByText(label, { exact: true })).toBeVisible();
+      await page.goto("/workspace?new=1&project=" + project.id);
+      const send = page.getByRole("button", { name: "Отправить", exact: true });
+      if (canSubmit) {
+        await page.getByLabel("Сообщение для AI").fill("Проверка доступности");
+        await expect(send).toBeEnabled();
+      } else {
+        await expect(page.locator("#workspace-composer-reason")).toHaveText("Отправка запросов сейчас недоступна.");
+        await expect(send).toBeDisabled();
+      }
+    }
+    expect(writes).toEqual([]);
+  });
+}
+
 test("UAT-BUG-008 recover the rejected draft, then fence a lost outcome even after reload", async ({ page }) => {
   let created = false;
   const keys: string[] = [];

@@ -507,7 +507,7 @@ describe("AI Workspace on Web API v2 fixtures", () => {
     await screen.findByRole("article", { name: "Стратегия продвижения" });
     fireEvent.change(composer(), { target: { value: "Ещё запрос" } });
     expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/роль в проекте — наблюдатель/)).toBeTruthy();
+    expect(screen.getByText("Отправка запросов сейчас недоступна.")).toBeTruthy();
     fireEvent.keyDown(composer(), { key: "Enter" });
     expect(submit).not.toHaveBeenCalled();
     expect(screen.getByText(/Автор запроса: Мария$/)).toBeTruthy();

@@ -162,6 +162,8 @@ const EMPTY_REQUEST: ThreadRequestView = {
   pendingMessage: null,
 };
 
+export const SUBMISSION_UNAVAILABLE = "Отправка запросов сейчас недоступна.";
+
 const GUARD_TEXT: Record<LocalSubmitGuardError["reason"], string> = {
   stale_draft: "Черновик уже изменён в другой вкладке. Откройте диалог заново и проверьте историю.",
   submission_in_progress: "Запрос уже отправляется. Повторное нажатие ничего не отправит.",
@@ -508,7 +510,7 @@ export class WorkspaceV2Controller {
     const text = options.text.trim();
     const project = this.projectById(options.projectId);
     if (!text || !project) return { error: { text: "Выберите проект для запроса.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
-    if (!project.canSubmit) return { error: { text: "Недостаточно прав: роль наблюдателя не может отправлять запросы.", code: "forbidden", status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
+    if (!project.canSubmit) return { error: { text: SUBMISSION_UNAVAILABLE, code: "forbidden", status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     if (this.state.creating) return { error: { text: GUARD_TEXT.submission_in_progress, code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     // Synchronous check-and-set first: a second click in the same tick must not pass the guard.
     this.set({ creating: true, createError: null });
@@ -540,7 +542,7 @@ export class WorkspaceV2Controller {
     if (!message) return;
     const projectId = this.threadDtos.get(threadId)?.project_id;
     if (!this.canSubmitInProject(projectId) || !this.threadDtos.get(threadId)?.permissions.can_submit) {
-      this.setRequest(threadId, { refusal: { reason: "not_permitted", text: "Недостаточно прав: роль наблюдателя не может отправлять запросы." } });
+      this.setRequest(threadId, { refusal: { reason: "not_permitted", text: SUBMISSION_UNAVAILABLE } });
       return;
     }
     if (this.coordinator.isSubmitting(threadId)) return;
