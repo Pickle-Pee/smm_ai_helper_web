@@ -205,6 +205,24 @@ listed = {f["file"] for f in index["fixtures"]}
 on_disk = {p.relative_to(FIX).as_posix() for p in FIX.rglob("*.json") if p.name != "index.json"}
 check("index.json lists exactly the fixture files on disk", listed == on_disk, listed ^ on_disk)
 ops_by_id = {op["operationId"]: (p, m, op) for p, m, op in operations()}
+check("Mentor rejection cannot be retried", catalog["mentor_answer_rejected"]["retry"] == "never")
+for operation, method in (("getMentorQuestion", "get"), ("askMentorQuestion", "post")):
+    path, verb, op = ops_by_id[operation]
+    check(f"{operation} verb and key path", verb == method and
+          path == "/v2/messages/{message_id}/mentor/questions" + ("/{request_key}" if method == "get" else ""))
+    rejection = deref(op["responses"]["500"])
+    check(f"{operation} terminal rejection only", op["x-error-codes"]["500"] == ["mentor_answer_rejected"]
+          and "Retry-After" not in rejection["headers"]
+          and rejection["content"]["application/json"]["schema"]["$ref"] == "#/components/schemas/MentorRejection")
+    check(f"{operation} saved answer", op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+          == "#/components/schemas/MentorAnswerResult")
+check("Mentor POST may be refused before admission",
+      "feature_disabled" in ops_by_id["askMentorQuestion"][2]["x-error-codes"]["403"])
+check("Mentor status is a pure read", "requestBody" not in ops_by_id["getMentorQuestion"][2])
+for kind in ("history", "explanation", "answer"):
+    check(f"Mentor {kind} is scoped to the assistant message",
+          load_json(f"responses/mentor-{kind}.200.json")["message_id"]
+          == load_json("responses/message-strategy-completed.200.json")["assistant_message"]["id"])
 validated = 0
 for f in index["fixtures"]:
     data = load_json(f["file"])
@@ -491,6 +509,23 @@ def backend_checks(repo, ref):
         except Exception as exc:  # noqa: BLE001
             return check(f"backend DTO {cls.__name__} accepts {where}", False, str(exc)[:300])
         return check(f"backend DTO {cls.__name__} round-trips {where}", obj.model_dump(mode="json") == payload)
+
+    # A nested union can change even when DirectResponse keeps the same fields.
+    observed = load_json("responses/message-direct-result.200.json")["assistant_message"]["result"]["presentation"]["payload"]
+    observed["calculation"] = {
+        "calculation_type": "observed_metrics", "formula": "расходы / число действий",
+        "inputs": {key: None for key in schemas["CalculationInputs"]["properties"]},
+        "outputs": {"Стоимость визита": "24000/30 = 800 ₽", "Стоимость записи": "24000/40 = 600 ₽"},
+        "row_order": ["Стоимость записи", "Стоимость визита"], "table": True, "assumptions": [],
+    }
+    errors = errors_of("#/components/schemas/DirectResponse", observed)
+    check("observed metrics fit the DirectResponse union", not errors, errors[:3])
+    roundtrip(ac.DirectResponse, observed, "observed_metrics")
+    market = load_json("responses/message-clarification-completed.200.json")["assistant_message"]["result"]["presentation"]["payload"]
+    market["result"]["kind"] = "market_analysis"
+    errors = errors_of("#/components/schemas/ModuleResponse", market)
+    check("market findings fit the ModuleResponse union", not errors, errors[:3])
+    roundtrip(ac.ModuleResponse, market, "market_analysis")
 
     count = 0
     for f in index["fixtures"]:

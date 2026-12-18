@@ -2,7 +2,7 @@ name: Frontend checks
 
 on:
   push:
-    branches: [main, feat/saas-web-foundation, codex/brenvio-wsec-qualification, codex/brenvio-web-security-closure, codex/brenvio-web-final-acceptance-324, codex/brenvio-final-archive-png, codex/brenvio-web-final-ai-gate, codex/brenvio-web-final-privacy-gate]
+    branches: [main, codex/brenvio-web-101-rc, feat/saas-web-foundation, codex/brenvio-wsec-qualification, codex/brenvio-web-security-closure, codex/brenvio-web-final-acceptance-324, codex/brenvio-final-archive-png, codex/brenvio-web-final-ai-gate, codex/brenvio-web-final-privacy-gate]
   pull_request:
 
 permissions:
@@ -20,14 +20,50 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: |
-          image=$(awk '$1 == "image:" && $2 ~ /^caddy:/ {print $2}' deploy/edge/compose.yaml)
-          [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+      - uses: docker/setup-docker-action@e43656e248c0bd0647d3f5c195d116aacf6fcaf4 # v4
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        with:
+          driver-opts: image=moby/buildkit@sha256:6b59b7df63a8cb9902736f9ddf7fcff8261613d3e7449b8ea8b7537fc399c03a
+      - name: Reproduce both pinned OCI manifests
+        run: bash scripts/build-edge.sh "$RUNNER_TEMP/edge"
+      - name: Validate both configurations offline
+        run: |
           docker run --rm --network none \
             -e BRENVIO_DOMAIN=web.example.test -e WORKSPACE_EDGE_ENABLED=true \
             -e WORKSPACE_TELEGRAM_CONTINUATION_EDGE_ENABLED=true -e WORKSPACE_TELEGRAM_ORIGIN_EDGE_ENABLED=true \
-            -e DOCUMENTS_EDGE_ENABLED=true -e WEB_SESSION_MANAGEMENT_EDGE_ENABLED=true -e WEB_PRIVACY_EDGE_ENABLED=true -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+            -e DOCUMENTS_EDGE_ENABLED=true -e WEB_SESSION_MANAGEMENT_EDGE_ENABLED=true -e WEB_PRIVACY_EDGE_ENABLED=true \
+            -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            brenvio-caddy:rc caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run --rm --network none --read-only --tmpfs /tmp --entrypoint nginx --user 101:101 \
+            -v "$PWD/deploy/edge/login-throttle.conf:/etc/nginx/nginx.conf:ro" brenvio-nginx:rc -t
+      - name: Reject any HIGH or CRITICAL vulnerability in either edge image
+        run: |
+          scanner=ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+          mkdir -p "$RUNNER_TEMP/edge-cache"
+          docker run --rm -v "$RUNNER_TEMP/edge-cache:/root/.cache/trivy" "$scanner" image --download-db-only
+          failed=0
+          for service in caddy nginx; do
+            mkdir "$RUNNER_TEMP/$service"
+            tar -xf "$RUNNER_TEMP/edge/$service.tar" -C "$RUNNER_TEMP/$service"
+            docker run --rm --network none -v "$RUNNER_TEMP/edge-cache:/root/.cache/trivy" \
+              -v "$RUNNER_TEMP/$service:/oci:ro" "$scanner" image --input /oci \
+              --offline-scan --skip-db-update --scanners vuln --severity HIGH,CRITICAL --exit-code 1 \
+              --format json > "$RUNNER_TEMP/$service.json" || failed=1
+            jq -r '.Results[]?.Vulnerabilities[]? | [.PkgName,.VulnerabilityID,.Severity] | @tsv' "$RUNNER_TEMP/$service.json"
+            jq -e --arg service "$service" 'any(.Results[]; .Type=="alpine") and
+              ($service!="caddy" or any(.Results[]; .Type=="gobinary" and .Target=="usr/bin/caddy")) and
+              ([.Results[].Vulnerabilities[]?] | length==0)' "$RUNNER_TEMP/$service.json" || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: edge-${{ github.sha }}
+          path: ${{ runner.temp }}/edge/*.tar
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
   supply-chain:
     name: Supply-chain security
@@ -123,7 +159,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       # Backend baseline the `existing` DTOs were projected from (info.x-backend-baseline). Read-only.
-      BACKEND_BASELINE: 5a4cac1d13aea6a56aa99a0accf3d95c3804e8c6
+      BACKEND_BASELINE: c10b1a2edd768f760ad49fe49b0dbad70984b098
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -147,7 +183,7 @@ jobs:
   docker:
     name: docker image + smoke (${{ matrix.mode }})
     runs-on: ubuntu-24.04
-    needs: [build, supply-chain]
+    needs: [build, supply-chain, edge-config]
     strategy:
       fail-fast: false
       matrix:
@@ -168,6 +204,10 @@ jobs:
       PRIVACY_UI_ENABLED: ${{ matrix.mode == 'workspace' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-docker-action@e43656e248c0bd0647d3f5c195d116aacf6fcaf4 # v4
+        if: matrix.mode == 'workspace'
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - name: Build production image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
@@ -212,6 +252,17 @@ jobs:
           [ "$(docker inspect -f '{{.State.Health.Status}}' web)" = healthy ]
       - name: Smoke test
         run: bash scripts/smoke.sh http://127.0.0.1:3100 "${{ github.sha }}"
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        if: matrix.mode == 'workspace'
+        with:
+          name: edge-${{ github.sha }}
+          path: ${{ runner.temp }}/edge
+      - name: Verify the workspace through both scanned proxies
+        if: matrix.mode == 'workspace'
+        run: |
+          docker load -i "$RUNNER_TEMP/edge/caddy.tar"
+          docker load -i "$RUNNER_TEMP/edge/nginx.tar"
+          bash scripts/test-edge.sh
       - name: Scan the cabinet image's shipped browser assets
         if: matrix.mode == 'workspace'
         run: |

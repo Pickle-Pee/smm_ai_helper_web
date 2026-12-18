@@ -143,6 +143,17 @@ describe("source policy", () => {
     expect(files.filter((f) => /localStorage\.setItem\([^)]*(token|session|csrf)/i.test(read(f)))).toEqual([]);
   });
 
+  it("allows only keyed Mentor reads at the Workspace edge", () => {
+    const edge = read("deploy/edge/Caddyfile");
+    const match = (name: string) => new RegExp(edge.split("path_regexp " + name + " ")[1].split(/\r?\n/)[0]);
+    const base = "/api/v2/messages/42d54690-a436-5b64-9dca-51d0aa9d0307/mentor/questions";
+    const path = base + "/w-0193a4f2-000b-7a0b-8c0b-00000000000b";
+    expect(match("workspace_read").test(path)).toBe(true);
+    expect(match("workspace_read").test(path.replace("-7a0b", "-4a0b"))).toBe(false);
+    expect(match("workspace_write").test(base)).toBe(true);
+    expect(match("workspace_write").test(path)).toBe(false);
+  });
+
   it("generated files are only produced by the generator", () => {
     for (const f of ["lib/api/generated/web-api-v2.ts", "lib/api/generated/web-api-v2.meta.ts"]) {
       expect(read(f)).toContain("GENERATED FILE - DO NOT EDIT");

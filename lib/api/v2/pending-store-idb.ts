@@ -56,6 +56,7 @@ interface StoredRow {
   schemaVersion: number;
   status: PendingRequestStatus;
   payload: SubmitMessageRequest;
+  composerText?: string;
   supersededBy?: string;
   projectId?: string;
   /** Written by this store for a record whose payload was already unavailable; the placeholder is never resent. */
@@ -91,6 +92,7 @@ export function decodeRow(row: unknown): PendingRequestRecord | null {
     threadId: r.threadId,
     requestKey: r.requestKey,
     revision,
+    ...(typeof r.composerText === "string" && r.composerText.trim() === r.payload?.message ? { composerText: r.composerText } : {}),
     ...(typeof r.projectId === "string" ? { projectId: r.projectId } : {}),
     ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
     ...(typeof r.supersededBy === "string" && isRequestKey(r.supersededBy) ? { supersededBy: r.supersededBy } : {}),
@@ -117,6 +119,7 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
     status: record.status,
     payload: structuredClone(record.payload) as SubmitMessageRequest,
     ...(record.supersededBy ? { supersededBy: record.supersededBy } : {}),
+    ...(record.composerText !== undefined ? { composerText: record.composerText } : {}),
     ...(record.projectId ? { projectId: record.projectId } : {}),
     ...(record.payloadUnavailable ? { payloadUnavailable: true as const } : {}),
     createdAt: record.createdAt ?? now.toISOString(),
@@ -238,6 +241,27 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
     this.enqueue((store) => store.put(row));
   }
 
+  /** Consume a draft once, including in browsers without Web Locks. Commit before POST. */
+  async replaceRejected(key: string, next: PendingRequestRecord) {
+    await this.flush();
+    const tx = this.db.transaction(STORE, "readwrite");
+    const store = tx.objectStore(STORE);
+    const id = [scopeOf(this.principal), key];
+    const row = await req(store.get(id));
+    const prior = row && decodeRow(row);
+    if (!prior || prior.status !== "rejected" || prior.threadId !== next.threadId ||
+      prior.projectId !== next.projectId || !prior.composerText || prior.payloadUnavailable) return false;
+    store.delete(id);
+    store.add(encodeRow(this.principal, next, this.now()));
+    await done(tx);
+    this.localWrites.set(key, ++this.generation);
+    this.localWrites.set(next.requestKey, ++this.generation);
+    this.cache.delete(key);
+    this.cache.set(next.requestKey, next);
+    this.channel?.postMessage({ type: "changed" });
+    return true;
+  }
+
   delete(requestKey: string) {
     this.localWrites.set(requestKey, ++this.generation);
     this.cache.delete(requestKey);
@@ -357,6 +381,50 @@ export async function clearPrincipalRecords(factory: IDBFactory, userId: string,
     }
     await done(tx);
     return removed;
+  } finally {
+    db.close();
+  }
+}
+
+// No prompts, answers, account IDs or message IDs in the database. Retain the last
+// opaque key even after completion so a stale tab cannot claim the previous state.
+export type MentorReceipt = { key: string; state: "pending" | "rejected" | "settled" };
+export type MentorScope = PendingStorePrincipal & { messageId: string };
+
+export async function mentorReceipt(scope: MentorScope, change?: {
+  expected: MentorReceipt | null;
+  next: MentorReceipt;
+}): Promise<MentorReceipt | null> {
+  const identity = new TextEncoder().encode(scopeOf(scope) + "|m:" + scope.messageId);
+  const digest = await crypto.subtle.digest("SHA-256", identity);
+  const id = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const open = indexedDB.open("brenvio-mentor", 1);
+  open.onupgradeneeded = () => open.result.createObjectStore("receipts");
+  const db = await req(open);
+  try {
+    const tx = db.transaction("receipts", change ? "readwrite" : "readonly");
+    const store = tx.objectStore("receipts");
+    const read = store.get(id);
+    let receipt: MentorReceipt | null = null;
+    read.onsuccess = () => {
+      const row = read.result;
+      if (row !== undefined && (!row || typeof row.key !== "string" || !isRequestKey(row.key) ||
+        !["pending", "rejected", "settled"].includes(row.state))) {
+        tx.abort();
+        return;
+      }
+      receipt = row ?? null;
+      if (!change) return;
+      // Compare and write in the same transaction, including on browsers without Web Locks.
+      if (change.expected?.key !== receipt?.key || change.expected?.state !== receipt?.state) {
+        tx.abort();
+        return;
+      }
+      receipt = change.next;
+      store.put(receipt, id);
+    };
+    await done(tx);
+    return receipt;
   } finally {
     db.close();
   }

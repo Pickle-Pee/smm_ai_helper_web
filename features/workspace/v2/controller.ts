@@ -61,6 +61,7 @@ export type RequestPhase =
   | "idle"
   /** POST (or recovery read after it) in progress. */
   | "submitting"
+  | "checking"
   /** Server reported `pending`/`running`; following it by reading. */
   | "waiting"
   /** Last request reached a durable server state (`execution` says which). */
@@ -161,7 +162,10 @@ const EMPTY_REQUEST: ThreadRequestView = {
   pendingMessage: null,
 };
 
+export const SUBMISSION_UNAVAILABLE = "Отправка запросов сейчас недоступна.";
+
 const GUARD_TEXT: Record<LocalSubmitGuardError["reason"], string> = {
+  stale_draft: "Черновик уже изменён в другой вкладке. Откройте диалог заново и проверьте историю.",
   submission_in_progress: "Запрос уже отправляется. Повторное нажатие ничего не отправит.",
   request_in_flight: "В этом диалоге уже выполняется запрос. Дождитесь результата.",
   unresolved_request:
@@ -204,6 +208,7 @@ export class WorkspaceV2Controller {
   private readonly simulation: WorkspaceV2Simulation | null;
   private readonly newId: () => string;
   /** Latest server answer per thread (DTO, private): needed to clarify / resubmit / start over. */
+  private readonly refusedDrafts = new Map<string, { text: string; image: boolean; rejectedKey?: string }>();
   private readonly latest = new Map<string, MessageResult>();
   /** Thread DTOs (private). */
   private readonly threadDtos = new Map<string, Thread>();
@@ -385,6 +390,7 @@ export class WorkspaceV2Controller {
     await this.threadManagement.removeThread(threadId);
     if (this.disposed) return;
     if (threadId === this.openThreadId) this.closeThread();
+    this.refusedDrafts.delete(threadId);
     this.latest.delete(threadId);
     this.threadDtos.delete(threadId);
     this.set((state) => {
@@ -504,7 +510,7 @@ export class WorkspaceV2Controller {
     const text = options.text.trim();
     const project = this.projectById(options.projectId);
     if (!text || !project) return { error: { text: "Выберите проект для запроса.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
-    if (!project.canSubmit) return { error: { text: "Недостаточно прав: роль наблюдателя не может отправлять запросы.", code: "forbidden", status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
+    if (!project.canSubmit) return { error: { text: SUBMISSION_UNAVAILABLE, code: "forbidden", status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     if (this.state.creating) return { error: { text: GUARD_TEXT.submission_in_progress, code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
     // Synchronous check-and-set first: a second click in the same tick must not pass the guard.
     this.set({ creating: true, createError: null });
@@ -526,21 +532,38 @@ export class WorkspaceV2Controller {
     this.upsertSummary(thread);
     this.setDetail(thread.id, () => ({ status: "ready", messages: [] }));
     this.set({ creating: false });
-    void this.submit(thread.id, text, options.scenario, options.image);
+    void this.submit(thread.id, options.text, options.scenario, options.image);
     return { threadId: thread.id };
   }
 
   /** A normal new request (new key). Refused while the thread is fenced. */
-  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"]): Promise<void> {
+  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"], rejectedKey?: string): Promise<void> {
     const message = text.trim();
     if (!message) return;
     const projectId = this.threadDtos.get(threadId)?.project_id;
-    if (!this.canSubmitInProject(projectId)) {
-      this.setRequest(threadId, { refusal: { reason: "not_permitted", text: "Недостаточно прав: роль наблюдателя не может отправлять запросы." } });
+    if (!this.canSubmitInProject(projectId) || !this.threadDtos.get(threadId)?.permissions.can_submit) {
+      this.setRequest(threadId, { refusal: { reason: "not_permitted", text: SUBMISSION_UNAVAILABLE } });
       return;
     }
+    if (this.coordinator.isSubmitting(threadId)) return;
     if (scenario) this.simulation?.setThreadScenario(threadId, scenario);
-    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId }));
+    this.refusedDrafts.set(threadId, { text, image: !!image, rejectedKey });
+    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId, composerText: text, rejectedKey }));
+    if (this.state.details[threadId]?.request.phase !== "refused") this.refusedDrafts.delete(threadId);
+  }
+
+  /** Only a definitive rejection can prefill the composer. Recovery reads never authorize a POST. */
+  rejectedDraft(threadId: string) {
+    const thread = this.threadDtos.get(threadId);
+    const detail = this.state.details[threadId];
+    if (!thread || detail?.status !== "ready" || !thread.permissions.can_submit ||
+      thread.org_id !== this.state.orgId || !this.canSubmitInProject(thread.project_id)) return;
+    if (detail.request.phase === "refused") return this.refusedDrafts.get(threadId);
+    if (!this.canStartNormalRequest(threadId)) return;
+    const rejected = this.coordinator.store.list().find((record) =>
+      record.threadId === threadId && record.projectId === thread.project_id && record.status === "rejected" &&
+      record.revision === 1 && !record.payloadUnavailable && record.composerText !== undefined);
+    if (rejected?.composerText) return { text: rejected.composerText, image: !!rejected.payload.image, rejectedKey: rejected.requestKey };
   }
 
   /** Answers `NEEDS_INPUT`: same key, next revision, same message (coordinator enforces it). */
@@ -609,7 +632,7 @@ export class WorkspaceV2Controller {
       return;
     }
     const records = this.coordinator.unresolvedRequests(threadId);
-    this.setRequest(threadId, { phase: "submitting", refusal: null });
+    this.setRequest(threadId, { phase: "checking", refusal: null });
     let last: RequestOutcome | null = null;
     for (const record of records) {
       last = await this.coordinator.recover(record);
@@ -617,8 +640,10 @@ export class WorkspaceV2Controller {
     }
     if (!last) {
       const latest = this.latest.get(threadId);
-      if (latest) await this.resumeWaiting(threadId);
-      else this.setRequest(threadId, { phase: "idle" });
+      if (latest) {
+        this.setRequest(threadId, { phase: latest.next_action === "poll" ? "waiting" : "settled" });
+        await this.resumeWaiting(threadId);
+      } else this.setRequest(threadId, { phase: "idle" });
     }
   }
 
@@ -638,7 +663,7 @@ export class WorkspaceV2Controller {
       this.applyResult(threadId, result);
     } catch (error) {
       const err = toWebApiError(error);
-      if (err) this.setRequest(threadId, { error: errorView(err) });
+      if (err) this.setRequest(threadId, { error: errorView(err), stoppedWaiting: true });
     }
   }
 
@@ -674,7 +699,7 @@ export class WorkspaceV2Controller {
   canStartNormalRequest(threadId: string): boolean {
     const detail = this.state.details[threadId];
     const projectId = this.threadDtos.get(threadId)?.project_id;
-    if (!this.canSubmitInProject(projectId)) return false;
+    if (!this.canSubmitInProject(projectId) || !this.threadDtos.get(threadId)?.permissions.can_submit || detail?.request.phase === "checking") return false;
     if (!this.coordinator.isStoreTrusted()) return false;
     if (this.coordinator.isSubmitting(threadId) || this.coordinator.unresolvedRequests(threadId).length) return false;
     const status = detail?.request.execution?.status;
@@ -694,7 +719,7 @@ export class WorkspaceV2Controller {
     } catch (error) {
       if (error instanceof LocalSubmitGuardError) {
         // A second click while the first is in flight must not erase the first one's progress.
-        const phase = error.reason === "submission_in_progress" ? "submitting" : error.reason === "unresolved_request" ? this.fencedPhase(threadId) : "refused";
+        const phase = error.reason === "submission_in_progress" && this.coordinator.isSubmitting(threadId) ? "submitting" : error.reason === "unresolved_request" ? this.fencedPhase(threadId) : "refused";
         this.setRequest(threadId, { phase, refusal: { reason: error.reason, text: GUARD_TEXT[error.reason] } });
       } else if (error instanceof PendingStoreError) {
         this.setRequest(threadId, { phase: "refused", refusal: { reason: "store_unavailable", text: STORE_TEXT[error.reason] } });

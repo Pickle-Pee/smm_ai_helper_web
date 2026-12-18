@@ -42,7 +42,8 @@ ENV NODE_ENV=production \
     APP_VERSION=${APP_VERSION}
 
 # The standalone server runs directly with Node. Package managers are build-time only.
-RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+RUN apk --no-cache add --upgrade busybox=1.38.0-r13 && rm -f /var/log/apk.log \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
     && addgroup -S -g 1001 brenvio && adduser -S -u 1001 -G brenvio -H brenvio
 

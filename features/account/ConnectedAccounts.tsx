@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { Field, Input } from "@/components/ui/Form";
+import { PasswordInput } from "./PasswordInput";
+import { Field } from "@/components/ui/Form";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import type { Schemas } from "@/lib/api/v2/types";
 import { EMAIL_ATTACHMENT_UI_ENABLED } from "@/lib/cabinet-mode";
@@ -77,7 +78,7 @@ export function ConnectedAccounts() {
           <form method="post" className={styles.authForm} onSubmit={unlink}>
             <p>Доступ через связь будет закрыт, а действующие веб-сессии завершатся.</p>
             <Field label="Пароль" required>{(props) => (
-              <Input {...props} name="password" type="password" autoComplete="current-password" maxLength={256} required />
+              <PasswordInput {...props} name="password" autoComplete="current-password" maxLength={256} required />
             )}</Field>
             <Button type="submit" variant="danger" disabled={busy}>Подтвердить отключение</Button>
             <Button disabled={busy} onClick={() => { setConfirm(false); setError(""); }}>Отмена</Button>

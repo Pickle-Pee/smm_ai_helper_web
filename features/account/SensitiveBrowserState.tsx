@@ -6,7 +6,7 @@ import { isAuthPage } from "@/lib/security/auth-page";
 export function SensitiveBrowserState() {
   useEffect(() => {
     const clearPasswords = () => {
-      for (const field of document.querySelectorAll<HTMLInputElement>('input[type="password"]')) {
+      for (const field of document.querySelectorAll<HTMLInputElement>('input[type="password"], input[data-password]')) {
         field.value = "";
       }
     };

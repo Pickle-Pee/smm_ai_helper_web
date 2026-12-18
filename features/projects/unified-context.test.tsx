@@ -510,7 +510,7 @@ describe("permissions and isolation", () => {
     await waitFor(() => expect(projectSelect().value).toBe(ZERNO));
     fireEvent.change(composer(), { target: { value: "Подготовь пост" } });
     expect(sendButton().disabled).toBe(true);
-    expect(screen.getAllByText(/наблюдатель: отправлять запросы нельзя/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Отправка запросов сейчас недоступна.").length).toBeGreaterThan(0);
     act(() => nav.go("/"));
     await dashboardReady();
     expect(within(screen.getByLabelText("Бренд для контекста")).getAllByRole("option").map((o) => o.textContent)).toContain("Кофейня «Зерно» · только просмотр");

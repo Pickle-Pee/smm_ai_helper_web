@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { PasswordInput } from "./PasswordInput";
 import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
@@ -106,7 +107,7 @@ export function EmailAttachmentPage({ mode }: { mode: keyof typeof actions }) {
             ) : (
               <Field label={mode === "confirm" ? "Новый пароль" : "Текущий пароль"} required
                 hint={mode === "confirm" ? NEW_PASSWORD_LENGTH_HINT : undefined}>{(props) => (
-                <Input {...props} name="password" type="password" autoComplete={mode === "confirm" ? "new-password" : "current-password"}
+                <PasswordInput {...props} name="password" autoComplete={mode === "confirm" ? "new-password" : "current-password"}
                   required />
               )}</Field>
             )}

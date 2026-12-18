@@ -1,7 +1,7 @@
 /**
  * Contract metadata for Brenvio Web API v2 (version, error catalog, operation table).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 65927019394e2f54dca6a8f6c17968d9b0e38504283456cc0fe82251ae738174).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f25f7896d5fa5951b7956f64ab5098b1e7a1577d3366f2018910bbc4d794aa5b).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -9,7 +9,7 @@ export const WEB_API_V2_CONTRACT = {
   version: "2.0.0-draft.3",
   status: "proposed",
   responseSchemaVersion: "web_api.v2",
-  specSha256: "65927019394e2f54dca6a8f6c17968d9b0e38504283456cc0fe82251ae738174",
+  specSha256: "f25f7896d5fa5951b7956f64ab5098b1e7a1577d3366f2018910bbc4d794aa5b",
   /** Public same-origin prefix the browser uses (servers[0].url). Paths below are native FastAPI paths. */
   publicBasePath: "/api",
 } as const;
@@ -22,6 +22,7 @@ export const ERROR_CATALOG = {
   forbidden: { status: 403, retry: "never" },
   feature_disabled: { status: 403, retry: "never" },
   not_found: { status: 404, retry: "never" },
+  mentor_answer_rejected: { status: 500, retry: "never" },
   mentor_explanation_missing: { status: 404, retry: "never" },
   request_conflict: { status: 409, retry: "never" },
   revision_conflict: { status: 409, retry: "never" },
@@ -128,6 +129,7 @@ export const OPERATIONS = {
   createMentorExplanation: { method: "POST", path: "/v2/messages/{message_id}/mentor", status: "proposed", unsafe: true },
   listMentorQuestions: { method: "GET", path: "/v2/messages/{message_id}/mentor/questions", status: "proposed", unsafe: false },
   askMentorQuestion: { method: "POST", path: "/v2/messages/{message_id}/mentor/questions", status: "proposed", unsafe: true },
+  getMentorQuestion: { method: "GET", path: "/v2/messages/{message_id}/mentor/questions/{request_key}", status: "proposed", unsafe: false },
   submitChatMessage: { method: "POST", path: "/v2/threads/{thread_id}/chat-messages", status: "future", unsafe: true },
 } as const;
 

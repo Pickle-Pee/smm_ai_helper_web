@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { notifySessionChange } from "./sessionRefresh";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader } from "@/components/ui/Card";
-import { Field, Input } from "@/components/ui/Form";
+import { PasswordInput } from "./PasswordInput";
+import { Field } from "@/components/ui/Form";
 import { isWebApiError } from "@/lib/api/v2/errors";
 import { useCabinetSession } from "./CabinetSession";
 import { NEW_PASSWORD_LENGTH_HINT, validPasswordLength, WEAK_PASSWORD_MESSAGE } from "./passwordPolicy";
@@ -36,6 +38,7 @@ export function EmailPasswordSettings() {
         current_password: currentPassword,
         new_password: newPassword,
       });
+      notifySessionChange();
       setSuccess(true);
     } catch (reason) {
       if (isWebApiError(reason) && reason.code === "forbidden") {
@@ -61,10 +64,10 @@ export function EmailPasswordSettings() {
       {me.identities.some(({ provider }) => provider === "email") && (
         <form method="post" className={styles.authForm} onSubmit={submit}>
           <Field label="Текущий пароль" required>{(props) => (
-            <Input {...props} name="current_password" type="password" autoComplete="current-password" required />
+            <PasswordInput {...props} name="current_password" autoComplete="current-password" required />
           )}</Field>
           <Field label="Новый пароль" hint={NEW_PASSWORD_LENGTH_HINT} required>{(props) => (
-            <Input {...props} name="new_password" type="password" autoComplete="new-password" required />
+            <PasswordInput {...props} name="new_password" autoComplete="new-password" required />
           )}</Field>
           <div><Button type="submit" disabled={busy}>Изменить пароль</Button></div>
           {error && <p role="alert" className={styles.error}>{error}</p>}

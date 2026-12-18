@@ -8,7 +8,8 @@ name: brenvio-edge
 
 services:
   caddy:
-    image: caddy:2.10-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    image: brenvio-caddy@sha256:aadae830c4190bb51588b44cb5eaf2823440a77c9893ed3d434a8aad974208c9
+    pull_policy: never
     network_mode: host
     env_file: ../.env
     volumes:
@@ -30,7 +31,8 @@ services:
         max-file: "3"
 
   login-throttle:
-    image: nginx:stable-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+    image: brenvio-nginx@sha256:c3a5653d672a10b7250613c50595919fe071b4030b89ba8af44d6445e697813e
+    pull_policy: never
     network_mode: host
     entrypoint: [nginx, -g, "daemon off;"]
     user: "101:101"

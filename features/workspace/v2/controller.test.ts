@@ -476,6 +476,19 @@ describe("late replies", () => {
 });
 
 describe("429 limits", () => {
+  it("restores only the rejected composer and removes it after successful explicit retry", async () => {
+    const { controller, submit } = setup();
+    await controller.start();
+    const text = "  Вопрос о спросе  ";
+    const id = await newRequest(controller, "quota_exceeded", text);
+    expect(controller.rejectedDraft(id)).toMatchObject({ text, image: false, rejectedKey: expect.any(String) });
+    expect(controller.rejectedDraft(FIXTURE_IDS.strategyThreadId)).toBeUndefined();
+    await controller.submit(id, text, "direct_result");
+    expect(controller.rejectedDraft(id)).toBeUndefined();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(detail(controller, id).messages.filter((message) => message.role === "user")).toHaveLength(1);
+  });
+
   it.each([
     ["quota_exceeded", "2026-11-22T00:00:00Z"],
     ["rate_limited", null],

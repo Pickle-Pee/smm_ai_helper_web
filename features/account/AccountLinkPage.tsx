@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Logo } from "@/components/brand/Logo";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { PasswordInput } from "./PasswordInput";
 import { Field, Input } from "@/components/ui/Form";
 import { createCabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
@@ -174,7 +175,7 @@ export function AccountLinkPage() {
             {step === "start" && <p>Подтвердите пароль, чтобы получить команду для личного чата с ботом Brenvio.</p>}
             {step === "prove" && <p>Подтвердите пароль от этого аккаунта Brenvio, чтобы проверить приглашение из Telegram.</p>}
             <Field label="Пароль" required>{(props) => (
-              <Input {...props} name="password" type="password" autoComplete="current-password" maxLength={256} required />
+              <PasswordInput {...props} name="password" autoComplete="current-password" maxLength={256} required />
             )}</Field>
             <Button type="submit" variant="primary" disabled={busy}>
               {step === "login" ? "Войти" : step === "start" ? "Получить команду" : "Подтвердить пароль"}

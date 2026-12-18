@@ -24,6 +24,17 @@ beforeEach(() => api.getMe.mockReset());
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("cabinet session revalidation", () => {
+  it("rechecks the cookie after a password change even without a cross-tab channel", async () => {
+    vi.stubGlobal("BroadcastChannel", undefined);
+    api.getMe.mockResolvedValue(fixtures.responses.me());
+    render(<CabinetSession><p>Кабинет</p></CabinetSession>);
+    await screen.findByText("Кабинет");
+    const { notifySessionChange } = await import("./sessionRefresh");
+    act(() => notifySessionChange());
+    await waitFor(() => expect(api.getMe).toHaveBeenCalledTimes(2));
+    await screen.findByText("Кабинет");
+  });
+
   it("keeps a form mounted through a transient focus failure while the cabinet is inaccessible", async () => {
     const me = fixtures.responses.me();
     api.getMe.mockResolvedValueOnce(me).mockRejectedValueOnce(new Error("network unavailable")).mockResolvedValueOnce(me);

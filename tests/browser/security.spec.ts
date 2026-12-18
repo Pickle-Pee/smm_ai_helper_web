@@ -67,18 +67,18 @@ test("verification clears the fragment and offers explicit recovery after a reje
   });
 
   await page.goto("/verify-email#t=" + "a".repeat(43));
-  await expect(page.getByLabel("Пароль")).toBeVisible();
+  await expect(page.getByLabel(/^Пароль/)).toBeVisible();
   await expect(page).toHaveURL(/\/verify-email$/);
-  await page.getByLabel("Пароль").fill("Synthetic browser password");
+  await page.getByLabel(/^Пароль/).fill("Synthetic browser password");
   await page.getByRole("button", { name: "Подтвердить почту" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Запросите новое письмо" })).toBeVisible();
-  await expect(page.getByLabel("Пароль")).toHaveCount(0);
+  await expect(page.getByLabel(/^Пароль/)).toHaveCount(0);
   expect(attempts).toBe(1);
   expect(resends).toBe(0);
   await page.getByRole("link", { name: "Запросить новое письмо в этом браузере" }).click();
   await page.getByLabel("Имя").fill("Тест");
   await page.getByLabel("Email").fill("synthetic@example.test");
-  await page.getByLabel("Пароль").fill("Synthetic browser password");
+  await page.getByLabel(/^Пароль/).fill("Synthetic browser password");
   await page.getByRole("button", { name: "Запросить письмо ещё раз" }).click();
   await expect(page.getByRole("status")).toContainText("Если для этого адреса доступна регистрация");
   expect(resends).toBe(1);
@@ -119,7 +119,7 @@ test("auth password fields clear on a completed rejected submission and when the
   await page.route("**/api/v2/auth/email/login", (route) =>
     route.fulfill({ status: 401, json: { ...invalidProof, code: "unauthenticated" } }));
   await page.goto("/login");
-  const password = page.getByLabel("Пароль");
+  const password = page.getByLabel(/^Пароль/);
   await expect(password).toHaveAttribute("autocomplete", "current-password");
   await page.getByLabel("Email").fill("synthetic@example.test");
   await password.fill("Synthetic browser password");
