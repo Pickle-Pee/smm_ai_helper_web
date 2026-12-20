@@ -15,7 +15,14 @@ export function AppShell({ children, cabinet }: { children: ReactNode; cabinet?:
       {cabinet ? <SidebarFrame {...cabinet} /> : <Sidebar />}
       <div className={styles.column}>
         {cabinet ? <TopbarFrame name={cabinet.name} /> : <Topbar />}
-        <main id="main" className={styles.main} tabIndex={-1}>
+        <main id="main" className={styles.main} tabIndex={-1} onFocus={(event) => {
+          // Native textarea focus can reveal only the caret behind fixed navigation.
+          const field = event.target;
+          if (field instanceof HTMLTextAreaElement && field.matches(":focus-visible") &&
+            window.matchMedia("(max-width: 767px)").matches) {
+            field.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        }}>
           {children}
         </main>
       </div>

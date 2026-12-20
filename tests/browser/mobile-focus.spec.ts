@@ -46,4 +46,13 @@ test("Tab and Shift+Tab reveal the document title above mobile navigation", asyn
         el.contains(document.elementFromPoint(rect.x + rect.width / 2, y)));
     })).toBe(true);
   }
+  const editor = page.getByLabel("Содержимое Markdown");
+  for (let i = 0; i < 20 && !await editor.evaluate(el => el === document.activeElement); i++) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(editor).toBeFocused();
+  await expect.poll(() => editor.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 5));
+  })).toBe(true);
 });
