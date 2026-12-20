@@ -61,6 +61,8 @@ describe("cabinet session revalidation", () => {
     api.getMe.mockResolvedValueOnce(me).mockImplementationOnce(() => new Promise<Me>((resolve) => { finish = resolve; }));
     render(<CabinetSession><input aria-label="Приватный черновик" /></CabinetSession>);
     const input = await screen.findByRole("textbox");
+    const projectAttempt = "brenvio:create-project:" + me.user.id + ":org";
+    sessionStorage.setItem(projectAttempt, "pending");
     const draft = "brenvio:document-draft:" + me.user.id + ":org:project:document";
     const intent = "brenvio:document-ai:" + me.user.id + ":suggestion";
     const otherDraft = "brenvio:document-draft:" + (me.user.id + 1) + ":org:project:document";
@@ -81,6 +83,7 @@ describe("cabinet session revalidation", () => {
     await act(async () => navigation.revoke());
     expect(input.isConnected).toBe(false);
     expect(api.close).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem(projectAttempt)).toBeNull();
     expect(sessionStorage.getItem(draft)).toBeNull();
     expect(sessionStorage.getItem(intent)).toBeNull();
     expect(sessionStorage.getItem(otherDraft)).toBe("other account draft");

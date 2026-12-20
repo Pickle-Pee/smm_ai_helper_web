@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Form";
 import type { CabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
-import { presentError } from "@/lib/api/v2/presenters";
+import { presentError, presentServiceNote } from "@/lib/api/v2/presenters";
 import { createRequestKey } from "@/lib/api/v2/request-key";
 import type { Schemas } from "@/lib/api/v2/types";
 import { mentorReceipt, type MentorReceipt, type PendingStorePrincipal } from "@/lib/api/v2/pending-store-idb";
@@ -143,7 +143,7 @@ export function WorkspaceMentor({ api, messageId, principal }: {
       {explanation?.explanation.sections.map((section) => (
         <div key={section.key}>
           <h5>{section.title}</h5>
-          <ResultMarkdown text={section.paragraphs.join("\n\n")} />
+          <ResultMarkdown text={section.paragraphs.map(presentServiceNote).join("\n\n")} />
         </div>
       ))}
       {explanation === null && <p>Пояснение к стратегии пока не создано.</p>}
