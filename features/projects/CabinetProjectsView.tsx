@@ -14,6 +14,7 @@ import { PROJECT_ROLE_LABEL, toUiProject } from "@/lib/api/v2/presenters";
 import type { ProjectCreate } from "@/lib/api/v2/types";
 import { useNow } from "@/lib/hooks";
 import { cabinetWriteError, useCabinetProjects } from "./cabinet";
+import { readProjectAttempt, storeProjectAttempt, type ProjectAttempt } from "./projectAttempt";
 import { ProjectCard } from "./components/ProjectCard";
 import styles from "./Projects.module.css";
 import cabinetStyles from "./CabinetProjects.module.css";
@@ -78,17 +79,19 @@ export function CabinetProjectsView({ initialBrandSetup = false }: { initialBran
 }
 
 function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void }) {
-  const { api } = useCabinetSession();
+  const { api, me } = useCabinetSession();
+  const userId = me.user.id;
+  const [restored] = useState(() => readProjectAttempt(userId, orgId));
   const { reloadProjects } = useCabinetProjects();
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [status, setStatus] = useState<"active" | "draft">("active");
+  const [name, setName] = useState(restored?.body.name ?? "");
+  const [status, setStatus] = useState<"active" | "draft">(restored?.body.status ?? "active");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [uncertain, setUncertain] = useState(false);
+  const [error, setError] = useState(restored ? "Результат создания неизвестен. Повтор использует прежний ключ." : "");
+  const [uncertain, setUncertain] = useState(!!restored);
   const pending = useRef(false);
   const requestController = useRef<AbortController | null>(null);
-  const attempt = useRef<{ key: string; body: ProjectCreate } | null>(null);
+  const attempt = useRef<ProjectAttempt | null>(restored);
   useEffect(() => () => requestController.current?.abort(), []);
 
   async function create(event: FormEvent<HTMLFormElement>) {
@@ -108,6 +111,7 @@ function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void 
     }
     const request = attempt.current ?? { key: crypto.randomUUID(), body };
     attempt.current = request;
+    const stored = storeProjectAttempt(userId, orgId, request);
     const controller = new AbortController();
     requestController.current = controller;
     pending.current = true;
@@ -116,15 +120,20 @@ function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void 
     try {
       const project = await api.createProject(orgId, request.body, request.key, { signal: controller.signal });
       if (controller.signal.aborted) return;
+      storeProjectAttempt(userId, orgId, null);
       reloadProjects();
       onClose();
       router.push(`/projects/${encodeURIComponent(project.id)}`);
     } catch (err) {
       if (controller.signal.aborted) return;
       const unknown = isWebApiError(err) && err.outcomeUnknown;
-      if (!unknown) attempt.current = null;
+      if (!unknown) {
+        attempt.current = null;
+        storeProjectAttempt(userId, orgId, null);
+      }
       setUncertain(unknown);
-      setError(unknown ? "Ответ потерян. Повторить запрос можно с тем же ключом, чтобы не создать дубликат." : cabinetWriteError(err));
+      setError(unknown ? "Ответ потерян. Повторить запрос можно с тем же ключом, чтобы не создать дубликат." +
+        (stored ? "" : " Не закрывайте вкладку. Сохранить ключ в браузере не удалось.") : cabinetWriteError(err));
     } finally {
       pending.current = false;
       if (!controller.signal.aborted) setBusy(false);
@@ -147,19 +156,23 @@ function CreateProject({ orgId, onClose }: { orgId: string; onClose: () => void 
         <fieldset className={cabinetStyles.brandSetup}>
           <legend>Контекст бренда <span>· необязательно</span></legend>
           <Field label="Продукт">{(control) => (
-            <Textarea {...control} name="product" rows={2} maxLength={4000} readOnly={busy || uncertain} />
+            <Textarea {...control} name="product" defaultValue={restored?.body.brand?.product_description ?? ""} rows={2} maxLength={4000} readOnly={busy || uncertain} />
           )}</Field>
           <Field label="Аудитория">{(control) => (
-            <Textarea {...control} name="audience" rows={2} maxLength={4000} readOnly={busy || uncertain} />
+            <Textarea {...control} name="audience" defaultValue={restored?.body.brand?.audience ?? ""} rows={2} maxLength={4000} readOnly={busy || uncertain} />
           )}</Field>
           <Field label="Цель">{(control) => (
-            <Input {...control} name="goal" maxLength={300} readOnly={busy || uncertain} />
+            <Input {...control} name="goal" defaultValue={restored?.body.brand?.goals?.[0] ?? ""} maxLength={300} readOnly={busy || uncertain} />
           )}</Field>
         </fieldset>
         {error && <p role="alert">{error}</p>}
         <div className={cabinetStyles.actions}>
           <Button type="submit" variant="primary" disabled={busy || !name.trim()}>{uncertain ? "Повторить создание" : "Создать проект"}</Button>
           <Button disabled={busy} onClick={() => { if (uncertain) reloadProjects(); onClose(); }}>{uncertain ? "Проверить список" : "Отмена"}</Button>
+          {uncertain && <Button disabled={busy} onClick={() => {
+            storeProjectAttempt(userId, orgId, null);
+            onClose();
+          }}>Забыть попытку</Button>}
         </div>
       </form>
     </Card>

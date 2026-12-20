@@ -5,6 +5,7 @@ import { SESSION_CHANNEL, REFRESH_SESSIONS } from "./sessionRefresh";
 import { Button } from "@/components/ui/Button";
 import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
 import { clearDocumentAiIntents } from "@/features/documents/documentAi";
+import { clearProjectAttempts } from "@/features/projects/projectAttempt";
 import { clearDocumentDrafts } from "@/features/documents/drafts";
 import type { Me } from "@/lib/api/v2/types";
 import { clearPendingRequestsForUser } from "@/lib/api/v2/pending-store";
@@ -46,6 +47,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     }
 
     clearDocumentDrafts(userId);
+    clearProjectAttempts(userId);
     clearDocumentAiIntents(userId);
     void clearPendingRequestsForUser(String(userId)).catch(() => undefined).finally(() => window.location.replace(destination));
   }

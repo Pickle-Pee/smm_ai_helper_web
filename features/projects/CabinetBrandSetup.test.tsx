@@ -9,7 +9,7 @@ const { createProject, push, reloadProjects } = vi.hoisted(() => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/features/account/CabinetSession", () => ({
-  useCabinetSession: () => ({ api: { createProject } }),
+  useCabinetSession: () => ({ api: { createProject }, me: fixtures.responses.me() }),
 }));
 vi.mock("./cabinet", async (load) => {
   const actual = await load<typeof import("./cabinet")>();
