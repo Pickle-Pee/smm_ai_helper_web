@@ -298,11 +298,14 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
+  // API limits count Unicode code points in the trimmed message, including line breaks.
+  const limit = documentEdit ? DOCUMENT_AI_PROMPT_LIMIT : imageRequest ? 4000 : 12000;
+  const tooLong = [...composerText.trim()].length > limit;
+
   async function send() {
     const text = composerText.trim();
-    if (!text || !controller || (!fixture && !composerScope) || (documentEdit && [...text].length > DOCUMENT_AI_PROMPT_LIMIT)) return;
+    if (!text || !controller || (!fixture && !composerScope) || tooLong) return;
     const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
-    if (image && text.length > 4000) return;
     if (summary) {
       if (fixture) setComposerText("");
       else if (composerScope) setDrafts((existing) => {
@@ -345,7 +348,6 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   const selectableProjects = state.projects.filter((p) => p.project.status !== "archived" || p.project.id === projectId);
 
   const origin = documentEdit?.origin ?? draftOrigin;
-  const tooLong = documentEdit && [...composerText.trim()].length > DOCUMENT_AI_PROMPT_LIMIT;
   const threadList = (onNavigate?: () => void) => (
     <ThreadList threads={listItems} projects={listProjects} status={viewStatus} onRetry={retry} activeId={summary?.id ?? null} onNew={startNew} onNavigate={onNavigate} />
   );
@@ -510,9 +512,10 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
               showAttachmentPlaceholder={fixture}
               onChange={setComposerText}
               onSubmit={() => void send()}
-              disabled={!!disabledReason || !!tooLong || (imageRequest && composerText.trim().length > 4000)}
-              disabledReason={disabledReason ?? (tooLong ? "Запрос должен быть не длиннее 12 000 символов."
-                : imageRequest && composerText.trim().length > 4000 ? "Описание изображения должно быть не длиннее 4 000 символов." : undefined)}
+              disabled={!!disabledReason || tooLong}
+              disabledReason={disabledReason ?? (tooLong
+                ? imageRequest ? "Описание изображения должно быть не длиннее 4 000 символов." : "Запрос должен быть не длиннее 12 000 символов."
+                : undefined)}
               placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для AI…"}
               note={fixture ? PREVIEW_NOTE : recovered && detail?.request.phase !== "refused" && composerText === recovered.text
                 ? "Текст отклонённого запроса восстановлен. Проверьте его и нажмите «Отправить» для повтора." : null}

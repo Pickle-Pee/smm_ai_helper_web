@@ -215,8 +215,14 @@ it("sends a cabinet image request through the existing coordinator", async () =>
   // The image toggle mounts before the thread and its request state have loaded.
   await screen.findByRole("article", { name: "Стратегия продвижения" });
   await waitFor(() => expect(controller.getSnapshot().details[threadId].request.phase).toBe("settled"));
+  for (const length of [11999, 12000, 12001]) {
+    fireEvent.change(composer(), { target: { value: "А".repeat(length - 3) + "\n😀й" } });
+    expect((sendButton() as HTMLButtonElement).disabled).toBe(length > 12000);
+  }
   fireEvent.click(await screen.findByRole("checkbox", { name: "Создать изображение" }));
   const input = composer();
+  fireEvent.change(input, { target: { value: "😀".repeat(4000) } });
+  expect((sendButton() as HTMLButtonElement).disabled).toBe(false);
   fireEvent.change(input, { target: { value: "А".repeat(4001) } });
   expect((sendButton() as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(input, { target: { value: "Баннер о графике записи" } });
