@@ -538,8 +538,31 @@ const CONFIDENCE: Record<Schemas["Finding"]["confidence"], string> = {
   HIGH: "высокая",
 };
 
+// Match complete service messages only. Free-form model and customer text stays verbatim.
+const serviceNotes = new Map([
+  ["Market research was not supplied.", "Исследование рынка не предоставлено."],
+  ["Competitor research was not supplied.", "Исследование конкурентов не предоставлено."],
+  ["Experiments are temporarily disabled.", "План экспериментов временно недоступен."],
+  ["customer_job_or_need was not supplied; customer job and demand context are hypotheses requiring validation.",
+    "Задача клиента не указана. Предположения о потребности и условиях спроса требуют проверки."],
+  ["relevant_alternative was not supplied; category, frame of reference and points of parity are hypotheses requiring validation.",
+    "Альтернатива не указана. Категорию, основу сравнения и общие свойства предложений нужно проверить."],
+  ["Positioning uses supplied product truth and optional predecessor claims; uniqueness and customer response require validation.",
+    "Позиционирование основано на описании продукта и доступных выводах предыдущих этапов. Уникальность и реакцию клиентов нужно проверить."],
+  ["Strategic synthesis of supplied context only; missing market or economics evidence cannot support factual market, profitability or affordability claims.",
+    "Стратегия основана на предоставленных сведениях. Без данных о рынке и экономике нельзя подтвердить выводы о рынке, рентабельности и достаточности бюджета."],
+  ["Text post and creative hypotheses only; no image/video generation, platform-current compliance or performance validation.",
+    "Подготовлены только текст и идеи для оформления. Изображения и видео не создавались. Соответствие актуальным требованиям площадки и эффективность не проверялись."],
+  ["Источник: Supplied business context; not independently verified",
+    "Источник — сведения о бизнесе от пользователя. Независимой проверки не было."],
+]);
+
+export function presentServiceNote(text: string): string {
+  return serviceNotes.get(text) ?? text;
+}
+
 function limitationsBlock(limitations: string[] | undefined): ResultBlock[] {
-  return limitations?.length ? [{ type: "callout", tone: "warning", text: `Ограничения: ${limitations.join(" ")}` }] : [];
+  return limitations?.length ? [{ type: "callout", tone: "warning", text: `Ограничения: ${limitations.map(presentServiceNote).join(" ")}` }] : [];
 }
 
 function presentFindings(findings: Schemas["Findings"]): Content {

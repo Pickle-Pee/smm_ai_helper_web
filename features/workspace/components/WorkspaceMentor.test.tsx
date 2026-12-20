@@ -34,13 +34,13 @@ const json = (body: unknown, status = 200, headers = {}) => new Response(JSON.st
 type Question = Schemas["MentorQuestion"];
 const success = (q: Question) => json({ ...answer, request_key: q.request_key, answer: { ...answer.answer, question: q.question } });
 
-function setup(post: (q: Question) => Response, get = success, canAsk = true) {
+function setup(post: (q: Question) => Response, get = success, canAsk = true, saved = explanation) {
   const submitted: Question[] = [];
   const reads: string[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const base = `/api/v2/messages/${messageId}/mentor`;
     if (url === "/api/v2/auth/csrf") return json(csrf);
-    if (url === base) return json({ ...explanation, can_ask: canAsk });
+    if (url === base) return json({ ...saved, can_ask: canAsk });
     if (init.method === "GET") {
       if (url === base + "/questions") return json({ ...history, can_ask: canAsk });
       reads.push(url);
@@ -68,6 +68,15 @@ async function submit() {
 }
 
 describe("Workspace Mentor", () => {
+  it("localizes saved service notes without rewriting authored paragraphs", async () => {
+    const saved = structuredClone(explanation);
+    const source = "Источник: Supplied business context; not independently verified";
+    saved.explanation.sections[0].paragraphs = [source, "Комментарий: " + source];
+    setup(success, success, true, saved);
+    expect(await screen.findByText("Источник — сведения о бизнесе от пользователя. Независимой проверки не было.")).toBeTruthy();
+    expect(screen.getByText("Комментарий: " + source)).toBeTruthy();
+  });
+
   it("keeps a rejected draft in memory and requires a changed question and fresh key", async () => {
     const { submitted, fetch } = setup(vi.fn(success).mockImplementationOnce(() => json(rejected, 500)));
     const input = await submit();

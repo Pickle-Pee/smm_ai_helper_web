@@ -105,6 +105,28 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     ]) });
   });
 
+  it("translates exact service limitations for display and preserves the stored run", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    const run = snapshot.presentation.payload;
+    run.limitations = [
+      "Market research was not supplied.",
+      "Experiments are temporarily disabled.",
+      "customer_job_or_need was not supplied; customer job and demand context are hypotheses requiring validation.",
+      "Market research was not supplied. Custom note.",
+      "Текст автора.",
+    ];
+    const original = structuredClone(snapshot);
+    expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
+      expect.objectContaining({ type: "callout", text: expect.stringContaining(
+        "Исследование рынка не предоставлено. План экспериментов временно недоступен. " +
+        "Задача клиента не указана. Предположения о потребности и условиях спроса требуют проверки. " +
+        "Market research was not supplied. Custom note. Текст автора.",
+      ) }),
+    ]) });
+    expect(snapshot).toEqual(original);
+  });
+
   it("labels a saved partial strategy even when the limitation details are unavailable", () => {
     const snapshot = fixtures.responses.resultSnapshotRun();
     if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
