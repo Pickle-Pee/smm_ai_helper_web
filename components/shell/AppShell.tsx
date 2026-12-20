@@ -16,10 +16,9 @@ export function AppShell({ children, cabinet }: { children: ReactNode; cabinet?:
       <div className={styles.column}>
         {cabinet ? <TopbarFrame name={cabinet.name} /> : <Topbar />}
         <main id="main" className={styles.main} tabIndex={-1} onFocus={(event) => {
-          // Native textarea focus can reveal only the caret behind fixed navigation.
+          // Native focus may scroll just the caret into view, clipping the rest of the textarea.
           const field = event.target;
-          if (field instanceof HTMLTextAreaElement && field.matches(":focus-visible") &&
-            window.matchMedia("(max-width: 767px)").matches) {
+          if (field instanceof HTMLTextAreaElement && field.matches(":focus-visible")) {
             field.scrollIntoView({ block: "nearest", inline: "nearest" });
           }
         }}>
