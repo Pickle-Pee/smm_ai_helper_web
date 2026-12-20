@@ -91,7 +91,10 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     snapshot.presentation.payload.details = [{
       kind: "competitor_analysis",
       findings: [{ topic: "brand", text: "Подтверждённое наблюдение", kind: "OBSERVATION", confidence: "HIGH" }],
-      sources: [{ label: "Обзор", url: "https://example.test/review" }],
+      sources: [
+        { label: "Обзор", url: "https://example.test/review" },
+        { label: "Supplied business context; not independently verified" },
+      ],
     }];
     snapshot.presentation.payload.evidence_coverage = {
       competitors_supplied: 2, competitors_accepted: 1, limitations: ["Второй источник недоступен."],
@@ -99,7 +102,10 @@ describe("result presentation: stored vs presentation vs viewer", () => {
 
     expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
       expect.objectContaining({ type: "table", rows: [["Brand", "Подтверждённое наблюдение", "Наблюдение", "высокая"]] }),
-      { type: "sources", items: [{ label: "Обзор", url: "https://example.test/review" }] },
+      { type: "sources", items: [
+        { label: "Обзор", url: "https://example.test/review" },
+        { label: "Сведения о бизнесе от пользователя. Независимой проверки не было.", url: null },
+      ] },
       { type: "paragraph", text: "Материалы приняты по 1 из 2 указанных конкурентов." },
       { type: "callout", tone: "warning", text: expect.stringContaining("Второй источник недоступен.") },
     ]) });

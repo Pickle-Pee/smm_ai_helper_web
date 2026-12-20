@@ -273,6 +273,7 @@ export type ResultView =
       blocks: ResultBlock[];
       clarification: ClarificationView | null;
       mentorAvailable?: boolean;
+      failedRun?: boolean;
       meta: ResultMeta;
     }
   | {
@@ -439,6 +440,7 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return {
         ...base,
         ...presentRun(snapshot.presentation.payload),
+        failedRun: snapshot.presentation.payload.status === "FAILED",
         mentorAvailable: snapshot.author.is_self && !!snapshot.presentation.payload.strategy &&
           ["COMPLETED", "COMPLETED_WITH_LIMITATIONS"].includes(snapshot.presentation.payload.status),
       };
@@ -555,6 +557,8 @@ const serviceNotes = new Map([
     "Подготовлены только текст и идеи для оформления. Изображения и видео не создавались. Соответствие актуальным требованиям площадки и эффективность не проверялись."],
   ["Источник: Supplied business context; not independently verified",
     "Источник — сведения о бизнесе от пользователя. Независимой проверки не было."],
+  ["Supplied business context; not independently verified",
+    "Сведения о бизнесе от пользователя. Независимой проверки не было."],
 ]);
 
 export function presentServiceNote(text: string): string {
@@ -577,7 +581,10 @@ function presentFindings(findings: Schemas["Findings"]): Content {
     });
   }
   if (findings.sources?.length) {
-    blocks.push({ type: "heading", text: "Источники" }, { type: "sources", items: findings.sources.map((s) => ({ label: s.label, url: s.url ?? null })) });
+    blocks.push({ type: "heading", text: "Источники" }, {
+      type: "sources",
+      items: findings.sources.map((s) => ({ label: s.url ? s.label : presentServiceNote(s.label), url: s.url ?? null })),
+    });
   }
   blocks.push(...limitationsBlock(findings.limitations));
   return { scenarioId: meta.scenarioId, title: meta.title, summary: findings.findings[0]?.text ?? "Выводов нет.", blocks };
@@ -651,7 +658,7 @@ function presentRun(run: Schemas["RunResponse"]): Content {
   return {
     scenarioId: "strategy",
     title,
-    summary: run.strategy?.strategic_diagnosis.text ?? (run.failure ? FAILURE_TEXT[run.failure.code] : "Результат без стратегии."),
+    summary: run.strategy?.strategic_diagnosis.text ?? (run.failure ? "" : "Результат без стратегии."),
     blocks,
   };
 }
