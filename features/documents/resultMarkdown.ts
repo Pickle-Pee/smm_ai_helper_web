@@ -46,6 +46,7 @@ function markdownForBlock(block: ResultBlock): string {
 }
 
 export function documentFieldsFromResult(result: AvailableResult): DocumentFields | undefined {
+  if (result.failedRun) return;
   if (!["CHAT_REPLY", "RUN", "DIRECT_RESULT", "MODULE_RESULT"].includes(result.kind)) return;
   const title = [...result.title.trim()].slice(0, 200).join("") || "Результат AI Workspace";
   const blocks = result.blocks.map(markdownForBlock).filter(Boolean);

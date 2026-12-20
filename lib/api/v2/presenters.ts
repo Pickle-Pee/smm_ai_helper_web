@@ -273,6 +273,7 @@ export type ResultView =
       blocks: ResultBlock[];
       clarification: ClarificationView | null;
       mentorAvailable?: boolean;
+      failedRun?: boolean;
       meta: ResultMeta;
     }
   | {
@@ -439,6 +440,7 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return {
         ...base,
         ...presentRun(snapshot.presentation.payload),
+        failedRun: snapshot.presentation.payload.status === "FAILED",
         mentorAvailable: snapshot.author.is_self && !!snapshot.presentation.payload.strategy &&
           ["COMPLETED", "COMPLETED_WITH_LIMITATIONS"].includes(snapshot.presentation.payload.status),
       };
@@ -651,7 +653,7 @@ function presentRun(run: Schemas["RunResponse"]): Content {
   return {
     scenarioId: "strategy",
     title,
-    summary: run.strategy?.strategic_diagnosis.text ?? (run.failure ? FAILURE_TEXT[run.failure.code] : "Результат без стратегии."),
+    summary: run.strategy?.strategic_diagnosis.text ?? (run.failure ? "" : "Результат без стратегии."),
     blocks,
   };
 }

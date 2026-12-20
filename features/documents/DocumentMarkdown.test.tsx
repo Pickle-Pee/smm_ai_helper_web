@@ -1,10 +1,22 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { fixtures } from "@/lib/api/v2/fixtures";
+import { presentAssistantMessage } from "@/lib/api/v2/presenters";
 import { DocumentMarkdown } from "./DocumentEditor";
 import { documentFieldsFromResult, type AvailableResult } from "./resultMarkdown";
 
 describe("document Markdown", () => {
+  it("shows a failed strategy warning once and never imports the warning as a document", () => {
+    const message = fixtures.responses.messageRunFailed().assistant_message;
+    if (!message) throw new Error("Missing failed run");
+    const result = presentAssistantMessage(message);
+    if (result.status !== "available") throw new Error("Expected the saved failure");
+    expect(documentFieldsFromResult(result)).toBeUndefined();
+    expect(result.summary).toBe("");
+    expect(result.blocks).toContainEqual({ type: "callout", tone: "warning", text: "Результат получить не удалось." });
+  });
+
   it("renders Cyrillic, headings, links, lists and tables without executable HTML or image fetches", () => {
     const markdown = [
       "## Маркетинг", "", "1. План", "", "| Шаг | Итог |", "| --- | --- |", "| Один | Готов |", "",
