@@ -557,6 +557,8 @@ const serviceNotes = new Map([
     "Подготовлены только текст и идеи для оформления. Изображения и видео не создавались. Соответствие актуальным требованиям площадки и эффективность не проверялись."],
   ["Источник: Supplied business context; not independently verified",
     "Источник — сведения о бизнесе от пользователя. Независимой проверки не было."],
+  ["Supplied business context; not independently verified",
+    "Сведения о бизнесе от пользователя. Независимой проверки не было."],
 ]);
 
 export function presentServiceNote(text: string): string {
@@ -579,7 +581,10 @@ function presentFindings(findings: Schemas["Findings"]): Content {
     });
   }
   if (findings.sources?.length) {
-    blocks.push({ type: "heading", text: "Источники" }, { type: "sources", items: findings.sources.map((s) => ({ label: s.label, url: s.url ?? null })) });
+    blocks.push({ type: "heading", text: "Источники" }, {
+      type: "sources",
+      items: findings.sources.map((s) => ({ label: s.url ? s.label : presentServiceNote(s.label), url: s.url ?? null })),
+    });
   }
   blocks.push(...limitationsBlock(findings.limitations));
   return { scenarioId: meta.scenarioId, title: meta.title, summary: findings.findings[0]?.text ?? "Выводов нет.", blocks };
