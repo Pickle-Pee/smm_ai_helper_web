@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FIXTURE_IDS } from "@/lib/api/v2/fixtures";
+import { WebApiError } from "@/lib/api/v2/errors";
+import { allowedScopes } from "../tabDrafts";
 import { FixtureWebApiV2Client, type FixtureClientOptions, type SubmitScenario } from "@/lib/api/v2/fixture-client";
 import type { ThreadMessageView } from "@/lib/api/v2/presenters";
 import { MAX_STATUS_READS, MemoryPendingRequestStore, type Sleep } from "@/lib/api/v2/requests";
@@ -41,6 +43,24 @@ async function newRequest(c: WorkspaceV2Controller, scenario: SubmitScenario, te
 }
 
 describe("projects and threads", () => {
+  it("preserves draft eligibility offline and drops it on denied pagination", async () => {
+    const { api, controller, messages } = setup();
+    const id = FIXTURE_IDS.strategyThreadId;
+    await controller.start();
+    const eligible = () => [...allowedScopes(state(controller)).keys()].some(key => key.endsWith(":thread:" + id));
+    expect(eligible()).toBe(true);
+    messages.mockRejectedValueOnce(new Error("offline"));
+    await controller.openThread(id);
+    expect(eligible()).toBe(true);
+    const latest = await api.listThreadMessages(id, { limit: 1 });
+    messages.mockResolvedValueOnce(latest);
+    await controller.openThread(id);
+    expect(eligible()).toBe(true);
+    messages.mockRejectedValueOnce(new WebApiError({ kind: "http", operation: "listThreadMessages", status: 403, code: "forbidden" }));
+    await controller.loadOlderMessages(id);
+    expect(eligible()).toBe(false);
+  });
+
   it("lists fixture projects and thread summaries without loading any message history", async () => {
     const { controller, messages } = setup();
     await controller.start();

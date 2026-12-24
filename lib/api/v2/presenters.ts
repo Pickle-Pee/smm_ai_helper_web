@@ -65,6 +65,7 @@ export function toUiThread(dto: Thread): UiThread {
 /** Project as the AI Workspace needs it: UI model plus server-computed permissions. */
 export interface WorkspaceProjectView {
   project: UiProject;
+  draftVersion?: string;
   /** From `Project.permissions.can_submit` (server-computed for the caller; a viewer cannot submit). */
   canSubmit: boolean;
   /** From `Project.permissions.can_edit`. Informational only: project/brand writes are not in `WebApiV2` yet. */
@@ -73,7 +74,8 @@ export interface WorkspaceProjectView {
 }
 
 export function presentWorkspaceProject(dto: Project): WorkspaceProjectView {
-  return { project: toUiProject(dto), canSubmit: dto.permissions.can_submit, canEdit: dto.permissions.can_edit, role: dto.role };
+  return { project: toUiProject(dto), draftVersion: dto.version + ":" + dto.brand.version,
+    canSubmit: dto.permissions.can_submit, canEdit: dto.permissions.can_edit, role: dto.role };
 }
 
 /** Readable role of the caller in a project (server-computed `Project.role`). */

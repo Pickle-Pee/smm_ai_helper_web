@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DOCUMENT_AI_PROMPT_LIMIT } from "@/features/documents/documentAi";
@@ -20,7 +20,8 @@ import type { ThreadMessageView, ThreadSummaryView } from "@/lib/api/v2/presente
 import { formatTime, quoted } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import type { ID, ScenarioId } from "@/lib/types";
-import { useComposerDrafts, type CabinetComposerDraft } from "./ComposerDrafts";
+import { DraftSession, useComposerDrafts, type CabinetComposerDraft } from "./ComposerDrafts";
+import { allowedScopes, reconcileTabDrafts, removeSubmittedDraft, saveTabDraft } from "./tabDrafts";
 import { useWorkspace } from "./store";
 import { scenarioById, scenarioPrompt, scenarios } from "./scenarios";
 import { useWorkspaceV2 } from "./v2/provider";
@@ -229,6 +230,22 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   const activeComposerScope = useRef<string | null>(null);
   activeComposerScope.current = composerScope;
   const recovered = !fixture && summary ? controller?.rejectedDraft(summary.id) : undefined;
+  const session = useContext(DraftSession);
+  const allowed = useMemo(() => session && !fixture && ready ? allowedScopes(state) : undefined,
+    [session, fixture, ready, state.orgId, state.projects, state.threads, state.details]);
+  const version = composerScope && allowed?.get(composerScope);
+  const canRestore = isNew || (detail?.status === "ready" && threadId && controller?.canStartNormalRequest(threadId));
+  useLayoutEffect(() => {
+    if (!session || !allowed || !state.orgId) return;
+    const org = state.orgId;
+    const saved = reconcileTabDrafts(session, org, allowed, canRestore && !recovered ? composerScope : null);
+    setDrafts(previous => {
+      const filtered = Object.entries(previous).filter(([key, draft]) =>
+        !draft.version || !key.startsWith(org + ":") || allowed.get(key) === draft.version);
+      const next = filtered.length === Object.keys(previous).length ? previous : Object.fromEntries(filtered);
+      return saved && composerScope && !next[composerScope] ? { ...next, [composerScope]: saved } : next;
+    });
+  }, [session, allowed, state.orgId, composerScope, canRestore, !!recovered, setDrafts]);
   const projectDraft = (composerScope && drafts[composerScope]) ||
     (recovered ? { ...recovered, scenario: null } : EMPTY_COMPOSER_DRAFT);
   const composerText = documentEdit ? (composerScope && drafts[composerScope] ? projectDraft.text : documentEdit.prompt)
@@ -242,7 +259,13 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
 
   function updateScopedDraft(update: Partial<CabinetComposerDraft>) {
     if (!composerScope) return;
-    setDrafts((existing) => ({ ...existing, [composerScope]: { ...(existing[composerScope] ?? projectDraft), ...update } }));
+    const draft = { ...projectDraft, ...update };
+    if (session && version) {
+      draft.version = version;
+      draft.saved = Date.now();
+      saveTabDraft(session, { scope: composerScope, version }, draft.rejectedKey ? "" : draft.text, draft.image, draft.saved);
+    }
+    setDrafts(existing => ({ ...existing, [composerScope]: draft }));
   }
 
   function setComposerText(text: string) {
@@ -302,13 +325,15 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   function applyScenario(id: ScenarioId) {
     const scenario = scenarioById.get(id);
     if (!scenario || state.creating || !confirmReplacement()) return;
-    setComposerText(scenarioPrompt(scenario, project?.name));
-    setImageRequest(false);
-    setFixtureAnswer(defaultFixtureAnswer(id));
-    if (!summary && !documentEdit) {
-      if (fixture) setPreviewScenario(id);
-      else updateScopedDraft({ scenario: id });
+    const text = scenarioPrompt(scenario, project?.name);
+    if (fixture) {
+      setDraft(text);
+      setPreviewImageRequest(false);
+      if (!summary && !documentEdit) setPreviewScenario(id);
+    } else {
+      updateScopedDraft({ text, image: false, scenario: summary || documentEdit ? null : id });
     }
+    setFixtureAnswer(defaultFixtureAnswer(id));
     setContextOpen(false);
     requestAnimationFrame(() => composerRef.current?.focus());
   }
@@ -321,7 +346,13 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     const text = composerText.trim();
     if (!text || !controller || (!fixture && !composerScope) || tooLong) return;
     const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
+    function handOff() {
+      if (session && composerScope && projectDraft.saved !== undefined) {
+        removeSubmittedDraft(session, composerScope, projectDraft.saved);
+      }
+    }
     if (summary) {
+      handOff();
       if (fixture) setComposerText("");
       else if (composerScope) setDrafts((existing) => {
         const next = { ...existing };
@@ -334,6 +365,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
     const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
+      handOff();
       if (documentEdit) documentEdit.onThreadCreated(result.threadId);
       if (!fixture && composerScope) setDrafts((existing) => {
         if (existing[composerScope] !== projectDraft) return existing;
@@ -531,7 +563,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
             <Composer
               ref={composerRef}
               value={composerText}
-              readOnly={!fixture && (!composerScope || state.creating)}
+              readOnly={!fixture && (!composerScope || state.creating || (!!session && !documentEdit && !version))}
               showAttachmentPlaceholder={fixture}
               onChange={setComposerText}
               onSubmit={() => void send()}

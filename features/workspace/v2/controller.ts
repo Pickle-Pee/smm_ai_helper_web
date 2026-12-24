@@ -94,6 +94,7 @@ export interface ThreadRequestView {
 
 export interface ThreadDetailView {
   status: "loading" | "ready" | "error" | "not_found";
+  paginationDenied?: boolean;
   messages: ThreadMessageView[];
   previousBeforeSeq: number | null;
   olderStatus: "idle" | "loading" | "error";
@@ -427,6 +428,7 @@ export class WorkspaceV2Controller {
         const newer = d.messages.filter((m) => m.seq > (messages.at(-1)?.seq ?? 0));
         return {
           status: "ready",
+            paginationDenied: false,
           messages: mergeMessages(overlaps ? d.messages : newer, messages),
           previousBeforeSeq: overlaps ? d.previousBeforeSeq : page.prev_before_seq,
         };
@@ -480,7 +482,8 @@ export class WorkspaceV2Controller {
       if (signal.aborted) return;
       const status = toWebApiError(error)?.status;
       if (status === 404 || status === 401 || status === 403) {
-        this.setDetail(threadId, () => ({ status: status === 404 ? "not_found" : "error", messages: [], previousBeforeSeq: null, olderStatus: "idle" }));
+        this.setDetail(threadId, () => ({ status: status === 404 ? "not_found" : "error", paginationDenied: true,
+          messages: [], previousBeforeSeq: null, olderStatus: "idle" }));
       } else {
         this.setDetail(threadId, () => ({ olderStatus: "error" }));
       }
