@@ -425,6 +425,26 @@ describe("pending recovery and the seven-day window (C0 fix)", () => {
 });
 
 describe("polling", () => {
+  it("follows queued → running → completed under the original id, without a new submission", async () => {
+    const sleep = vi.fn(noSleep);
+    const { api, coordinator, submit } = setup({}, sleep);
+    const queued = fixtures.responses.messageWorkflowStarted();
+    queued.state = queued.user_message.state = "queued";
+    const id = queued.user_message.id;
+    const get = vi.spyOn(api, "getMessage").mockResolvedValueOnce(queued)
+      .mockResolvedValueOnce(queued).mockResolvedValueOnce(fixtures.responses.messageWorkflowStarted())
+      .mockResolvedValueOnce(fixtures.responses.messageStrategyCompleted());
+    await coordinator.inspect(id);
+    await expect(coordinator.submitNew(queued.thread_id, calc)).rejects.toMatchObject({ reason: "request_in_flight" });
+    await expect(coordinator.resubmitSameKey(queued)).rejects.toBeInstanceOf(RecoveryNotPermittedError);
+    const states: string[] = [];
+    await coordinator.poll(id, { initialDelayMs: 2000, onUpdate: r => states.push(r.state) });
+    expect(states).toEqual(["queued", "running", "completed"]);
+    expect(get.mock.calls.map(([messageId]) => messageId)).toEqual([id, id, id, id]);
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([2000, 2000, 2000]);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
   it("pauses after a bounded number of status reads, including temporary outages, and resumes the same request", async () => {
     const { api, coordinator, submit } = setup({ scenario: "workflow", pollsUntilDone: MAX_STATUS_READS });
     const thread = await newThread(api);

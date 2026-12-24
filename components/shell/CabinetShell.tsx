@@ -6,13 +6,14 @@ import { CabinetProjectsProvider, useCabinetProjects } from "@/features/projects
 import { toUiProject } from "@/lib/api/v2/presenters";
 import { DOCUMENTS_UI_ENABLED, WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
 import { cabinetNav } from "./nav";
+import { ComposerDrafts } from "@/features/workspace/ComposerDrafts";
 import { AppShell } from "./AppShell";
 
 export function CabinetShell({ children }: { children: ReactNode }) {
   return (
     <CabinetSession>
       <CabinetProjectsProvider>
-        <CabinetChrome>{children}</CabinetChrome>
+        <ComposerDrafts><CabinetChrome>{children}</CabinetChrome></ComposerDrafts>
       </CabinetProjectsProvider>
     </CabinetSession>
   );

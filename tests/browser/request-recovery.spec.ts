@@ -14,6 +14,8 @@ import forbidden from "../../docs/api/fixtures/errors/forbidden.403.json";
 import answer from "../../docs/api/fixtures/responses/mentor-answer.200.json";
 import started from "../../docs/api/fixtures/responses/message-workflow-started.202.json";
 import ambiguous from "../../docs/api/fixtures/responses/message-ambiguous.200.json";
+import expiredSession from "../../docs/api/fixtures/errors/unauthenticated.401.json";
+import conflict from "../../docs/api/fixtures/errors/request-conflict.409.json";
 import disabled from "../../docs/api/fixtures/errors/feature-disabled.403.json";
 
 test.beforeEach(async ({ baseURL, context }) => {
@@ -305,3 +307,78 @@ test("busy request, lost cancellation and repeated status failures stay read-onl
   expect(writes).toEqual(["message", "cancel"]);
   expect(reads).toBe(3);
 });
+
+for (const outcome of ["lost cancel", "claim race", "sign in again", "access revoked"] as const) {
+  test("accepted queue uses reads only after " + outcome, async ({ page, context }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const path = "**/api/v2/threads/" + thread.id;
+    const receipt = "**/api/v2/messages/" + started.user_message.id;
+    const writes: string[] = [];
+    let key = "";
+    let denied = false;
+    let state: "queued" | "running" | "expired" = "queued";
+    const status = () => ({
+      ...started, state, next_action: state === "expired" ? "start_new_request" : "poll",
+      poll_after_ms: state === "expired" ? null : 2000,
+      user_message: { ...started.user_message, request_key: key, state, state_reason: state === "expired" ? "cancelled" : null },
+    });
+    const active = () => !key || state === "expired" ? thread : {
+      ...thread, permissions: { ...thread.permissions, can_submit: false },
+      in_flight: { message_id: started.user_message.id, request_key: key, revision: 1, state, started_at: started.user_message.created_at },
+    };
+    context.on("request", r => {
+      if (r.method() === "POST" && r.url().includes("/api/v2/")) writes.push(new URL(r.url()).pathname.split("/").pop()!);
+    });
+    await context.route("**/api/v2/projects/" + project.id + "/threads", r =>
+      r.fulfill({ json: { schema_version: me.schema_version, items: [active()], next_cursor: null } }));
+    await context.route(path, r => r.fulfill({ json: active() }));
+    await context.route(path + "/messages", r => {
+      if (r.request().method() === "GET") return r.fulfill({ json: {
+        schema_version: me.schema_version, thread: active(), items: key ? [status().user_message] : [], prev_before_seq: null,
+      } });
+      key = r.request().postDataJSON().request_key;
+      return r.fulfill({ status: 202, headers: { "Retry-After": "2" }, json: status() });
+    });
+    await context.route(receipt, r => denied
+      ? r.fulfill({ status: 403, json: forbidden }) : r.fulfill({ json: status() }));
+    await context.route(receipt + "/cancel", r => {
+      if (outcome === "lost cancel") {
+        state = "expired";
+        return r.abort();
+      }
+      state = "running";
+      return r.fulfill({ status: 409, json: conflict });
+    });
+    const url = "/workspace?thread=" + thread.id;
+    const cancel = page.getByRole("button", { name: "Отменить запрос" });
+    const send = page.getByRole("button", { name: "Отправить", exact: true });
+    await page.goto(url);
+    await page.getByLabel("Сообщение для AI").fill(started.user_message.text);
+    await send.dblclick();
+    await expect(cancel).toBeVisible();
+    await expect(send).toBeDisabled();
+    await expect(page.getByText("Отправить тот же запрос")).toHaveCount(0);
+    if (outcome === "sign in again") {
+      await page.route("**/api/v2/me", r => r.fulfill({ status: 401, json: expiredSession }));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(page).toHaveURL(/login\?session=ended/);
+      await page.unroute("**/api/v2/me");
+      await page.goto(url);
+      await expect(cancel).toBeVisible();
+      await expect(send).toBeDisabled();
+    } else if (outcome === "access revoked") {
+      denied = true;
+      await expect(page.getByText("Диалог не найден")).toBeVisible({ timeout: 8000 });
+      await expect(page.getByText(started.user_message.text)).toHaveCount(0);
+      await expect(send).toHaveCount(0);
+    } else {
+      page.once("dialog", dialog => dialog.accept());
+      await cancel.click();
+      await expect(page.locator(outcome === "lost cancel" ? '[data-state="expired"]' : '[data-state="running"]')).toBeVisible();
+      await expect(cancel).toHaveCount(0);
+      await expect(send).toBeDisabled();
+    }
+    expect(writes).toEqual(outcome === "lost cancel" || outcome === "claim race" ? ["messages", "cancel"] : ["messages"]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}

@@ -11,6 +11,7 @@ import { AppTestProviders } from "@/features/testing/AppTestProviders";
 import { useWorkspace } from "./store";
 import { WorkspaceV2Controller } from "./v2/controller";
 import { FIXTURE_LABEL } from "./v2/simulation";
+import { ComposerDrafts } from "./ComposerDrafts";
 import { WorkspaceScreen, WorkspaceView } from "./WorkspaceView";
 import { CabinetWorkspaceControllerProvider } from "./v2/provider";
 
@@ -243,9 +244,10 @@ it("keeps cabinet drafts and image settings in their own project and thread", as
   const api = new FixtureWebApiV2Client();
   const submit = vi.spyOn(api, "submitMessage");
   const controller = new WorkspaceV2Controller({ api, organizationId: orgId });
-  render(<CabinetWorkspaceControllerProvider controller={controller}>
+  const workspace = <CabinetWorkspaceControllerProvider controller={controller}>
     <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} imagesEnabled /></ToastProvider>
-  </CabinetWorkspaceControllerProvider>);
+  </CabinetWorkspaceControllerProvider>;
+  const view = render(<ComposerDrafts key="owner">{workspace}</ComposerDrafts>);
 
   await waitFor(() => expect(projectSelect().value).toBe(first));
   expect(screen.queryByRole("button", { name: /Вложения появятся/ })).toBeNull();
@@ -257,12 +259,10 @@ it("keeps cabinet drafts and image settings in their own project and thread", as
   vi.stubGlobal("confirm", confirm);
   fireEvent.click(document.querySelector("button.introCard")!);
   expect(confirm).toHaveBeenCalledTimes(1);
-  const exit = document.createElement("a");
-  exit.href = "/projects";
-  document.body.appendChild(exit);
-  expect(fireEvent.click(exit)).toBe(false);
-  exit.remove();
-  expect(confirm).toHaveBeenCalledTimes(2);
+  view.rerender(<ComposerDrafts key="owner">Другой раздел</ComposerDrafts>);
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+  view.rerender(<ComposerDrafts key="owner">{workspace}</ComposerDrafts>);
+  await waitFor(() => expect(projectSelect().value).toBe(first));
   expect(composer().value).toBe("Закрытый черновик первого проекта");
   expect(image().checked).toBe(true);
   expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
@@ -285,6 +285,9 @@ it("keeps cabinet drafts and image settings in their own project and thread", as
   await act(async () => nav.go("/workspace?new=1&project=" + second));
   await waitFor(() => expect(projectSelect().value).toBe(second));
   expect(composer().value).toBe("Черновик второго проекта");
+  view.rerender(<ComposerDrafts key="other">{workspace}</ComposerDrafts>);
+  await waitFor(() => expect(projectSelect().value).toBe(second));
+  expect(composer().value).toBe("");
   expect(submit).not.toHaveBeenCalled();
 });
 

@@ -20,6 +20,7 @@ import type { ThreadMessageView, ThreadSummaryView } from "@/lib/api/v2/presente
 import { formatTime, quoted } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import type { ID, ScenarioId } from "@/lib/types";
+import { useComposerDrafts, type CabinetComposerDraft } from "./ComposerDrafts";
 import { useWorkspace } from "./store";
 import { scenarioById, scenarioPrompt, scenarios } from "./scenarios";
 import { useWorkspaceV2 } from "./v2/provider";
@@ -62,7 +63,6 @@ interface PreviewWorkspace {
 }
 
 type AssistantMessageView = Extract<ThreadMessageView, { role: "assistant" }>;
-type CabinetComposerDraft = { rejectedKey?: string; text: string; image: boolean; scenario: ScenarioId | null };
 const EMPTY_COMPOSER_DRAFT: CabinetComposerDraft = { text: "", image: false, scenario: null };
 
 export function WorkspaceScreen({ selectedProjectId, selectProject, preview, chatEnabled = false, imagesEnabled = false, renderMentor, renderDocument, documentEdit, renderThreadShare }: {
@@ -93,8 +93,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   const composerRef = useRef<ComposerHandle>(null);
 
   const [draft, setDraft] = useState("");
-  const [documentDraft, setDocumentDraft] = useState<{ id: string; text: string }>();
-  const [drafts, setDrafts] = useState<Record<string, CabinetComposerDraft>>({});
+  const [drafts, setDrafts] = useComposerDrafts();
   const [previewImageRequest, setPreviewImageRequest] = useState(false);
   const [draftProjectId, setDraftProjectId] = useState<ID | null>(null);
   const [previewScenario, setPreviewScenario] = useState<ScenarioId | null>(null);
@@ -133,9 +132,22 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   // Lazy history: a thread's messages are read when it is opened.
   useEffect(() => {
     if (!controller || !ready) return;
-    if (threadId) void controller.openThread(threadId);
-    else controller.closeThread();
-  }, [controller, ready, threadId]);
+    if (!threadId) return controller.closeThread();
+    void controller.openThread(threadId);
+    if (fixture) return;
+    const refresh = () => {
+      const current = controller.getSnapshot().details[threadId]?.request;
+      if (!current || current.polling || current.phase === "checking" || current.phase === "submitting") return;
+      void controller.openThread(threadId);
+    };
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [controller, ready, threadId, fixture]);
 
   // Draft prepared by another screen (dashboard, documents, project page). Those screens use the legacy demo
   // dataset: a project id that the Web API v2 test data does not have is NOT mapped to another project.
@@ -211,44 +223,18 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
 
   const projectId = summary ? summary.projectId : draftProjectId;
   // A thread and a new conversation each retain their own unsent text and composer options.
-  const composerScope = summary ? "thread:" + summary.id
-    : isNew && decidedRouteKey === routeKey ? "project:" + (draftProjectId ?? "") : null;
+  const scope = state.orgId && projectId ? state.orgId + ":" + projectId : null;
+  const composerScope = !scope ? null : summary ? scope + ":thread:" + summary.id
+    : isNew && decidedRouteKey === routeKey ? scope + (documentEdit ? ":document:" + documentEdit.id : ":new") : null;
   const activeComposerScope = useRef<string | null>(null);
-  const submitScope = documentEdit ? "document:" + documentEdit.id : composerScope;
-  activeComposerScope.current = submitScope;
+  activeComposerScope.current = composerScope;
   const recovered = !fixture && summary ? controller?.rejectedDraft(summary.id) : undefined;
   const projectDraft = (composerScope && drafts[composerScope]) ||
     (recovered ? { ...recovered, scenario: null } : EMPTY_COMPOSER_DRAFT);
-  const composerText = documentEdit ? (documentDraft?.id === documentEdit.id ? documentDraft.text : documentEdit.prompt)
+  const composerText = documentEdit ? (composerScope && drafts[composerScope] ? projectDraft.text : documentEdit.prompt)
     : fixture ? draft : projectDraft.text;
   const imageRequest = fixture ? previewImageRequest : !documentEdit && projectDraft.image;
   const draftScenario = fixture ? previewScenario : documentEdit ? null : projectDraft.scenario;
-
-  // Keep unsent text in memory only. Warn before a reload would discard it.
-  const hasDraft = !fixture && (!!documentDraft?.text || Object.values(drafts).some((item) => item.text));
-  useEffect(() => {
-    if (!hasDraft) return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    function leave(event: MouseEvent) {
-      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-      if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute("download") ||
-          link.origin !== location.origin || link.pathname === location.pathname) return;
-      if (!window.confirm("Выйти из диалога? Неотправленные черновики будут потеряны.")) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }
-    window.addEventListener("beforeunload", warn);
-    document.addEventListener("click", leave, true);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      document.removeEventListener("click", leave, true);
-    };
-  }, [hasDraft]);
 
   function confirmReplacement() {
     return fixture || !composerText.trim() || window.confirm("Заменить набранный текст? Текущий черновик будет потерян.");
@@ -260,8 +246,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   }
 
   function setComposerText(text: string) {
-    if (documentEdit) setDocumentDraft({ id: documentEdit.id, text });
-    else if (fixture) setDraft(text);
+    if (fixture) setDraft(text);
     else updateScopedDraft({ text });
   }
 
@@ -297,9 +282,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   }
 
   function startNew() {
-    if (documentDraft?.text && !window.confirm("Начать новый диалог? Изменения в запросе к документу будут потеряны.")) return;
     setDraft("");
-    setDocumentDraft(undefined);
     setPreviewScenario(null);
     setProjectNotice(null);
     setDraftOrigin(null);
@@ -352,15 +335,18 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
       if (documentEdit) documentEdit.onThreadCreated(result.threadId);
-      else if (!fixture && composerScope) setDrafts((existing) => existing[composerScope] === projectDraft
-        ? { ...existing, [composerScope]: EMPTY_COMPOSER_DRAFT } : existing);
-      if (!fixture && activeComposerScope.current !== submitScope) return;
+      if (!fixture && composerScope) setDrafts((existing) => {
+        if (existing[composerScope] !== projectDraft) return existing;
+        const next = { ...existing };
+        delete next[composerScope];
+        return next;
+      });
+      if (!fixture && activeComposerScope.current !== composerScope) return;
       if (fixture) {
         setDraft("");
         setPreviewScenario(null);
         setDraftOrigin(null);
       }
-      setDocumentDraft(undefined);
       const next = new URLSearchParams({ thread: result.threadId });
       if (documentEdit) next.set("documentEdit", documentEdit.id);
       router.replace("/workspace?" + next.toString(), { scroll: false });
@@ -604,7 +590,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
             execution?.newRequestWarning ??
             "Новый запрос получит новый ключ. Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах)."
           }
-          inNewThread={execution?.status === "running_overdue" || execution?.status === "running" || execution?.status === "pending"}
+          inNewThread={execution?.status === "running_overdue" || execution?.status === "running" || execution?.status === "queued" || execution?.status === "pending"}
           onCancel={() => setStartNewOpen(false)}
           onConfirm={async () => {
             setStartNewOpen(false);
@@ -658,6 +644,7 @@ function composerBlockReason(input: {
   const status = execution?.status;
   if (phase === "unknown" || status === "ambiguous") return "Исход запроса не подтверждён. Проверьте статус выше.";
   if (input.controller.canStartNormalRequest(input.threadId)) return null;
+  if (status === "queued") return "Повторно отправлять запрос не нужно.";
   if (status === "pending") return "Запрос сохранён. Проверьте его статус перед новой отправкой.";
   if (status === "running" || status === "running_overdue") return "В этом диалоге выполняется запрос. Дождитесь результата.";
   if (status === "expired" && execution?.nextAction === "start_new_request") return "Чтобы продолжить, начните новый запрос выше.";

@@ -19,13 +19,13 @@ export interface ThreadListItem {
   projectId: ID | null;
   updatedAt: string;
   /**
-   * `running`: a request is pending/running on the server. `unresolved`: the outcome of the latest request is not
+   * `queued`: accepted for automatic execution. `running`: running or legacy pending. `unresolved`: the outcome of the latest request is not
    * confirmed (unknown after a lost response, or `ambiguous`) — sending in the thread is blocked until resolved.
    */
-  requestState?: "running" | "unresolved" | null;
+  requestState?: "running" | "queued" | "unresolved" | null;
 }
 
-export const REQUEST_STATE_TEXT = { running: "Запрос выполняется", unresolved: "Исход запроса не подтверждён" } as const;
+export const REQUEST_STATE_TEXT = { queued: "Запрос в очереди", running: "Запрос выполняется", unresolved: "Исход запроса не подтверждён" } as const;
 
 export interface ThreadListProject {
   id: ID;

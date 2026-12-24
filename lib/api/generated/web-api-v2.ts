@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 49a6cc9bf1c6fe0ac1c9d2a63c233aa97229522f921dc2f0bed77be87d5a8764).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 858b0e7c4729413e8e2874de60786321dffcb94acd941befeab842479d28c3d0).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -1138,24 +1138,25 @@ export interface paths {
          *     * `revision = n + 1` is accepted only if revision `n` is the latest and ended in `needs_input`, and
          *       `message` is unchanged; otherwise `409 revision_conflict`. The SAME `request_key` is kept, which
          *       is the existing core clarification contract.
-         *     * A different request while another one is `pending`/`running` in this thread: `409 thread_busy`.
+         *     * A different request while another one is `pending`/`queued`/`running` in this thread: `409 thread_busy`.
          *
          *     **Status codes.**
          *     * `200` - the request reached a durable state synchronously: `completed`, `needs_input`,
          *       `unsupported`, or `ambiguous` when the core itself recorded an unknown provider outcome
          *       (`finish` without a response); or a replay of any terminal state.
-         *     * `202` - the request is `running` (a workflow was started, or a replay found it still running).
-         *       Poll `getMessage`.
+         *     * `202` - authenticated Web text (including document editing) is accepted as `queued`.
+         *       The worker starts it when capacity is available. The response has Retry-After 2,
+         *       state_reason null, next_action poll, poll_after_ms 2000. Poll `getMessage` for queued
+         *       and running requests. Never submit again to resume. Image, delegated Telegram and Mentor
+         *       keep their own execution paths. Legacy `pending` does not mean accepted into the queue.
          *     * `503 temporarily_unavailable` - the outcome is NOT known yet (in flight elsewhere, dependency down,
          *       crash window). The client MUST recover with `getRequestByKey` and MUST NOT mint a new key, neither
          *       automatically nor on a plain "retry" button; a new key exists only behind the explicit, warned
          *       "start a new request" action.
          *     * Rate limits and quotas (`429`) are evaluated before the core is asked to admit anything.
          *
-         *     **Long requests.** DIRECT and single-module results are computed inside this HTTP request by the
-         *     existing core, along with conversation replies when enabled, bounded by `GRAPH_TIMEOUT_SECONDS`
-         *     (300 s today). The edge route timeout must exceed
-         *     it. A client disconnect does not cancel the work; recover with `getRequestByKey`.
+         *     **Long requests.** A client disconnect does not cancel accepted work. Recover by key
+         *     or follow Thread.in_flight. Only the server determines expiration and cancellation.
          *
          *     **No exactly-once.** The core commits its claim before any provider call and never re-executes a
          *     crashed or ambiguous claim automatically. A provider may still have been called once for a request
@@ -1296,9 +1297,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel an author's pending Web text request before the core claim
+         * Cancel an author's queued or pending Web text request before the core claim
          * @description No request body. Only the author with current edit access may cancel. A successful response
-         *     records expired/never_admitted. A conflict or a lost response requires a read, never a replay.
+         *     records expired/cancelled for queued or expired/never_admitted for legacy pending.
+         *     Only the author of the latest cancelled revision receives start_new_request. Others receive none.
+         *     A conflict or a lost response requires a read, never a replay.
          */
         post: operations["cancelPendingMessage"];
         delete?: never;
@@ -2059,6 +2062,7 @@ export interface components {
          *     | state | meaning | durable result |
          *     | --- | --- | --- |
          *     | `pending` | Stored web request with no core receipt (verified absent) within the 7-day safe retry window. | no |
+         *     | `queued` | Accepted Web text. The worker starts it when capacity is available. Read the same operation, never resubmit. | no |
          *     | `running` | The core reports the receipt or graph run as running. Stays `running` however long it takes; age is surfaced only as the hint `MessageResult.running_overdue`. | no |
          *     | `needs_input` | Core asked for clarification. Terminal for THIS revision; answer with revision + 1 and the same key. | `NEEDS_INPUT` |
          *     | `completed` | Finished. | `DIRECT_RESULT`, `MODULE_RESULT`, `RUN`, `IMAGE` or `CHAT_REPLY` |
@@ -2075,9 +2079,10 @@ export interface components {
          *     "status temporarily unavailable" and never starts a model call by itself.
          * @enum {string}
          */
-        ExecutionState: "pending" | "running" | "needs_input" | "completed" | "completed_with_limitations" | "blocked" | "failed" | "ambiguous" | "expired" | "unsupported";
+        ExecutionState: "pending" | "queued" | "running" | "needs_input" | "completed" | "completed_with_limitations" | "blocked" | "failed" | "ambiguous" | "expired" | "unsupported";
         /**
-         * @description Wave 11.12 (Backend #368). For pending/provider_busy wait at least two seconds and read
+         * @description Wave 11.13. An expired/cancelled request was cancelled before execution. A failed/context_changed
+         *     request no longer matches the original context. For legacy pending/provider_busy wait at least two seconds and read
          *     by key. Only the author may explicitly resubmit identical input when pending and clear.
          *     For failed, provider_busy means post-claim wait elapsed. provider_budget_exhausted,
          *     provider_paused and provider_refused identify a limit, pause or refusal. They do not
@@ -2091,7 +2096,7 @@ export interface components {
          *     The window uses the immutable server-side `thread_messages.created_at` and never resets on refresh.
          * @enum {string|null}
          */
-        StateReason: "receipt_expired" | "recovery_window_elapsed" | "never_admitted" | "provider_busy" | "provider_budget_exhausted" | "provider_journal_unavailable" | "provider_spend_unknown" | "provider_paused" | "provider_refused" | null;
+        StateReason: "receipt_expired" | "recovery_window_elapsed" | "never_admitted" | "cancelled" | "context_changed" | "provider_busy" | "provider_budget_exhausted" | "provider_journal_unavailable" | "provider_spend_unknown" | "provider_paused" | "provider_refused" | null;
         /**
          * @description Server-authoritative instruction for the CALLER; the client does not re-derive the state machine.
          *
@@ -2114,7 +2119,7 @@ export interface components {
             request_key: components["schemas"]["RequestKey"];
             revision: number;
             /** @enum {string} */
-            state: "pending" | "running";
+            state: "pending" | "queued" | "running";
             started_at: components["schemas"]["Timestamp"];
         };
         ThreadPermissions: {
@@ -5237,7 +5242,7 @@ export interface operations {
                     "application/json": components["schemas"]["MessageResult"];
                 };
             };
-            /** @description Running (poll per poll_after_ms) or pending (wait, GET status, no automatic POST). */
+            /** @description Queued (accepted Web text, GET only) or running (poll per poll_after_ms) or pending (wait, GET status, no automatic POST). */
             202: {
                 headers: {
                     "Retry-After": components["headers"]["RetryAfter"];

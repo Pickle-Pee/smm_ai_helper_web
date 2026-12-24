@@ -34,11 +34,12 @@ export function ProjectContextProvider({ children }: { children: ReactNode }) {
 }
 
 /** Request state of a thread as list markers show it (same rule in the Workspace history and on Dashboard). */
-export type ThreadAttention = "unresolved" | "running" | null;
+export type ThreadAttention = "unresolved" | "queued" | "running" | null;
 
 export function threadAttention(summary: ThreadSummaryView, detail: ThreadDetailView | undefined): ThreadAttention {
   const request = detail?.request;
   if (request?.phase === "unknown" || request?.execution?.status === "ambiguous") return "unresolved";
+  if (summary.inFlight?.state === "queued") return "queued";
   if (summary.inFlight || request?.phase === "waiting") return "running";
   return null;
 }

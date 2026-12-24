@@ -67,18 +67,27 @@ flowchart LR
 
 ### Per-thread request state
 
-`ThreadRequestView.phase`: `idle` → `submitting` → `waiting` (server `pending`/`running`, polling) → `settled`
+`ThreadRequestView.phase`: `idle` → `submitting` → `waiting` (server `queued`/`running` or legacy `pending`) → `settled`
 (durable server state; `execution.status` says which) · `unknown` (POST outcome not established, thread fenced) ·
 `rejected` (server rejected before admission: 409/403/422/429) · `refused` (local guard, storage failure, no
 permission — nothing sent). The composer is disabled with an announced reason whenever a normal new request is not
 allowed (viewer, in flight, unknown, `ambiguous`, `expired`).
 
+### Accepted Web text
+
+A 202 `queued` receipt is a commitment to execute without another user submission. The worker runs
+independently of the browser. Follow the same message by GET. Cancellation is an explicit author
+action before execution. Only `expired/cancelled` confirms queue cancellation. Resolve conflicts and
+lost replies by GET. Financial uncertainty needs reconciliation. Never infer payment from elapsed time.
+Drafts stay in memory under the verified user, organization and project, separated by thread,
+new conversation or document edit. Session teardown and hard reload discard unsent text.
+
 ### Polling
 
 Only the open thread polls, at most one loop per thread, with the server's `poll_after_ms`. Switching threads,
-leaving the page (unmount → `stopAll`) or «Перестать ждать» aborts the loop: waiting stops, the server request is
+leaving the page (unmount → `stopAll`) or «Приостановить проверку» aborts the loop: waiting stops, the server request is
 not cancelled, repeated or reclassified. `running_overdue` is shown as a hint, never turned into `ambiguous`.
-Automatic polling pauses after 60 status reads, including temporary failures. «Продолжить ожидание» starts
+Automatic polling pauses after 60 status reads, including temporary failures. «Проверить статус» starts
 another read window for the same message. The last server state and the submission guard remain in effect.
 
 ## 3. Request recovery (no duplicate generation)
@@ -95,7 +104,7 @@ another read window for the same message. The last server state and the submissi
 5. While a thread has an unresolved record, normal sending is refused (`unresolved_request`). «Проверить статус» only
    reads. Opening a thread reconciles read-only: `Thread.in_flight` → follow; latest request → `inspect`; other local
    records → `recover`.
-6. Same-key resend only on the server's `next_action: "resubmit_same_key"` («Отправить тот же запрос»).
+6. Legacy pending only, after the busy signal clears. Explicit same-key resend only on the server's `next_action: "resubmit_same_key"` («Отправить тот же запрос»).
 7. A new key only through «Начать новый запрос…»: a dialog with the regeneration warning and a required checkbox,
    then `startNewRequest(..., { acknowledgeMayRegenerate: true })`. The original stored payload is reused.
    * Same thread (earlier outcome unknown, `ambiguous`, `expired`, failed): the earlier unresolved keys of that thread
