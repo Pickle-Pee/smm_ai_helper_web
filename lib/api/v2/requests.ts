@@ -637,7 +637,7 @@ export class RequestCoordinator {
       const err = toWebApiError(error);
       // 503 / network / timeout / edge: the request may or may not have been admitted. Read, never resend.
       const preflight = err.operation === "getCsrfToken" || err.operation === "getMe";
-      if (!preflight && (err.outcomeUnknown || (err.status ?? 0) >= 500)) {
+      if (!preflight && (err.outcomeUnknown || (err.status ?? 0) >= 500 || (err.kind === "edge" && !err.code))) {
         this.setStatus(record.requestKey, "unresolved");
         return this.recover(record);
       }

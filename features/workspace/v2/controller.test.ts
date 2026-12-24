@@ -155,6 +155,37 @@ describe("request lifecycle through the coordinator", () => {
     expect(getMessage.mock.calls.length).toBeLessThanOrEqual(3);
   });
 
+  it("rechecks thread permission after a reopened job settles, without a second POST", async () => {
+    const { controller, api, submit } = setup({ pollsUntilDone: 4 });
+    await controller.start();
+    const created = await controller.createThreadAndSubmit({ projectId: FIXTURE_IDS.projectId, text: "Стратегия", scenario: "workflow" });
+    if (!("threadId" in created)) throw new Error(created.error.text);
+    const id = created.threadId;
+    await vi.waitFor(() => expect(detail(controller, id).request.phase).toBe("waiting"));
+    const read = vi.spyOn(api, "getThread");
+    await controller.openThread(id);
+    await vi.waitFor(() => expect(detail(controller, id).request.execution?.status).toBe("completed"));
+    expect((await read.mock.results[0].value).permissions.can_submit).toBe(false);
+    await vi.waitFor(() => expect(controller.canStartNormalRequest(id)).toBe(true));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses a failed poll and lets the user resume by reading", async () => {
+    let fail = true;
+    const { controller, submit } = setup({ pollsUntilDone: 6 }, async () => {
+      if (fail) throw new Error("status unavailable");
+    });
+    await controller.start();
+    const id = await newRequest(controller, "workflow");
+    await vi.waitFor(() => expect(detail(controller, id).request).toMatchObject({
+      stoppedWaiting: true, polling: false, execution: { status: "running" },
+    }));
+    fail = false;
+    await controller.resumeWaiting(id);
+    await vi.waitFor(() => expect(detail(controller, id).request.execution?.status).toBe("completed"));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
   it("pauses automatic status reads on a long request and resumes without another submission", async () => {
     const { controller, submit } = setup({ pollsUntilDone: MAX_STATUS_READS + 2 });
     await controller.start();
@@ -201,6 +232,18 @@ describe("request lifecycle through the coordinator", () => {
     const id = await newRequest(controller, scenario, "Разработай стратегию");
     await vi.waitFor(() => expect(detail(controller, id).request.execution?.status).toBe(status));
     expect(detail(controller, id).request.execution).toMatchObject({ offersNewRequest: true, canResubmitSameKey: false });
+  });
+
+  it("keeps an ambiguous cabinet outcome read-only even with a legacy start_new_request hint", async () => {
+    const api = new FixtureWebApiV2Client({ scenario: "ambiguous" });
+    const submit = vi.spyOn(api, "submitMessage");
+    const controller = new WorkspaceV2Controller({ api, organizationId: FIXTURE_IDS.orgId });
+    await controller.start();
+    const id = await newRequest(controller, "ambiguous");
+    expect(detail(controller, id).request.execution?.status).toBe("ambiguous");
+    expect(await controller.startNewRequest(id, {}, { acknowledgeMayRegenerate: true })).toBeNull();
+    await controller.checkStatus(id);
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 
   it("ambiguous: no automatic retry; a normal request is refused; a confirmed new request mints a new key", async () => {

@@ -603,6 +603,7 @@ export class WorkspaceV2Controller {
   ): Promise<{ threadId: string } | null> {
     if (ack?.acknowledgeMayRegenerate !== true) return null;
     const latest = this.latest.get(threadId);
+    if (!this.simulation && (latest?.state === "ambiguous" || this.state.details[threadId]?.request.phase === "unknown")) return null;
     // The original request: the server's accepted input, else the stored payload of the unconfirmed request.
     const original: SubmittedInput | null = this.latestFencedInput(threadId) ?? latest?.user_message.input ?? null;
     const message = (input.text ?? original?.message ?? "").trim();
@@ -663,7 +664,7 @@ export class WorkspaceV2Controller {
       this.applyResult(threadId, result);
     } catch (error) {
       const err = toWebApiError(error);
-      if (err) this.setRequest(threadId, { error: errorView(err), stoppedWaiting: true });
+      this.setRequest(threadId, { error: err ? errorView(err) : null, stoppedWaiting: true });
     }
   }
 
@@ -789,6 +790,18 @@ export class WorkspaceV2Controller {
           : null,
       });
     }
+    // During execution even the owner can receive can_submit=false.
+    // Only the server can restore that permission once the job finishes.
+    if (!waiting && dto?.in_flight && !dto.permissions.can_submit) {
+      const expected = this.threadDtos.get(threadId);
+      void this.api.getThread(threadId).then((fresh) => {
+        if (this.disposed || this.threadDtos.get(threadId) !== expected ||
+            fresh.id !== threadId || fresh.project_id !== dto.project_id || fresh.org_id !== dto.org_id) return;
+        this.upsertSummary(fresh);
+      }).catch(() => {
+        // Stay read-only until the next successful open.
+      });
+    }
     if (result.next_action === "poll" && threadId === this.openThreadId && !this.state.details[threadId]?.request.stoppedWaiting) {
       void this.startPolling(threadId, result.user_message.id);
     }
@@ -818,7 +831,7 @@ export class WorkspaceV2Controller {
         this.setRequest(threadId, { polling: false, stoppedWaiting: true });
         return;
       }
-      this.setRequest(threadId, { polling: false });
+      this.setRequest(threadId, { polling: false, stoppedWaiting: true });
       const err = toWebApiError(error);
       if (!ctrl.signal.aborted && err && err.kind !== "aborted") this.setRequest(threadId, { error: errorView(err) });
     }

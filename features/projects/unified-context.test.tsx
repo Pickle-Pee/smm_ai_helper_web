@@ -310,7 +310,7 @@ describe("navigation keeps the project", () => {
     fireEvent.change(screen.getByLabelText("Бренд для контекста"), { target: { value: GLINA } });
     fireEvent.click(screen.getByRole("link", { name: "Проекты" }));
     await within(main()).findByRole("heading", { name: "Проекты и бренды" });
-    expect(screen.getByRole("link", { name: /Студия керамики «Глина» \(выбранный бренд\)/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Студия керамики «Глина»\s*\(выбранный бренд\)/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Новый запрос" }));
     await workspaceReady();
     await waitFor(() => expect(projectSelect().value).toBe(GLINA));

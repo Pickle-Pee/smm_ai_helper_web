@@ -253,6 +253,19 @@ it("keeps cabinet drafts and image settings in their own project and thread", as
   fireEvent.change(composer(), { target: { value: "Закрытый черновик первого проекта" } });
   fireEvent.click(image());
   expect(image().checked).toBe(true);
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  fireEvent.click(document.querySelector("button.introCard")!);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  const exit = document.createElement("a");
+  exit.href = "/projects";
+  document.body.appendChild(exit);
+  expect(fireEvent.click(exit)).toBe(false);
+  exit.remove();
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(composer().value).toBe("Закрытый черновик первого проекта");
+  expect(image().checked).toBe(true);
+  expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
 
   fireEvent.change(projectSelect(), { target: { value: second } });
   expect(composer().value).toBe("");

@@ -146,6 +146,16 @@ describe("NEEDS_INPUT and revisions", () => {
 });
 
 describe("unknown outcomes never trigger a second AI call", () => {
+  it("an unrecognized gateway timeout fences the original key even when recovery finds no record", async () => {
+    const { api, coordinator, submit, recover } = setup();
+    const thread = await newThread(api);
+    submit.mockRejectedValueOnce(new WebApiError({ kind: "edge", code: null, operation: "submitMessage", status: 408 }));
+    expect(await coordinator.submitNew(thread.id, calc)).toMatchObject({ kind: "unknown" });
+    expect(recover.mock.calls[0][1]).toBe(submit.mock.calls[0][1].request_key);
+    await expect(coordinator.submitNew(thread.id, calc)).rejects.toBeInstanceOf(LocalSubmitGuardError);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
   it("503 after admission → read-only recovery by key returns the durable state; POST sent once", async () => {
     const { api, coordinator, submit, recover } = setup({ scenario: "unavailable_after_admission" });
     const thread = await newThread(api);

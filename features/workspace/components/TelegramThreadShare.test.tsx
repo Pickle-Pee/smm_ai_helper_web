@@ -89,6 +89,7 @@ describe("separate Telegram continuation consent", () => {
     expect(screen.queryByRole("button", { name: "Разрешить продолжение" })).toBeNull();
     fireEvent.click(allow);
     const section = await screen.findByRole("region", { name: "Продолжение диалога в Telegram" });
+    await within(section).findByText("Продолжение выключено.");
     expect(continuation.getTelegramContinuation).toHaveBeenCalledWith("thread", expect.objectContaining({ signal: expect.anything() }));
     expect(continuation.setTelegramContinuation).not.toHaveBeenCalled();
 

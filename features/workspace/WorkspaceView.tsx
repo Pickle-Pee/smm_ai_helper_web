@@ -65,10 +65,11 @@ type AssistantMessageView = Extract<ThreadMessageView, { role: "assistant" }>;
 type CabinetComposerDraft = { rejectedKey?: string; text: string; image: boolean; scenario: ScenarioId | null };
 const EMPTY_COMPOSER_DRAFT: CabinetComposerDraft = { text: "", image: false, scenario: null };
 
-export function WorkspaceScreen({ selectedProjectId, selectProject, preview, imagesEnabled = false, renderMentor, renderDocument, documentEdit, renderThreadShare }: {
+export function WorkspaceScreen({ selectedProjectId, selectProject, preview, chatEnabled = false, imagesEnabled = false, renderMentor, renderDocument, documentEdit, renderThreadShare }: {
   selectedProjectId: string | null;
   selectProject: (id: string | null) => void;
   preview?: PreviewWorkspace;
+  chatEnabled?: boolean;
   imagesEnabled?: boolean;
   renderMentor?: (messageId: string) => ReactNode;
   renderThreadShare?: (thread: ThreadSummaryView) => ReactNode;
@@ -223,6 +224,36 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   const imageRequest = fixture ? previewImageRequest : !documentEdit && projectDraft.image;
   const draftScenario = fixture ? previewScenario : documentEdit ? null : projectDraft.scenario;
 
+  // Keep unsent text in memory only. Warn before a reload would discard it.
+  const hasDraft = !fixture && (!!documentDraft?.text || Object.values(drafts).some((item) => item.text));
+  useEffect(() => {
+    if (!hasDraft) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    function leave(event: MouseEvent) {
+      if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target || link.hasAttribute("download") ||
+          link.origin !== location.origin || link.pathname === location.pathname) return;
+      if (!window.confirm("Выйти из диалога? Неотправленные черновики будут потеряны.")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("click", leave, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("click", leave, true);
+    };
+  }, [hasDraft]);
+
+  function confirmReplacement() {
+    return fixture || !composerText.trim() || window.confirm("Заменить набранный текст? Текущий черновик будет потерян.");
+  }
+
   function updateScopedDraft(update: Partial<CabinetComposerDraft>) {
     if (!composerScope) return;
     setDrafts((existing) => ({ ...existing, [composerScope]: { ...(existing[composerScope] ?? projectDraft), ...update } }));
@@ -266,6 +297,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   }
 
   function startNew() {
+    if (documentDraft?.text && !window.confirm("Начать новый диалог? Изменения в запросе к документу будут потеряны.")) return;
     setDraft("");
     setDocumentDraft(undefined);
     setPreviewScenario(null);
@@ -286,7 +318,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
 
   function applyScenario(id: ScenarioId) {
     const scenario = scenarioById.get(id);
-    if (!scenario) return;
+    if (!scenario || state.creating || !confirmReplacement()) return;
     setComposerText(scenarioPrompt(scenario, project?.name));
     setImageRequest(false);
     setFixtureAnswer(defaultFixtureAnswer(id));
@@ -347,6 +379,9 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
   const title = summary ? summary.title : "Новый диалог";
   const selectableProjects = state.projects.filter((p) => p.project.status !== "archived" || p.project.id === projectId);
 
+  const chatNotice = !fixture && !chatEnabled && !imageRequest && projectView?.canSubmit
+    ? "Свободный диалог недоступен. Можно отправить задачу для Copilot, например запросить стратегию или расчёт."
+    : null;
   const origin = documentEdit?.origin ?? draftOrigin;
   const threadList = (onNavigate?: () => void) => (
     <ThreadList threads={listItems} projects={listProjects} status={viewStatus} onRetry={retry} activeId={summary?.id ?? null} onNew={startNew} onNavigate={onNavigate} />
@@ -448,6 +483,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
                   router.push(`/workspace?new=1&project=${summary.projectId}`, { scroll: false });
                   return;
                 }
+                if (!confirmReplacement()) return;
                 setComposerText(lastUserText(detail));
                 composerRef.current?.focus();
               }}
@@ -518,7 +554,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, ima
                 : undefined)}
               placeholder={imageRequest ? "Опишите изображение…" : "Опишите задачу для AI…"}
               note={fixture ? PREVIEW_NOTE : recovered && detail?.request.phase !== "refused" && composerText === recovered.text
-                ? "Текст отклонённого запроса восстановлен. Проверьте его и нажмите «Отправить» для повтора." : null}
+                ? "Текст отклонённого запроса восстановлен. Проверьте его и нажмите «Отправить» для повтора." : chatNotice}
               toolbar={imagesEnabled && !documentEdit ? (
                 <label className={stateStyles.simBar}>
                   <input type="checkbox" checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
@@ -610,6 +646,7 @@ function composerBlockReason(input: {
     if (input.creating) return "Создаём диалог…";
     return null;
   }
+  if (input.detail?.status === "error") return "Не удалось загрузить диалог. Повторите загрузку истории.";
   if (!input.threadId || !input.detail || input.detail.status !== "ready") return "Загружаем диалог…";
   if (input.kind !== "copilot") return "Свободный веб-чат появится на следующих этапах. Сейчас доступны только Copilot-сценарии.";
   if (!input.projectCanSubmit) return SUBMISSION_UNAVAILABLE;
@@ -619,7 +656,10 @@ function composerBlockReason(input: {
   if (refusal?.reason === "store_unavailable") return "Сохранённые запросы этого браузера не прочитаны. Нажмите «Проверить статус» выше.";
   if (input.controller.canStartNormalRequest(input.threadId)) return null;
   const status = execution?.status;
-  if (status === "pending" || status === "running" || status === "running_overdue") return "В этом диалоге выполняется запрос. Дождитесь результата.";
+  if (status === "pending") return "Запрос сохранён. Проверьте его статус перед новой отправкой.";
+  if (status === "running" || status === "running_overdue") return "В этом диалоге выполняется запрос. Дождитесь результата.";
+  if (phase === "unknown" || status === "ambiguous") return "Исход запроса не подтверждён. Проверьте статус выше.";
+  if (phase === "settled" && status !== "expired") return SUBMISSION_UNAVAILABLE;
   return "Исход предыдущего запроса не подтверждён. Проверьте статус или явно начните новый запрос выше.";
 }
 

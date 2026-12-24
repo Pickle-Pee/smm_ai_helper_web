@@ -12,6 +12,7 @@ import history from "../../docs/api/fixtures/responses/mentor-history.200.json";
 import rejected from "../../docs/api/fixtures/errors/mentor-answer-rejected.500.json";
 import forbidden from "../../docs/api/fixtures/errors/forbidden.403.json";
 import answer from "../../docs/api/fixtures/responses/mentor-answer.200.json";
+import ambiguous from "../../docs/api/fixtures/responses/message-ambiguous.200.json";
 import disabled from "../../docs/api/fixtures/errors/feature-disabled.403.json";
 
 test.beforeEach(async ({ baseURL, context }) => {
@@ -214,4 +215,33 @@ test("an authorization change after Mentor dispatch never permits a new POST", a
   await expect(input).toHaveValue("");
   expect(posts).toHaveLength(1);
   expect(reads).toEqual([posts[0]]);
+});
+
+test("disabled dialogue and an ambiguous receipt keep the cabinet read-only for that request", async ({ page }) => {
+  const saved = { ...thread, id: ambiguous.thread_id, title: ambiguous.user_message.text };
+  const writes: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/v2/") && request.method() !== "GET") writes.push(request.method());
+  });
+  await page.route("**/api/v2/me", route => route.fulfill({ json: {
+    ...me, features: { ...me.features, mentor: false, web_chat: false },
+  } }));
+  await page.route("**/api/v2/projects/" + project.id + "/threads", route =>
+    route.fulfill({ json: { schema_version: me.schema_version, items: [saved], next_cursor: null } }));
+  await page.route("**/api/v2/threads/" + saved.id, route => route.fulfill({ json: saved }));
+  await page.route("**/api/v2/threads/" + saved.id + "/messages", route =>
+    route.fulfill({ json: { schema_version: me.schema_version, thread: saved, items: [ambiguous.user_message], prev_before_seq: null } }));
+  let reads = 0;
+  await page.route("**/api/v2/messages/" + ambiguous.user_message.id, route => {
+    reads++;
+    return route.fulfill({ json: ambiguous });
+  });
+  await page.goto("/workspace?thread=" + saved.id);
+  await expect(page.getByText(/Свободный диалог недоступен/)).toBeVisible();
+  await expect(page.getByText("Исход неизвестен", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Начать новый запрос/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Проверить статус" }).click();
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.getByRole("button", { name: "Отправить", exact: true })).toBeDisabled();
+  expect(writes).toEqual([]);
 });

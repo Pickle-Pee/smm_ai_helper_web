@@ -745,7 +745,7 @@ const STATE_TEXT: Record<ExecutionStatus, { label: string; description: string; 
     tone: "warning",
   },
   expired: { label: "Результат недоступен", description: "Получить результат по этому запросу больше нельзя.", tone: "neutral" },
-  unsupported: { label: "Не поддерживается", description: "Свободный диалог появится вместе с веб-чатом.", tone: "neutral" },
+  unsupported: { label: "Не поддерживается", description: "Для этого запроса свободный диалог был недоступен.", tone: "neutral" },
 };
 
 const EXPIRED_REASON: Record<string, string> = {
@@ -798,7 +798,7 @@ const ERROR_TEXT: Partial<Record<ErrorCode, string>> = {
   thread_busy: "В этом треде уже выполняется запрос. Дождитесь его завершения.",
   rate_limited: "Слишком много запросов. Подождите немного.",
   quota_exceeded: "Достигнут дневной лимит генераций.",
-  temporarily_unavailable: "Статус временно недоступен. Повторной отправки не будет — проверим состояние позже.",
+  temporarily_unavailable: "Статус временно недоступен. Автоматического повтора отправки не будет.",
   payload_too_large: "Запрос слишком большой.",
   invalid_request: "Запрос заполнен некорректно.",
   result_gone: "Результат по этому запросу недоступен.",
