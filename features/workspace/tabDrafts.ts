@@ -5,7 +5,7 @@ export const TAB_DRAFTS_ENABLED = false;
 const KEY = "brenvio:workspace:unsent";
 export const DRAFT_TTL = 24 * 60 * 60 * 1000;
 const MAX = 8;
-type Row = { scope: string; version: string; text: string; image: boolean; saved: number };
+type Row = { scope: string; version: string; text: string | null; image: boolean; saved: number; draftRevision?: string };
 type Scope = Pick<Row, "scope" | "version">;
 
 // Never serialize an API object, operation/retry key, document source or auth state.
@@ -36,8 +36,9 @@ function read(session: string): Row[] {
     if (data?.format === 1 && data.session === session && Array.isArray(data.rows) && data.rows.length <= MAX) {
       const now = Date.now();
       const rows = data.rows.filter((r: Row) => typeof r?.scope === "string" && typeof r.version === "string" &&
-        typeof r.image === "boolean" && eligible(r.text) && Number.isSafeInteger(r.saved) &&
-        r.saved <= now && now - r.saved < DRAFT_TTL);
+        typeof r.image === "boolean" && Number.isSafeInteger(r.saved) &&
+        (r.draftRevision === undefined ? eligible(r.text ?? "") : typeof r.draftRevision === "string" && !!r.draftRevision &&
+          (r.text === null || r.text === "" || eligible(r.text))) && r.saved <= now && now - r.saved < DRAFT_TTL);
       if (rows.length !== data.rows.length) write(session, rows);
       return rows;
     }
@@ -51,9 +52,9 @@ export function sweepTabDrafts(session: string) {
   return oldest ? Math.max(1, oldest.saved + DRAFT_TTL - Date.now()) : DRAFT_TTL;
 }
 
-export function saveTabDraft(session: string, target: Scope, text: string, image: boolean, saved = Date.now()) {
+export function saveTabDraft(session: string, target: Scope, text: string | null, image: boolean, saved = Date.now(), draftRevision?: string) {
   const rows = read(session).filter(row => row.scope !== target.scope);
-  if (eligible(text)) rows.push({ scope: target.scope, version: target.version, saved, text, image });
+  if (eligible(text ?? "") || (draftRevision && (text === null || text === ""))) rows.push({ scope: target.scope, version: target.version, saved, text, image, draftRevision });
   write(session, rows);
 }
 
@@ -85,10 +86,11 @@ export function allowedScopes(state: WorkspaceV2State) {
   return allowed;
 }
 
-export function reconcileTabDrafts(session: string, org: string, allowed: Map<string, string>, scope: string | null) {
+export function reconcileTabDrafts(session: string, org: string, allowed: Map<string, string>, scope: string | null, draftRevision?: string, original?: string) {
   const all = read(session);
-  const rows = all.filter(row => !row.scope.startsWith(org + ":") || allowed.get(row.scope) === row.version);
+  const rows = all.filter(row => !row.scope.startsWith(org + ":") || (allowed.get(row.scope) === row.version &&
+    (row.scope !== scope || row.draftRevision === draftRevision)));
   if (rows.length !== all.length) write(session, rows);
   const match = rows.find(row => row.scope === scope && allowed.get(row.scope) === row.version);
-  if (match) return { text: match.text, image: match.image, scenario: null, version: match.version, saved: match.saved };
+  if (match) return { text: match.text ?? original ?? "", image: match.image, scenario: null, version: match.version, saved: match.saved };
 }

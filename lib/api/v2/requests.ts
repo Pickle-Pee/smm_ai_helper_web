@@ -48,6 +48,8 @@ export interface PendingRequestRecord {
   revision: number;
   /** Original composer whitespace for draft recovery only. Never sent to the API. */
   composerText?: string;
+  /** Optional local correlation for an edited ordinary draft. Never sent to the server. */
+  draftRevision?: string;
   /** The exact body sent (or to be sent). Frozen: a resend can never alter it. */
   payload: Readonly<SubmitMessageRequest>;
   status: PendingRequestStatus;
@@ -225,6 +227,8 @@ export interface RequestCoordinatorOptions {
 export interface SubmitContext {
   rejectedKey?: string;
   composerText?: string;
+  /** Optional local correlation for an edited ordinary draft. Never sent to the server. */
+  draftRevision?: string;
   projectId?: string;
 }
 
@@ -297,6 +301,7 @@ export class RequestCoordinator {
         const next: PendingRequestRecord = deepFreeze({
           threadId, payload: structuredClone(payload), requestKey: payload.request_key, revision: 1,
           status: "sending", createdAt: this.now().toISOString(), projectId: context.projectId, composerText: context.composerText,
+          ...(context.draftRevision ? { draftRevision: context.draftRevision } : {}),
         });
         let claimed: boolean;
         try {
@@ -307,7 +312,7 @@ export class RequestCoordinator {
         if (!claimed) throw new LocalSubmitGuardError("stale_draft");
         return this.send(next);
       }
-      const record = this.persist(payload, threadId, context.projectId, context.composerText);
+      const record = this.persist(payload, threadId, context.projectId, context.composerText, context.draftRevision);
       await this.ensureDurable(record);
       if (previous) this.store.delete(previous.requestKey);
       return this.send(record);
@@ -538,7 +543,7 @@ export class RequestCoordinator {
     if (fenced.length) throw new LocalSubmitGuardError("unresolved_request", fenced);
   }
 
-  private persist(payload: SubmitMessageRequest, threadId: string, projectId?: string, composerText?: string): PendingRequestRecord {
+  private persist(payload: SubmitMessageRequest, threadId: string, projectId?: string, composerText?: string, draftRevision?: string): PendingRequestRecord {
     const prior = this.store.get(payload.request_key);
     const resolvedProject = projectId ?? prior?.projectId;
     const record: PendingRequestRecord = deepFreeze({
@@ -547,6 +552,7 @@ export class RequestCoordinator {
       revision: payload.revision,
       payload: structuredClone(payload),
       ...(composerText !== undefined ? { composerText } : {}),
+      ...(draftRevision ? { draftRevision } : {}),
       status: "sending",
       createdAt: prior?.createdAt ?? this.now().toISOString(),
       ...(resolvedProject ? { projectId: resolvedProject } : {}),

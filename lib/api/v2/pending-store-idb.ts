@@ -57,6 +57,7 @@ interface StoredRow {
   status: PendingRequestStatus;
   payload: SubmitMessageRequest;
   composerText?: string;
+  draftRevision?: string;
   supersededBy?: string;
   projectId?: string;
   /** Written by this store for a record whose payload was already unavailable; the placeholder is never resent. */
@@ -93,6 +94,8 @@ export function decodeRow(row: unknown): PendingRequestRecord | null {
     requestKey: r.requestKey,
     revision,
     ...(typeof r.composerText === "string" && r.composerText.trim() === r.payload?.message ? { composerText: r.composerText } : {}),
+    ...(typeof r.draftRevision === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(r.draftRevision)
+      ? { draftRevision: r.draftRevision } : {}),
     ...(typeof r.projectId === "string" ? { projectId: r.projectId } : {}),
     ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
     ...(typeof r.supersededBy === "string" && isRequestKey(r.supersededBy) ? { supersededBy: r.supersededBy } : {}),
@@ -120,6 +123,7 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
     payload: structuredClone(record.payload) as SubmitMessageRequest,
     ...(record.supersededBy ? { supersededBy: record.supersededBy } : {}),
     ...(record.composerText !== undefined ? { composerText: record.composerText } : {}),
+    ...(record.draftRevision ? { draftRevision: record.draftRevision } : {}),
     ...(record.projectId ? { projectId: record.projectId } : {}),
     ...(record.payloadUnavailable ? { payloadUnavailable: true as const } : {}),
     createdAt: record.createdAt ?? now.toISOString(),

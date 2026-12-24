@@ -236,17 +236,22 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   const version = composerScope && allowed?.get(composerScope);
   const draftReadOnly = !fixture && (!composerScope || state.creating || (!!session && !documentEdit && !version));
   const canRestore = isNew || (detail?.status === "ready" && threadId && controller?.canStartNormalRequest(threadId));
+  const draftRevision = recovered?.draftRevision;
+  const original = recovered?.text;
+  const rejectedKey = recovered?.rejectedKey;
   useLayoutEffect(() => {
     if (!session || !allowed || !state.orgId) return;
     const org = state.orgId;
-    const saved = reconcileTabDrafts(session, org, allowed, canRestore && !recovered ? composerScope : null);
+    const saved = reconcileTabDrafts(session, org, allowed,
+      canRestore && (original === undefined || draftRevision) ? composerScope : null, draftRevision, original);
     setDrafts(previous => {
       const filtered = Object.entries(previous).filter(([key, draft]) =>
-        !draft.version || !key.startsWith(org + ":") || allowed.get(key) === draft.version);
+        !draft.version || !key.startsWith(org + ":") || (allowed.get(key) === draft.version &&
+          !(canRestore && key === composerScope && draft.rejectedKey && draft.rejectedKey !== rejectedKey)));
       const next = filtered.length === Object.keys(previous).length ? previous : Object.fromEntries(filtered);
-      return saved && composerScope && !next[composerScope] ? { ...next, [composerScope]: saved } : next;
+      return saved && composerScope && !next[composerScope] ? { ...next, [composerScope]: { ...saved, rejectedKey } } : next;
     });
-  }, [session, allowed, state.orgId, composerScope, canRestore, !!recovered, setDrafts]);
+  }, [session, allowed, state.orgId, composerScope, canRestore, original, draftRevision, rejectedKey, setDrafts]);
   const projectDraft = (composerScope && drafts[composerScope]) ||
     (recovered ? { ...recovered, scenario: null } : EMPTY_COMPOSER_DRAFT);
   const composerText = documentEdit ? (composerScope && drafts[composerScope] ? projectDraft.text : documentEdit.prompt)
@@ -264,7 +269,10 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     if (session && version) {
       draft.version = version;
       draft.saved = Date.now();
-      saveTabDraft(session, { scope: composerScope, version }, draft.rejectedKey ? "" : draft.text, draft.image, draft.saved);
+      // Store only a user's subsequent edit. The rejection and its retry key stay in the operation store.
+      const revision = draft.rejectedKey && draft.rejectedKey === rejectedKey ? draftRevision : undefined;
+      const text = draft.memoryOnly || (draft.rejectedKey && !revision) ? "" : revision && draft.text === original ? null : draft.text;
+      saveTabDraft(session, { scope: composerScope, version }, text, draft.image, draft.saved, revision);
     }
     setDrafts(existing => ({ ...existing, [composerScope]: draft }));
   }
@@ -360,11 +368,12 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
         delete next[composerScope];
         return next;
       });
-      await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image, projectDraft.rejectedKey);
+      await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image, projectDraft.rejectedKey,
+        !!session && !projectDraft.memoryOnly && (!projectDraft.rejectedKey || !!draftRevision));
       return;
     }
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
-    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
+    const result = await controller.createThreadAndSubmit({ allowDraftEdit: !!session && !documentEdit, projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
       handOff();
       if (documentEdit) documentEdit.onThreadCreated(result.threadId);

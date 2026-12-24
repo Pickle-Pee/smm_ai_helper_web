@@ -327,3 +327,19 @@ describe("IndexedDbPendingRequestStore", () => {
     await vi.waitFor(() => expect(b.list()).toHaveLength(1));
   });
 });
+
+it("round-trips an optional draft revision locally without changing the submitted payload", async () => {
+  const factory = new IDBFactory();
+  const { api } = server();
+  const a = await tab(factory, api);
+  const draftRevision = crypto.randomUUID();
+  const draft = record({ status: "rejected", draftRevision });
+  a.store.put(draft);
+  await a.store.flush();
+  a.store.close();
+  const b = await tab(factory, api);
+  const saved = b.store.get(draft.requestKey);
+  expect(saved?.draftRevision).toBe(draftRevision);
+  expect(saved?.payload).toEqual(draft.payload);
+  b.store.close();
+});

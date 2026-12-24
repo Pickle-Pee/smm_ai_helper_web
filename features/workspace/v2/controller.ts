@@ -210,7 +210,7 @@ export class WorkspaceV2Controller {
   private readonly simulation: WorkspaceV2Simulation | null;
   private readonly newId: () => string;
   /** Latest server answer per thread (DTO, private): needed to clarify / resubmit / start over. */
-  private readonly refusedDrafts = new Map<string, { text: string; image: boolean; rejectedKey?: string }>();
+  private readonly refusedDrafts = new Map<string, { text: string; image: boolean; rejectedKey?: string; draftRevision?: string; memoryOnly: boolean }>();
   private readonly latest = new Map<string, MessageResult>();
   /** Thread DTOs (private). */
   private readonly threadDtos = new Map<string, Thread>();
@@ -529,7 +529,7 @@ export class WorkspaceV2Controller {
    * Creates a Copilot thread in `projectId` (fixture project ids only) and submits the first request in it.
    * Returns the new thread id immediately after creation so the UI can navigate; the request continues.
    */
-  async createThreadAndSubmit(options: { projectId: string; text: string; scenario?: SubmitScenario; image?: SubmittedInput["image"] }): Promise<{ threadId: string } | { error: RequestErrorView }> {
+  async createThreadAndSubmit(options: { allowDraftEdit?: boolean; projectId: string; text: string; scenario?: SubmitScenario; image?: SubmittedInput["image"] }): Promise<{ threadId: string } | { error: RequestErrorView }> {
     const text = options.text.trim();
     const project = this.projectById(options.projectId);
     if (!text || !project) return { error: { text: "Выберите проект для запроса.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
@@ -555,12 +555,12 @@ export class WorkspaceV2Controller {
     this.upsertSummary(thread);
     this.setDetail(thread.id, () => ({ status: "ready", messages: [] }));
     this.set({ creating: false });
-    void this.submit(thread.id, options.text, options.scenario, options.image);
+    void this.submit(thread.id, options.text, options.scenario, options.image, undefined, options.allowDraftEdit);
     return { threadId: thread.id };
   }
 
   /** A normal new request (new key). Refused while the thread is fenced. */
-  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"], rejectedKey?: string): Promise<void> {
+  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"], rejectedKey?: string, allowDraftEdit = false): Promise<void> {
     const message = text.trim();
     if (!message) return;
     const projectId = this.threadDtos.get(threadId)?.project_id;
@@ -570,8 +570,9 @@ export class WorkspaceV2Controller {
     }
     if (this.coordinator.isSubmitting(threadId)) return;
     if (scenario) this.simulation?.setThreadScenario(threadId, scenario);
-    this.refusedDrafts.set(threadId, { text, image: !!image, rejectedKey });
-    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId, composerText: text, rejectedKey }));
+    this.refusedDrafts.set(threadId, { text, image: !!image, rejectedKey, memoryOnly: !allowDraftEdit });
+    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId, composerText: text, rejectedKey,
+      draftRevision: allowDraftEdit ? globalThis.crypto?.randomUUID?.() : undefined }));
     if (this.state.details[threadId]?.request.phase !== "refused") this.refusedDrafts.delete(threadId);
   }
 
@@ -586,7 +587,8 @@ export class WorkspaceV2Controller {
     const rejected = this.coordinator.store.list().find((record) =>
       record.threadId === threadId && record.projectId === thread.project_id && record.status === "rejected" &&
       record.revision === 1 && !record.payloadUnavailable && record.composerText !== undefined);
-    if (rejected?.composerText) return { text: rejected.composerText, image: !!rejected.payload.image, rejectedKey: rejected.requestKey };
+    if (rejected?.composerText) return { text: rejected.composerText, image: !!rejected.payload.image, rejectedKey: rejected.requestKey,
+      draftRevision: rejected.draftRevision, memoryOnly: !rejected.draftRevision };
   }
 
   /** Answers `NEEDS_INPUT`: same key, next revision, same message (coordinator enforces it). */

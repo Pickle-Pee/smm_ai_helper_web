@@ -5,7 +5,7 @@ import type { ScenarioId } from "@/lib/types";
 import { DRAFT_TTL, sweepTabDrafts } from "./tabDrafts";
 
 export type CabinetComposerDraft = {
-  rejectedKey?: string; text: string; image: boolean; scenario: ScenarioId | null;
+  rejectedKey?: string; memoryOnly?: boolean; text: string; image: boolean; scenario: ScenarioId | null;
   version?: string; saved?: number;
 };
 type Drafts = Record<string, CabinetComposerDraft>;
