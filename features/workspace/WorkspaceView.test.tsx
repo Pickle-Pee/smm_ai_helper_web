@@ -12,6 +12,7 @@ import { useWorkspace } from "./store";
 import { WorkspaceV2Controller } from "./v2/controller";
 import { FIXTURE_LABEL } from "./v2/simulation";
 import { ComposerDrafts } from "./ComposerDrafts";
+import * as tabDrafts from "./tabDrafts";
 import { WorkspaceScreen, WorkspaceView } from "./WorkspaceView";
 import { CabinetWorkspaceControllerProvider } from "./v2/provider";
 
@@ -596,4 +597,106 @@ describe("request state visibility", () => {
     expect(within(link).getByText("Запрос выполняется")).toBeTruthy();
     controller.dispose();
   });
+});
+
+it("restores unsent text only in the same verified cabinet session, without a POST", async () => {
+  const orgId = fixtures.responses.orgs().items[0].organization.id;
+  nav.set("new=1&project=" + FIXTURE_IDS.projectId);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const mount = (session: string) => {
+    const controller = new WorkspaceV2Controller({ api, organizationId: orgId });
+    return render(<ComposerDrafts session={session}>
+      <CabinetWorkspaceControllerProvider controller={controller}>
+        <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+      </CabinetWorkspaceControllerProvider>
+    </ComposerDrafts>);
+  };
+  sessionStorage.clear();
+  const view = mount("one");
+  await waitFor(() => expect(projectSelect().value).toBe(FIXTURE_IDS.projectId));
+  const text = "  Вопрос\nи <теги>  ";
+  fireEvent.change(composer(), { target: { value: text } });
+  view.unmount();
+  const restored = mount("one");
+  await waitFor(() => expect(composer().value).toBe(text));
+  restored.unmount();
+  mount("two");
+  await waitFor(() => expect(projectSelect().value).toBe(FIXTURE_IDS.projectId));
+  expect(composer().value).toBe("");
+  expect(submit).not.toHaveBeenCalled();
+  expect(sessionStorage.length).toBe(0);
+});
+
+it("keeps a thread draft on navigation and removes its copy at handoff", async () => {
+  const threadId = FIXTURE_IDS.strategyThreadId;
+  nav.set("thread=" + threadId);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const controller = new WorkspaceV2Controller({ api, organizationId: fixtures.responses.orgs().items[0].organization.id });
+  sessionStorage.clear();
+  render(<ComposerDrafts session="test"><CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider></ComposerDrafts>);
+  await waitFor(() => expect(controller.getSnapshot().details[threadId]?.request.phase).toBe("settled"));
+  fireEvent.change(composer(), { target: { value: "Проверка отправки" } });
+  fireEvent.click(screen.getAllByRole("button", { name: "Новый диалог" }).at(-1)!);
+  expect(sessionStorage.length).toBe(1);
+  await act(async () => nav.go("/workspace?thread=" + threadId));
+  await waitFor(() => expect((sendButton() as HTMLButtonElement).disabled).toBe(false));
+  expect(composer().value).toBe("Проверка отправки");
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(sessionStorage.length).toBe(0);
+});
+
+it("keeps the replacement prompt if creating the conversation fails before dispatch", async () => {
+  nav.set("new=1&project=" + FIXTURE_IDS.projectId);
+  const api = new FixtureWebApiV2Client();
+  vi.spyOn(api, "createThread").mockRejectedValueOnce(new Error("offline"));
+  const controller = new WorkspaceV2Controller({ api, organizationId: fixtures.responses.orgs().items[0].organization.id });
+  sessionStorage.clear();
+  render(<ComposerDrafts session="test"><CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider></ComposerDrafts>);
+  await waitFor(() => expect(projectSelect().value).toBe(FIXTURE_IDS.projectId));
+  fireEvent.change(composer(), { target: { value: "Заменить" } });
+  vi.stubGlobal("confirm", () => true);
+  fireEvent.click(document.querySelector("button.introCard")!);
+  const expected = composer().value;
+  expect(expected).not.toBe("Заменить");
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(controller.getSnapshot().createError).toBeTruthy());
+  expect(JSON.parse(sessionStorage.getItem(sessionStorage.key(0)!)!).rows[0].text).toBe(expected);
+  sessionStorage.clear();
+});
+
+it("locks all draft controls when the session has no eligible version", async () => {
+  nav.set("new=1&project=" + FIXTURE_IDS.projectId);
+  const allowed = vi.spyOn(tabDrafts, "allowedScopes").mockReturnValue(new Map());
+  const controller = new WorkspaceV2Controller({
+    api: new FixtureWebApiV2Client(), organizationId: fixtures.responses.orgs().items[0].organization.id,
+  });
+  sessionStorage.clear();
+  try {
+    render(<ComposerDrafts session="test"><CabinetWorkspaceControllerProvider controller={controller}>
+      <ToastProvider><WorkspaceScreen imagesEnabled selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+    </CabinetWorkspaceControllerProvider></ComposerDrafts>);
+    await waitFor(() => expect(projectSelect().value).toBe(FIXTURE_IDS.projectId));
+    expect(composer().readOnly).toBe(true);
+    const image = screen.getByRole("checkbox", { name: "Создать изображение" }) as HTMLInputElement;
+    const intro = document.querySelector<HTMLButtonElement>("button.introCard")!;
+    const context = document.querySelector<HTMLButtonElement>("button.scenarioItem")!;
+    fireEvent.click(image);
+    fireEvent.click(intro);
+    fireEvent.click(context);
+    expect.soft(image.disabled).toBe(true);
+    expect.soft(intro.disabled).toBe(true);
+    expect.soft(context.disabled).toBe(true);
+    expect(composer().value).toBe("");
+    expect(sessionStorage.length).toBe(0);
+  } finally {
+    allowed.mockRestore();
+    controller.dispose();
+  }
 });

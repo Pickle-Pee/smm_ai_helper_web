@@ -7,6 +7,7 @@ import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
 import { clearDocumentAiIntents } from "@/features/documents/documentAi";
 import { clearProjectAttempts } from "@/features/projects/projectAttempt";
 import { clearDocumentDrafts } from "@/features/documents/drafts";
+import { clearTabDrafts, TAB_DRAFTS_ENABLED } from "@/features/workspace/tabDrafts";
 import type { Me } from "@/lib/api/v2/types";
 import { clearPendingRequestsForUser } from "@/lib/api/v2/pending-store";
 import { LOGIN_PATH } from "@/lib/cabinet-mode";
@@ -41,6 +42,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     setFailed(false);
     const destination = serverEnded ? LOGIN_PATH + "?session=ended" : LOGIN_PATH;
     const userId = principal.current;
+    if (TAB_DRAFTS_ENABLED) clearTabDrafts();
     if (userId === null) {
       window.location.replace(destination);
       return;
@@ -63,6 +65,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
       void api.getMe({ signal: current.signal }).then(
         (value) => {
           if (current.signal.aborted || ended.current) return;
+          if (TAB_DRAFTS_ENABLED && !value.features.copilot_requests) clearTabDrafts();
           principal.current = value.user.id;
           setMe(value);
           if (privatePanel.current) {

@@ -7,16 +7,25 @@ import { toUiProject } from "@/lib/api/v2/presenters";
 import { DOCUMENTS_UI_ENABLED, WORKSPACE_UI_ENABLED } from "@/lib/cabinet-mode";
 import { cabinetNav } from "./nav";
 import { ComposerDrafts } from "@/features/workspace/ComposerDrafts";
+import { TAB_DRAFTS_ENABLED } from "@/features/workspace/tabDrafts";
 import { AppShell } from "./AppShell";
 
 export function CabinetShell({ children }: { children: ReactNode }) {
   return (
     <CabinetSession>
       <CabinetProjectsProvider>
-        <ComposerDrafts><CabinetChrome>{children}</CabinetChrome></ComposerDrafts>
+        <CabinetDrafts><CabinetChrome>{children}</CabinetChrome></CabinetDrafts>
       </CabinetProjectsProvider>
     </CabinetSession>
   );
+}
+
+function CabinetDrafts({ children }: { children: ReactNode }) {
+  const { me } = useCabinetSession();
+  const session = TAB_DRAFTS_ENABLED && me.features.copilot_requests
+    ? JSON.stringify([me.user.id, me.session.issued_at, me.memberships.map(m => [m.organization.id, m.role])])
+    : undefined;
+  return <ComposerDrafts key={session} session={session}>{children}</ComposerDrafts>;
 }
 
 function CabinetChrome({ children }: { children: ReactNode }) {

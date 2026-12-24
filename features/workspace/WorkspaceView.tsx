@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DOCUMENT_AI_PROMPT_LIMIT } from "@/features/documents/documentAi";
@@ -20,7 +20,8 @@ import type { ThreadMessageView, ThreadSummaryView } from "@/lib/api/v2/presente
 import { formatTime, quoted } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import type { ID, ScenarioId } from "@/lib/types";
-import { useComposerDrafts, type CabinetComposerDraft } from "./ComposerDrafts";
+import { DraftSession, useComposerDrafts, type CabinetComposerDraft } from "./ComposerDrafts";
+import { allowedScopes, reconcileTabDrafts, removeSubmittedDraft, saveTabDraft } from "./tabDrafts";
 import { useWorkspace } from "./store";
 import { scenarioById, scenarioPrompt, scenarios } from "./scenarios";
 import { useWorkspaceV2 } from "./v2/provider";
@@ -229,6 +230,23 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   const activeComposerScope = useRef<string | null>(null);
   activeComposerScope.current = composerScope;
   const recovered = !fixture && summary ? controller?.rejectedDraft(summary.id) : undefined;
+  const session = useContext(DraftSession);
+  const allowed = useMemo(() => session && !fixture && ready ? allowedScopes(state) : undefined,
+    [session, fixture, ready, state.orgId, state.projects, state.threads, state.details]);
+  const version = composerScope && allowed?.get(composerScope);
+  const draftReadOnly = !fixture && (!composerScope || state.creating || (!!session && !documentEdit && !version));
+  const canRestore = isNew || (detail?.status === "ready" && threadId && controller?.canStartNormalRequest(threadId));
+  useLayoutEffect(() => {
+    if (!session || !allowed || !state.orgId) return;
+    const org = state.orgId;
+    const saved = reconcileTabDrafts(session, org, allowed, canRestore && !recovered ? composerScope : null);
+    setDrafts(previous => {
+      const filtered = Object.entries(previous).filter(([key, draft]) =>
+        !draft.version || !key.startsWith(org + ":") || allowed.get(key) === draft.version);
+      const next = filtered.length === Object.keys(previous).length ? previous : Object.fromEntries(filtered);
+      return saved && composerScope && !next[composerScope] ? { ...next, [composerScope]: saved } : next;
+    });
+  }, [session, allowed, state.orgId, composerScope, canRestore, !!recovered, setDrafts]);
   const projectDraft = (composerScope && drafts[composerScope]) ||
     (recovered ? { ...recovered, scenario: null } : EMPTY_COMPOSER_DRAFT);
   const composerText = documentEdit ? (composerScope && drafts[composerScope] ? projectDraft.text : documentEdit.prompt)
@@ -241,8 +259,14 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   }
 
   function updateScopedDraft(update: Partial<CabinetComposerDraft>) {
-    if (!composerScope) return;
-    setDrafts((existing) => ({ ...existing, [composerScope]: { ...(existing[composerScope] ?? projectDraft), ...update } }));
+    if (!composerScope || draftReadOnly) return;
+    const draft = { ...projectDraft, ...update };
+    if (session && version) {
+      draft.version = version;
+      draft.saved = Date.now();
+      saveTabDraft(session, { scope: composerScope, version }, draft.rejectedKey ? "" : draft.text, draft.image, draft.saved);
+    }
+    setDrafts(existing => ({ ...existing, [composerScope]: draft }));
   }
 
   function setComposerText(text: string) {
@@ -301,14 +325,16 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
 
   function applyScenario(id: ScenarioId) {
     const scenario = scenarioById.get(id);
-    if (!scenario || state.creating || !confirmReplacement()) return;
-    setComposerText(scenarioPrompt(scenario, project?.name));
-    setImageRequest(false);
-    setFixtureAnswer(defaultFixtureAnswer(id));
-    if (!summary && !documentEdit) {
-      if (fixture) setPreviewScenario(id);
-      else updateScopedDraft({ scenario: id });
+    if (!scenario || draftReadOnly || state.creating || !confirmReplacement()) return;
+    const text = scenarioPrompt(scenario, project?.name);
+    if (fixture) {
+      setDraft(text);
+      setPreviewImageRequest(false);
+      if (!summary && !documentEdit) setPreviewScenario(id);
+    } else {
+      updateScopedDraft({ text, image: false, scenario: summary || documentEdit ? null : id });
     }
+    setFixtureAnswer(defaultFixtureAnswer(id));
     setContextOpen(false);
     requestAnimationFrame(() => composerRef.current?.focus());
   }
@@ -321,7 +347,13 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     const text = composerText.trim();
     if (!text || !controller || (!fixture && !composerScope) || tooLong) return;
     const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
+    function handOff() {
+      if (session && composerScope && projectDraft.saved !== undefined) {
+        removeSubmittedDraft(session, composerScope, projectDraft.saved);
+      }
+    }
     if (summary) {
+      handOff();
       if (fixture) setComposerText("");
       else if (composerScope) setDrafts((existing) => {
         const next = { ...existing };
@@ -334,6 +366,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
     const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
     if ("threadId" in result) {
+      handOff();
       if (documentEdit) documentEdit.onThreadCreated(result.threadId);
       if (!fixture && composerScope) setDrafts((existing) => {
         if (existing[composerScope] !== projectDraft) return existing;
@@ -482,7 +515,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
             <ErrorState title="Диалог не загрузился" onRetry={() => void controller?.openThread(threadId)} />
           )}
           {viewStatus === "ready" && !notFound && threadId && !detail && <ChatSkeleton />}
-          {viewStatus === "ready" && !notFound && !threadId && <NewThreadIntro brandName={project?.name} onPick={applyScenario} fixture={fixture} />}
+          {viewStatus === "ready" && !notFound && !threadId && <NewThreadIntro brandName={project?.name} onPick={applyScenario} fixture={fixture} disabled={draftReadOnly} />}
         </div>
 
         {viewStatus === "ready" && !notFound && (
@@ -531,7 +564,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
             <Composer
               ref={composerRef}
               value={composerText}
-              readOnly={!fixture && (!composerScope || state.creating)}
+              readOnly={draftReadOnly}
               showAttachmentPlaceholder={fixture}
               onChange={setComposerText}
               onSubmit={() => void send()}
@@ -544,7 +577,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
                 ? "Текст отклонённого запроса восстановлен. Проверьте его и нажмите «Отправить» для повтора." : chatNotice}
               toolbar={imagesEnabled && !documentEdit ? (
                 <label className={stateStyles.simBar}>
-                  <input type="checkbox" checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
+                  <input type="checkbox" disabled={draftReadOnly} checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
                   Создать изображение
                 </label>
               ) : fixture &&
@@ -573,14 +606,14 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
       </section>
 
       <aside className={styles.contextPane} aria-label="Контекст бренда">
-        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
+        <ContextPanel project={project} scenariosDisabled={draftReadOnly} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
       </aside>
 
       <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} title="История диалогов" variant="sheet" side="left" size="sm">
         {threadList(() => setHistoryOpen(false))}
       </Dialog>
       <Dialog open={contextOpen} onClose={() => setContextOpen(false)} title="Контекст бренда" variant="sheet">
-        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
+        <ContextPanel project={project} scenariosDisabled={draftReadOnly} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
       </Dialog>
       {summary && controller && (
         <StartNewRequestDialog
@@ -817,7 +850,7 @@ function MessageView({ message, fixture, onReopen, clarification, mentor, docume
   );
 }
 
-function NewThreadIntro({ brandName, onPick, fixture }: { brandName?: string; onPick: (id: ScenarioId) => void; fixture: boolean }) {
+function NewThreadIntro({ brandName, onPick, fixture, disabled }: { brandName?: string; onPick: (id: ScenarioId) => void; fixture: boolean; disabled: boolean }) {
   return (
     <div className={styles.messages}>
       <div className={styles.intro}>
@@ -835,7 +868,7 @@ function NewThreadIntro({ brandName, onPick, fixture }: { brandName?: string; on
             const Icon = s.icon;
             return (
               <li key={s.id}>
-                <button type="button" className={styles.introCard} onClick={() => onPick(s.id)}>
+                <button type="button" disabled={disabled} className={styles.introCard} onClick={() => onPick(s.id)}>
                   <span className={styles.scenarioIcon} aria-hidden>
                     <Icon size={17} />
                   </span>
