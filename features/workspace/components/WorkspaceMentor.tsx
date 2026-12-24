@@ -54,6 +54,15 @@ export function WorkspaceMentor({ api, messageId, principal }: {
     try {
       await action();
     } catch (failure) {
+      // A denied read of the discussion invalidates both previously rendered resources.
+      // Keep the durable question fence. A missing individual receipt is handled separately.
+      if (isWebApiError(failure) && (failure.status === 401 || failure.status === 403 || failure.status === 404)) {
+        setHistory(undefined);
+        setExplanation(undefined);
+        setReceipt(undefined);
+        setQuestion("");
+        setRejectedDraft("");
+      }
       setError(failure instanceof ReceiptUnavailable
         ? "Не удалось подтвердить состояние вопроса в этом браузере. Проверьте историю перед отправкой."
         : isWebApiError(failure) ? presentError(failure).text : "Не удалось связаться с Mentor.");

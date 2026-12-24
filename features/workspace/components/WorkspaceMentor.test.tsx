@@ -188,3 +188,37 @@ describe("Workspace Mentor", () => {
     expect(fetch.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
   });
 });
+
+it.each([[403, false], [404, false], [403, true], [404, true]] as const)(
+  "drops previously rendered Mentor data on denial (%i, list %s), preserving the fence", async (status, list) => {
+  const { fetch, submitted } = setup(() => json(unknown, 503));
+  await submit();
+  await screen.findByText(/пока не подтверждён/);
+  const old = history.history.turns[0].question;
+  expect(screen.getByText(old)).toBeTruthy();
+  if (list) fetch.mockResolvedValueOnce(json(explanation));
+  fetch.mockResolvedValueOnce(json({ ...rejected, code: status === 403 ? "forbidden" : "not_found" }, status));
+  fireEvent.click(check());
+  await screen.findByRole("alert");
+  expect(screen.queryByText(old)).toBeNull();
+  expect(screen.queryByText(explanation.explanation.sections[0].title)).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect((await mentorReceipt({ ...principal, messageId }))?.state).toBe("pending");
+  fireEvent.click(screen.getByRole("button", { name: "Проверить историю" }));
+  await screen.findByText(draft.trim(), { selector: "strong" });
+  expect(submitted).toHaveLength(1);
+});
+
+it("keeps the previous discussion on transient network failure and checks again without a new POST", async () => {
+  const { fetch, submitted } = setup(() => json(unknown, 503));
+  await submit();
+  await screen.findByText(/пока не подтверждён/);
+  fetch.mockResolvedValueOnce(json(unknown, 503));
+  fireEvent.click(check());
+  await screen.findByRole("alert");
+  expect(screen.getByText(history.history.turns[0].question)).toBeTruthy();
+  expect(send().disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Проверить историю" }));
+  await screen.findByText(draft.trim(), { selector: "strong" });
+  expect(submitted).toHaveLength(1);
+});
