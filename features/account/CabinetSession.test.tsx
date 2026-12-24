@@ -45,12 +45,13 @@ describe("cabinet session revalidation", () => {
       close() {}
     });
     const me = fixtures.responses.me();
-    api.getMe.mockResolvedValueOnce(me).mockResolvedValueOnce({ ...me, user: { ...me.user, id: me.user.id + 1 } });
-    function Current() { return <p>{useCabinetSession().me.user.id}</p>; }
+    const renewedAt = new Date(Date.parse(me.session.issued_at) + 60_000).toISOString();
+    api.getMe.mockResolvedValueOnce(me).mockResolvedValueOnce({ ...me, session: { ...me.session, issued_at: renewedAt } });
+    function Current() { return <p>{useCabinetSession().me.session.issued_at}</p>; }
     render(<CabinetSession><Current /></CabinetSession>);
-    await screen.findByText(String(me.user.id));
+    await screen.findByText(me.session.issued_at);
     act(() => receive({ data: REFRESH_SESSIONS }));
-    await screen.findByText(String(me.user.id + 1));
+    await screen.findByText(renewedAt);
     expect(api.getMe).toHaveBeenCalledTimes(2);
     expect(post).not.toHaveBeenCalled();
   });
