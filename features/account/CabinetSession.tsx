@@ -37,6 +37,11 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   function endSession(serverEnded = true) {
     if (ended.current) return;
     ended.current = true;
+    if (serverEnded) {
+      // A late 401 may belong to a previous cookie. Peers must verify their own session.
+      try { channel.current?.postMessage(REFRESH_SESSIONS); }
+      catch { /* Focus and visibility still trigger revalidation. */ }
+    }
     api.close();
     setMe(undefined);
     setFailed(false);

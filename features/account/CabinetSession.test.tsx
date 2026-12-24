@@ -5,6 +5,7 @@ import { IDBFactory } from "fake-indexeddb";
 import { fixtures } from "@/lib/api/v2/fixtures";
 import { openPendingDb } from "@/lib/api/v2/pending-store-idb";
 import type { Me } from "@/lib/api/v2/types";
+import { REFRESH_SESSIONS } from "./sessionRefresh";
 import { CabinetSession, useCabinetSession } from "./CabinetSession";
 
 const api = vi.hoisted(() => ({ getMe: vi.fn(), close: vi.fn(), getCsrfToken: vi.fn(), logout: vi.fn() }));
@@ -35,6 +36,25 @@ describe("cabinet session revalidation", () => {
     await screen.findByText("Кабинет");
   });
 
+  it("rechecks a peer expiry signal without signing out an already renewed cookie or echoing it", async () => {
+    const post = vi.fn();
+    let receive!: (event: { data: string }) => void;
+    vi.stubGlobal("BroadcastChannel", class {
+      postMessage = post;
+      set onmessage(handler: typeof receive) { receive = handler; }
+      close() {}
+    });
+    const me = fixtures.responses.me();
+    api.getMe.mockResolvedValueOnce(me).mockResolvedValueOnce({ ...me, user: { ...me.user, id: me.user.id + 1 } });
+    function Current() { return <p>{useCabinetSession().me.user.id}</p>; }
+    render(<CabinetSession><Current /></CabinetSession>);
+    await screen.findByText(String(me.user.id));
+    act(() => receive({ data: REFRESH_SESSIONS }));
+    await screen.findByText(String(me.user.id + 1));
+    expect(api.getMe).toHaveBeenCalledTimes(2);
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it("keeps a form mounted through a transient focus failure while the cabinet is inaccessible", async () => {
     const me = fixtures.responses.me();
     api.getMe.mockResolvedValueOnce(me).mockRejectedValueOnce(new Error("network unavailable")).mockResolvedValueOnce(me);
@@ -57,6 +77,11 @@ describe("cabinet session revalidation", () => {
 
   it("blocks bfcache content until revalidated and ignores late revalidation after the session is revoked", async () => {
     const me = fixtures.responses.me();
+    const postMessage = vi.fn();
+    vi.stubGlobal("BroadcastChannel", class {
+      postMessage = postMessage;
+      close() {}
+    });
     let finish!: (value: Me) => void;
     api.getMe.mockResolvedValueOnce(me).mockImplementationOnce(() => new Promise<Me>((resolve) => { finish = resolve; }));
     render(<CabinetSession><input aria-label="Приватный черновик" /></CabinetSession>);
@@ -83,6 +108,8 @@ describe("cabinet session revalidation", () => {
     await act(async () => navigation.revoke());
     expect(input.isConnected).toBe(false);
     expect(api.close).toHaveBeenCalledOnce();
+    navigation.revoke();
+    expect(postMessage.mock.calls).toEqual([[REFRESH_SESSIONS]]);
     expect(sessionStorage.getItem(projectAttempt)).toBeNull();
     expect(sessionStorage.getItem(draft)).toBeNull();
     expect(sessionStorage.getItem(intent)).toBeNull();
