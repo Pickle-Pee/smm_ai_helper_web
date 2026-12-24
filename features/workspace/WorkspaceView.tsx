@@ -655,11 +655,12 @@ function composerBlockReason(input: {
   if (phase === "checking") return "Проверяем статус…";
   if (phase === "submitting") return "Запрос отправляется…";
   if (refusal?.reason === "store_unavailable") return "Сохранённые запросы этого браузера не прочитаны. Нажмите «Проверить статус» выше.";
-  if (input.controller.canStartNormalRequest(input.threadId)) return null;
   const status = execution?.status;
+  if (phase === "unknown" || status === "ambiguous") return "Исход запроса не подтверждён. Проверьте статус выше.";
+  if (input.controller.canStartNormalRequest(input.threadId)) return null;
   if (status === "pending") return "Запрос сохранён. Проверьте его статус перед новой отправкой.";
   if (status === "running" || status === "running_overdue") return "В этом диалоге выполняется запрос. Дождитесь результата.";
-  if (phase === "unknown" || status === "ambiguous") return "Исход запроса не подтверждён. Проверьте статус выше.";
+  if (status === "expired" && execution?.nextAction === "start_new_request") return "Чтобы продолжить, начните новый запрос выше.";
   if (status === "expired" && execution?.nextAction === "none") return "Повтор недоступен. Если нужен результат, обратитесь в поддержку.";
   if (phase === "settled" && status !== "expired") return SUBMISSION_UNAVAILABLE;
   return "Исход предыдущего запроса не подтверждён. Проверьте статус или явно начните новый запрос выше.";

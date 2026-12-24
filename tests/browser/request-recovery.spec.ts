@@ -277,6 +277,12 @@ test("busy request, lost cancellation and repeated status failures stay read-onl
   await page.route(receipt, route => {
     expect(route.request().method()).toBe("GET");
     if (!writes.includes("cancel")) return route.fulfill({ json: result("pending") });
+    reads++;
+    return route.abort();
+  });
+  await page.route(path + "/requests/*", route => {
+    expect(route.request().method()).toBe("GET");
+    expect(route.request().url()).toContain(key);
     return ++reads < 3 ? route.abort() : route.fulfill({ json: result("expired") });
   });
   await page.goto("/workspace?thread=" + thread.id);
@@ -289,10 +295,13 @@ test("busy request, lost cancellation and repeated status failures stay read-onl
   for (let i = 0; i < 2; i++) {
     await expect(page.locator('[data-phase="unknown"]')).toBeVisible();
     await expect(page.getByText("Отменить запрос")).toHaveCount(0);
-    await expect(page.getByLabel("Сообщение для AI")).toBeDisabled();
+    await page.getByLabel("Сообщение для AI").fill("Сохранить до сверки");
+    await expect(page.getByRole("button", { name: "Отправить", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Проверить статус", exact: true }).click();
   }
   await expect(page.locator('[data-state="expired"]')).toBeVisible();
+  await expect(page.locator("#workspace-composer-reason")).toHaveText("Чтобы продолжить, начните новый запрос выше.");
+  await expect(page.getByLabel("Сообщение для AI")).toHaveValue("Сохранить до сверки");
   expect(writes).toEqual(["message", "cancel"]);
   expect(reads).toBe(3);
 });
