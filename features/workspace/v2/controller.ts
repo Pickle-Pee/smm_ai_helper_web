@@ -435,12 +435,13 @@ export class WorkspaceV2Controller {
       // The active submission/poll owns its state, including the pending Retry-After window.
       if (this.polls.has(threadId) || this.coordinator.isSubmitting(threadId)) return;
       // A reopened thread may have no local fence (e.g. after login). Wait for its receipt.
-      this.setRequest(threadId, { phase: "checking" });
+      // An empty history can also follow a definitive pre-admission rejection.
+      if (thread.in_flight || latestUser) this.setRequest(threadId, { phase: "checking" });
       const report = await this.coordinator.reconcileThread(thread, { latestMessageId: latestUser?.id ?? null, signal });
       if (signal.aborted) return;
       for (const outcome of report.recovered) this.applyOutcome(threadId, outcome);
       if (report.latest) this.applyResult(threadId, report.latest, { fromReconcile: true });
-      else if (!report.recovered.length) this.setRequest(threadId, { phase: "idle" });
+      else this.setRequest(threadId, {});
       // Local records could not be re-read: the thread stays blocked for new requests until a re-check succeeds.
       if (report.storeUnavailable) this.setRequest(threadId, { refusal: STORE_READ_REFUSAL });
       if (!report.latest && !this.coordinator.isSubmitting(threadId) &&
