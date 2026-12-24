@@ -234,6 +234,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   const allowed = useMemo(() => session && !fixture && ready ? allowedScopes(state) : undefined,
     [session, fixture, ready, state.orgId, state.projects, state.threads, state.details]);
   const version = composerScope && allowed?.get(composerScope);
+  const draftReadOnly = !fixture && (!composerScope || state.creating || (!!session && !documentEdit && !version));
   const canRestore = isNew || (detail?.status === "ready" && threadId && controller?.canStartNormalRequest(threadId));
   useLayoutEffect(() => {
     if (!session || !allowed || !state.orgId) return;
@@ -258,7 +259,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   }
 
   function updateScopedDraft(update: Partial<CabinetComposerDraft>) {
-    if (!composerScope) return;
+    if (!composerScope || draftReadOnly) return;
     const draft = { ...projectDraft, ...update };
     if (session && version) {
       draft.version = version;
@@ -324,7 +325,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
 
   function applyScenario(id: ScenarioId) {
     const scenario = scenarioById.get(id);
-    if (!scenario || state.creating || !confirmReplacement()) return;
+    if (!scenario || draftReadOnly || state.creating || !confirmReplacement()) return;
     const text = scenarioPrompt(scenario, project?.name);
     if (fixture) {
       setDraft(text);
@@ -514,7 +515,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
             <ErrorState title="Диалог не загрузился" onRetry={() => void controller?.openThread(threadId)} />
           )}
           {viewStatus === "ready" && !notFound && threadId && !detail && <ChatSkeleton />}
-          {viewStatus === "ready" && !notFound && !threadId && <NewThreadIntro brandName={project?.name} onPick={applyScenario} fixture={fixture} />}
+          {viewStatus === "ready" && !notFound && !threadId && <NewThreadIntro brandName={project?.name} onPick={applyScenario} fixture={fixture} disabled={draftReadOnly} />}
         </div>
 
         {viewStatus === "ready" && !notFound && (
@@ -563,7 +564,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
             <Composer
               ref={composerRef}
               value={composerText}
-              readOnly={!fixture && (!composerScope || state.creating || (!!session && !documentEdit && !version))}
+              readOnly={draftReadOnly}
               showAttachmentPlaceholder={fixture}
               onChange={setComposerText}
               onSubmit={() => void send()}
@@ -576,7 +577,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
                 ? "Текст отклонённого запроса восстановлен. Проверьте его и нажмите «Отправить» для повтора." : chatNotice}
               toolbar={imagesEnabled && !documentEdit ? (
                 <label className={stateStyles.simBar}>
-                  <input type="checkbox" checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
+                  <input type="checkbox" disabled={draftReadOnly} checked={imageRequest} onChange={(event) => setImageRequest(event.target.checked)} />
                   Создать изображение
                 </label>
               ) : fixture &&
@@ -605,14 +606,14 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
       </section>
 
       <aside className={styles.contextPane} aria-label="Контекст бренда">
-        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
+        <ContextPanel project={project} scenariosDisabled={draftReadOnly} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
       </aside>
 
       <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} title="История диалогов" variant="sheet" side="left" size="sm">
         {threadList(() => setHistoryOpen(false))}
       </Dialog>
       <Dialog open={contextOpen} onClose={() => setContextOpen(false)} title="Контекст бренда" variant="sheet">
-        <ContextPanel project={project} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
+        <ContextPanel project={project} scenariosDisabled={draftReadOnly} onUseScenario={applyScenario} emptyDescription="Выберите проект в шапке диалога." />
       </Dialog>
       {summary && controller && (
         <StartNewRequestDialog
@@ -849,7 +850,7 @@ function MessageView({ message, fixture, onReopen, clarification, mentor, docume
   );
 }
 
-function NewThreadIntro({ brandName, onPick, fixture }: { brandName?: string; onPick: (id: ScenarioId) => void; fixture: boolean }) {
+function NewThreadIntro({ brandName, onPick, fixture, disabled }: { brandName?: string; onPick: (id: ScenarioId) => void; fixture: boolean; disabled: boolean }) {
   return (
     <div className={styles.messages}>
       <div className={styles.intro}>
@@ -867,7 +868,7 @@ function NewThreadIntro({ brandName, onPick, fixture }: { brandName?: string; on
             const Icon = s.icon;
             return (
               <li key={s.id}>
-                <button type="button" className={styles.introCard} onClick={() => onPick(s.id)}>
+                <button type="button" disabled={disabled} className={styles.introCard} onClick={() => onPick(s.id)}>
                   <span className={styles.scenarioIcon} aria-hidden>
                     <Icon size={17} />
                   </span>

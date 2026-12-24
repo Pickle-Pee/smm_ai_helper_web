@@ -13,11 +13,13 @@ import styles from "../Workspace.module.css";
 export function ContextPanel({
   project,
   onUseScenario,
+  scenariosDisabled = false,
   projectLink = true,
   emptyDescription = "Выберите бренд в шапке диалога — AI будет учитывать описание бизнеса, аудиторию и конкурентов.",
 }: {
   project: Project | null;
   onUseScenario: (id: ScenarioId) => void;
+  scenariosDisabled?: boolean;
   /** Link to the project page (same Web API v2 project id as the Workspace since F3). */
   projectLink?: boolean;
   emptyDescription?: string;
@@ -46,7 +48,7 @@ export function ContextPanel({
             const Icon = s.icon;
             return (
               <li key={s.id}>
-                <button type="button" className={styles.scenarioItem} onClick={() => onUseScenario(s.id)}>
+                <button type="button" disabled={scenariosDisabled} className={styles.scenarioItem} onClick={() => onUseScenario(s.id)}>
                   <span className={styles.scenarioIcon} aria-hidden>
                     <Icon size={15} />
                   </span>

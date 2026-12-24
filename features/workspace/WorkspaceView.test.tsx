@@ -12,6 +12,7 @@ import { useWorkspace } from "./store";
 import { WorkspaceV2Controller } from "./v2/controller";
 import { FIXTURE_LABEL } from "./v2/simulation";
 import { ComposerDrafts } from "./ComposerDrafts";
+import * as tabDrafts from "./tabDrafts";
 import { WorkspaceScreen, WorkspaceView } from "./WorkspaceView";
 import { CabinetWorkspaceControllerProvider } from "./v2/provider";
 
@@ -668,4 +669,34 @@ it("keeps the replacement prompt if creating the conversation fails before dispa
   await waitFor(() => expect(controller.getSnapshot().createError).toBeTruthy());
   expect(JSON.parse(sessionStorage.getItem(sessionStorage.key(0)!)!).rows[0].text).toBe(expected);
   sessionStorage.clear();
+});
+
+it("locks all draft controls when the session has no eligible version", async () => {
+  nav.set("new=1&project=" + FIXTURE_IDS.projectId);
+  const allowed = vi.spyOn(tabDrafts, "allowedScopes").mockReturnValue(new Map());
+  const controller = new WorkspaceV2Controller({
+    api: new FixtureWebApiV2Client(), organizationId: fixtures.responses.orgs().items[0].organization.id,
+  });
+  sessionStorage.clear();
+  try {
+    render(<ComposerDrafts session="test"><CabinetWorkspaceControllerProvider controller={controller}>
+      <ToastProvider><WorkspaceScreen imagesEnabled selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+    </CabinetWorkspaceControllerProvider></ComposerDrafts>);
+    await waitFor(() => expect(projectSelect().value).toBe(FIXTURE_IDS.projectId));
+    expect(composer().readOnly).toBe(true);
+    const image = screen.getByRole("checkbox", { name: "Создать изображение" }) as HTMLInputElement;
+    const intro = document.querySelector<HTMLButtonElement>("button.introCard")!;
+    const context = document.querySelector<HTMLButtonElement>("button.scenarioItem")!;
+    fireEvent.click(image);
+    fireEvent.click(intro);
+    fireEvent.click(context);
+    expect.soft(image.disabled).toBe(true);
+    expect.soft(intro.disabled).toBe(true);
+    expect.soft(context.disabled).toBe(true);
+    expect(composer().value).toBe("");
+    expect(sessionStorage.length).toBe(0);
+  } finally {
+    allowed.mockRestore();
+    controller.dispose();
+  }
 });
