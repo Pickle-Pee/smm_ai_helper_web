@@ -44,7 +44,7 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
   const show = phase !== "idle" || !!execution || !!refusal;
   if (!show) return null;
   if (phase === "settled" && execution && (execution.status === "completed" || execution.status === "completed_with_limitations") && !refusal) {
-    return <div role="status" aria-live="polite" className="sr-only">{execution.label}</div>;
+    return <div role="status" aria-live="polite" className={fixture ? "sr-only" : styles.statusText}>{execution.label}</div>;
   }
 
   let label = execution?.label ?? "";
@@ -109,7 +109,7 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
         )}
         {waiting && polling && !stoppedWaiting && (
           <Button size="sm" variant="ghost" icon={CirclePause} onClick={actions.onStopWaiting}>
-            Перестать ждать
+            {fixture ? "Перестать ждать" : "Приостановить проверку"}
           </Button>
         )}
         {waiting && stoppedWaiting && (

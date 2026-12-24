@@ -26,6 +26,24 @@ describe("Workspace capacity and provider outcomes", () => {
     expect(view).toMatchObject({ canCancelPending: false, canResubmitSameKey: false, offersNewRequest: false });
   });
 
+  it("distinguishes an accepted queue, cancellation and a spending limit", () => {
+    const job = fixtures.responses.messageWorkflowStarted();
+    job.state = job.user_message.state = "queued";
+    expect(presentExecution(job)).toMatchObject({
+      label: "Запрос принят в очередь", canCancelPending: true, canResubmitSameKey: false, offersNewRequest: false,
+    });
+    job.user_message.author.is_self = false;
+    expect(presentExecution(job).canCancelPending).toBe(false);
+    job.state = job.user_message.state = "expired";
+    job.user_message.state_reason = "cancelled";
+    expect(presentExecution(job).label).toBe("Запрос отменён");
+    job.state = job.user_message.state = "failed";
+    job.user_message.state_reason = "provider_budget_exhausted";
+    expect(presentExecution(job).label).toBe("Достигнут лимит расходов");
+    job.user_message.state_reason = "context_changed";
+    expect(presentExecution(job).description).toMatch(/Контекст изменился/);
+  });
+
   it("only offers pre-claim cancellation for an author's Web text input", () => {
     const receipt = fixtures.responses.messagePendingResubmit();
     receipt.user_message.state_reason = "provider_busy";

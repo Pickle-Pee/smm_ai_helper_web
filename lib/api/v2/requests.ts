@@ -10,7 +10,7 @@ import type { BusinessContext, MessageResult, RequestKey, SubmitMessageRequest, 
  * Guarantees (each covered by `requests.test.ts`):
  * 1. A new request gets a fresh `w-<uuidv7>` key and its payload is frozen and stored BEFORE the POST.
  * 2. One local submission per thread at a time (double click / second call is refused locally), and no new
- *    request while the server reports one `pending`/`running` in the thread.
+ *    request while the server reports one `pending`/`queued`/`running` in the thread.
  * 3. A lost/unknown outcome (network, timeout, edge 502/504, `503`) is recovered with a read-only
  *    `getRequestByKey`. The POST is NEVER repeated automatically.
  * 4. `404` on recovery is "no visible record", NOT proof the model did not run: no resend.
@@ -33,7 +33,7 @@ import type { BusinessContext, MessageResult, RequestKey, SubmitMessageRequest, 
 /**
  * - `sending`     stored before the POST; the outcome is not known yet.
  * - `unresolved`  the POST outcome is unknown and recovery did not establish a state (`404`, `503`, network…).
- * - `accepted`    the server reported `pending` / `running` for this key; follow it by reading.
+ * - `accepted`    the server reported `pending` / `queued` / `running` for this key; follow it by reading.
  * - `rejected`    the server rejected this attempt before admission (`409`, `403`, `422`, `429`, `401`…).
  * - `superseded`  the user explicitly started a new request; kept for diagnostics and later recovery reads.
  */
@@ -388,7 +388,7 @@ export class RequestCoordinator {
     return this.guarded(threadId, async () => {
       await this.refreshForAdmission();
       const last = this.lastState.get(threadId);
-      if (last && (last.state === "pending" || last.state === "running") && !last.running_overdue) {
+      if (last && (last.state === "pending" || last.state === "queued" || last.state === "running") && !last.running_overdue) {
         throw new LocalSubmitGuardError("request_in_flight");
       }
       const requestKey = createRequestKey(this.keySource);
@@ -432,7 +432,12 @@ export class RequestCoordinator {
    */
   async followInFlight(thread: Thread, signal?: AbortSignal): Promise<MessageResult | null> {
     if (!thread.in_flight) return null;
-    const result = await this.api.getMessage(thread.in_flight.message_id, { signal });
+    const flight = thread.in_flight;
+    const result = await this.api.getMessage(flight.message_id, { signal });
+    if (result.thread_id !== thread.id || result.project_id !== thread.project_id ||
+        result.user_message.request_key !== flight.request_key || result.user_message.revision !== flight.revision) {
+      throw new WebApiError({ kind: "invalid_response", operation: "getMessage", status: 200, code: null });
+    }
     this.observe(result);
     return result;
   }
@@ -481,9 +486,10 @@ export class RequestCoordinator {
    * Polls `getMessage` while the server says `poll`. Read-only. Re-reads after `503` (honouring `Retry-After`).
    * After the read limit the caller can start a new poll of the same ID. The last observed state stays intact.
    */
-  async poll(messageId: string, options: { capacityWait?: boolean; signal?: AbortSignal; onUpdate?: (result: MessageResult) => void } = {}): Promise<MessageResult> {
+  async poll(messageId: string, options: { capacityWait?: boolean; initialDelayMs?: number; signal?: AbortSignal; onUpdate?: (result: MessageResult) => void } = {}): Promise<MessageResult> {
     const { signal, onUpdate } = options;
-    if (options.capacityWait) await this.sleep(2000, signal);
+    const initialDelay = options.capacityWait ? 2000 : options.initialDelayMs;
+    if (initialDelay) await this.sleep(initialDelay, signal);
     for (let reads = 1; reads <= MAX_STATUS_READS; reads++) {
       let result: MessageResult | null = null;
       let delay = this.defaultRetryAfterMs;
@@ -521,7 +527,7 @@ export class RequestCoordinator {
    */
   private assertCanStart(threadId: string, exceptKey?: RequestKey) {
     const last = this.lastState.get(threadId);
-    if (last && (last.state === "pending" || last.state === "running") && last.user_message.request_key !== exceptKey) {
+    if (last && (last.state === "pending" || last.state === "queued" || last.state === "running") && last.user_message.request_key !== exceptKey) {
       throw new LocalSubmitGuardError("request_in_flight");
     }
     // `ambiguous` / `expired`: the server says only an explicit, warned new request may follow (README §10 item 6).
@@ -664,14 +670,16 @@ export class RequestCoordinator {
   async cancelPending(previous: MessageResult, cancel: (messageId: string) => Promise<MessageResult>) {
     return this.guarded(previous.thread_id, async () => {
       const user = previous.user_message;
-      if (previous.state !== "pending" || previous.next_action !== "resubmit_same_key" ||
+      const queued = previous.state === "queued" && previous.next_action === "poll";
+      const pending = previous.state === "pending" && previous.next_action === "resubmit_same_key";
+      if ((!queued && !pending) ||
           !user.author.is_self || !user.is_latest_revision || !user.input || user.input.image || user.source_channel === "telegram") {
         throw new RecoveryNotPermittedError("Cancellation not permitted");
       }
       const result = await cancel(user.id);
       if (result.thread_id !== previous.thread_id || result.user_message.request_key !== user.request_key ||
           result.user_message.revision !== user.revision || result.user_message.id !== user.id ||
-          result.state !== "expired" || result.user_message.state_reason !== "never_admitted") {
+          result.state !== "expired" || result.user_message.state_reason !== (queued ? "cancelled" : "never_admitted")) {
         throw new RecoveryNotPermittedError("Cancellation not confirmed");
       }
       this.observe(result);
@@ -699,7 +707,12 @@ export class RequestCoordinator {
  * `user_message.seq`): e.g. a slow recovery read of a superseded key arriving after a new request started.
  */
 export function isLateReply(current: MessageResult | undefined, next: MessageResult): boolean {
-  return !!current && current.thread_id === next.thread_id && next.user_message.seq < current.user_message.seq;
+  if (!current || current.thread_id !== next.thread_id) return false;
+  if (next.user_message.seq !== current.user_message.seq) return next.user_message.seq < current.user_message.seq;
+  if (current.user_message.id !== next.user_message.id) return false;
+  // A concurrent read started before cancellation or a worker claim can arrive last.
+  if (DURABLE_STATES.has(current.state)) return !DURABLE_STATES.has(next.state);
+  return current.state === "running" && next.state === "queued";
 }
 
 function toWebApiError(error: unknown): WebApiError {

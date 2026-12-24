@@ -41,8 +41,7 @@ import type {
  * - identity is the HttpOnly session cookie set by the server; the client never reads or writes cookies;
  * - `X-CSRF-Token` (kept in memory only) on every unsafe method once a session exists;
  * - no `Authorization`, bot token or `X-Telegram-User-ID` header can ever be sent;
- * - `submitMessage` is never retried, except the single same-request repeat after `403 csrf_failed`, which the
- *   contract marks as rejected before anything was stored or admitted.
+ * - `submitMessage` and cancellation require explicit user action, even after a CSRF rejection.
  */
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
@@ -441,7 +440,7 @@ export class WebApiV2Client implements WebApiV2 {
 
   async createThread(projectId: string, body: ThreadCreate, options?: CallOptions & { idempotencyKey?: string }): Promise<Thread> {
     const headers = options?.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : undefined;
-    return (await this.call<Thread>("createThread", { path: { project_id: projectId }, body, headers, signal: options?.signal })).data;
+    return (await this.call<Thread>("createThread", { csrfRetry: false, path: { project_id: projectId }, body, headers, signal: options?.signal })).data;
   }
 
   async getThread(threadId: string, options?: CallOptions): Promise<Thread> {
@@ -510,6 +509,7 @@ export class WebApiV2Client implements WebApiV2 {
     const { status, data } = await this.call<MessageResult>("submitMessage", {
       path: { thread_id: threadId },
       body,
+      csrfRetry: false,
       signal: options?.signal,
       timeoutMs: this.submitTimeoutMs,
     });
@@ -545,7 +545,7 @@ export class WebApiV2Client implements WebApiV2 {
       path: { message_id: messageId }, csrfRetry: false,
     });
     if (status !== 200 || data.user_message?.id !== messageId || data.state !== "expired" ||
-        data.user_message.state_reason !== "never_admitted" || !matchesMessage(data)) {
+        (data.user_message.state_reason !== "never_admitted" && data.user_message.state_reason !== "cancelled") || !matchesMessage(data)) {
       throw new WebApiError({ kind: "invalid_response", operation: "cancelPendingMessage", status, code: null });
     }
     return data;
@@ -650,11 +650,11 @@ export class WebApiV2Client implements WebApiV2 {
         error instanceof WebApiError &&
         error.code === "csrf_failed" &&
         op.unsafe &&
-        spec.csrfRetry !== false &&
         !preAuth
       ) {
-        // Rejected before anything was stored or admitted: fetch a fresh token and repeat ONCE.
-        this.csrfToken = null;
+        if (headers["X-CSRF-Token"] === this.csrfToken) this.csrfToken = null;
+        if (spec.csrfRetry === false) throw error;
+        // Only operations that permit replay refresh and retry immediately.
         const token = await this.ensureCsrfToken(spec.signal);
         return this.send<T>(operation, { ...spec, csrfRetry: false }, { ...headers, "X-CSRF-Token": token });
       }
@@ -793,7 +793,11 @@ function matchesMessage(result: MessageResult): boolean {
   const user = result.user_message;
   const reply = result.assistant_message;
   return !!user && user.thread_id === result.thread_id && user.state === result.state &&
-    ["pending", "running", "needs_input", "completed", "completed_with_limitations", "blocked", "failed", "ambiguous", "expired", "unsupported"].includes(result.state) &&
+    (result.state !== "queued" || (user.state_reason === null && reply === null &&
+      ((result.next_action === "poll" && result.poll_after_ms !== null && Number.isInteger(result.poll_after_ms) &&
+        result.poll_after_ms >= 500 && result.poll_after_ms <= 60000) ||
+        (result.next_action === "none" && result.poll_after_ms === null)))) &&
+    ["pending", "queued", "running", "needs_input", "completed", "completed_with_limitations", "blocked", "failed", "ambiguous", "expired", "unsupported"].includes(result.state) &&
     (reply === null || !!reply && reply.thread_id === result.thread_id && reply.reply_to === user.id &&
       reply.request_key === user.request_key && reply.revision === user.revision);
 }

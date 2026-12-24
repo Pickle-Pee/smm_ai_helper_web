@@ -434,21 +434,24 @@ export class WorkspaceV2Controller {
       const latestUser = [...page.items].reverse().find((m) => m.role === "user");
       // The active submission/poll owns its state, including the pending Retry-After window.
       if (this.polls.has(threadId) || this.coordinator.isSubmitting(threadId)) return;
+      // A reopened thread may have no local fence (e.g. after login). Wait for its receipt.
+      this.setRequest(threadId, { phase: "checking" });
       const report = await this.coordinator.reconcileThread(thread, { latestMessageId: latestUser?.id ?? null, signal });
       if (signal.aborted) return;
       for (const outcome of report.recovered) this.applyOutcome(threadId, outcome);
       if (report.latest) this.applyResult(threadId, report.latest, { fromReconcile: true });
-      else this.setRequest(threadId, {});
+      else if (!report.recovered.length) this.setRequest(threadId, { phase: "idle" });
       // Local records could not be re-read: the thread stays blocked for new requests until a re-check succeeds.
       if (report.storeUnavailable) this.setRequest(threadId, { refusal: STORE_READ_REFUSAL });
-      if (report.fenced.length && !report.latest && !this.coordinator.isSubmitting(threadId)) {
+      if (!report.latest && !this.coordinator.isSubmitting(threadId) &&
+          (report.fenced.length || ((thread.in_flight || latestUser) && !report.recovered.some(r => r.kind === "state")))) {
         this.setRequest(threadId, { phase: "unknown", unknown: this.state.details[threadId]?.request.unknown ?? { reason: "status_unavailable", text: UNKNOWN_TEXT.status_unavailable } });
       }
     } catch (error) {
       if (signal.aborted) return;
       const err = toWebApiError(error);
-      if (err?.status === 404 && err.code === "not_found") this.setDetail(threadId, () => ({ status: "not_found", messages: [] }));
-      else this.setDetail(threadId, () => ({ status: "error" }));
+      if (this.accessLost(threadId, err)) return;
+      this.setDetail(threadId, () => ({ status: "error" }));
     } finally {
       if (this.loads.get(threadId) === ctrl) this.loads.delete(threadId);
     }
@@ -483,6 +486,19 @@ export class WorkspaceV2Controller {
     } finally {
       if (this.olderLoads.get(threadId) === ctrl) this.olderLoads.delete(threadId);
     }
+  }
+
+  private accessLost(threadId: string, err: WebApiError | null) {
+    if (err?.status !== 401 && err?.status !== 403 && err?.status !== 404) return false;
+    this.stopPolling(threadId);
+    this.stopOlderLoad(threadId);
+    this.loads.get(threadId)?.abort();
+    this.latest.delete(threadId);
+    this.refusedDrafts.delete(threadId);
+    this.threadDtos.delete(threadId);
+    this.setDetail(threadId, () => ({ status: "not_found", messages: [], request: EMPTY_REQUEST, previousBeforeSeq: null }));
+    this.set(s => ({ threads: s.threads.filter(t => t.id !== threadId) }));
+    return true;
   }
 
   private stopOlderLoad(threadId: string) {
@@ -640,7 +656,7 @@ export class WorkspaceV2Controller {
     const projectId = this.threadDtos.get(threadId)?.project_id;
     if (!this.canSubmitInProject(projectId) || !projectId) return null;
     let target = threadId;
-    if (latest && (latest.state === "running" || latest.state === "pending")) {
+    if (latest && (latest.state === "running" || latest.state === "queued" || latest.state === "pending")) {
       const created = await this.api.createThread(projectId, { kind: "copilot", title: titleFromText(message) }, { idempotencyKey: this.newId() });
       this.upsertSummary(created);
       const previousTitle = this.state.threads.find((t) => t.id === threadId)?.title ?? "";
@@ -677,7 +693,11 @@ export class WorkspaceV2Controller {
             reason: "status_unavailable", text: "Не удалось проверить статус. Повторной отправки не было.",
           } });
         }
-      } else this.setRequest(threadId, { phase: "idle" });
+      } else if (this.openThreadId === threadId) {
+        // A fresh browser may have only the server history, with no local record.
+        await this.openThread(threadId);
+        if (this.state.details[threadId]?.request.phase === "checking") this.setRequest(threadId, { phase: "idle" });
+      }
     }
   }
 
@@ -697,6 +717,7 @@ export class WorkspaceV2Controller {
       this.applyResult(threadId, result);
     } catch (error) {
       const err = toWebApiError(error);
+      if (this.accessLost(threadId, err)) return;
       this.setRequest(threadId, { error: err ? errorView(err) : null, stoppedWaiting: true });
     }
   }
@@ -737,7 +758,7 @@ export class WorkspaceV2Controller {
     if (!this.coordinator.isStoreTrusted()) return false;
     if (this.coordinator.isSubmitting(threadId) || this.coordinator.unresolvedRequests(threadId).length) return false;
     const status = detail?.request.execution?.status;
-    return !(status === "pending" || status === "running" || status === "running_overdue" || status === "ambiguous" || status === "expired");
+    return !(detail?.request.phase === "unknown" || status === "queued" || status === "pending" || status === "running" || status === "running_overdue" || status === "ambiguous" || status === "expired");
   }
 
   /* ---------------- internals ---------------- */
@@ -804,11 +825,12 @@ export class WorkspaceV2Controller {
     }
     this.latest.set(threadId, result);
     const execution = presentExecution(result);
-    const waiting = result.state === "pending" || result.state === "running";
+    const waiting = result.state === "queued" || result.state === "pending" || result.state === "running";
     const fenced = this.coordinator.unresolvedRequests(threadId).filter((r) => r.requestKey !== result.user_message.request_key);
     this.setRequest(threadId, {
       phase: waiting ? "waiting" : fenced.length ? "unknown" : "settled",
       execution,
+      ...(waiting && result.next_action === "none" ? { stoppedWaiting: true } : {}),
       ...(fenced.length ? {} : { unknown: null }),
       ...(options.fromReconcile ? {} : { error: null }),
     });
@@ -819,7 +841,7 @@ export class WorkspaceV2Controller {
         // Never move a thread back in time (fixture timestamps are canned).
         updated_at: [dto.updated_at, result.assistant_message?.created_at ?? result.user_message.created_at].sort().at(-1)!,
         in_flight: waiting
-          ? { message_id: result.user_message.id, request_key: result.user_message.request_key, revision: result.user_message.revision, state: result.state as "pending" | "running", started_at: result.user_message.created_at }
+          ? { message_id: result.user_message.id, request_key: result.user_message.request_key, revision: result.user_message.revision, state: result.state as "pending" | "queued" | "running", started_at: result.user_message.created_at }
           : null,
       });
     }
@@ -849,6 +871,7 @@ export class WorkspaceV2Controller {
       const final = await this.coordinator.poll(messageId, {
         signal: ctrl.signal,
         capacityWait: waitingForCapacity(this.latest.get(threadId)!),
+        initialDelayMs: this.latest.get(threadId)?.poll_after_ms ?? undefined,
         onUpdate: (r) => {
           if (!ctrl.signal.aborted && r.next_action !== "poll" && !waitingForCapacity(r)) return; // final state applied below
           if (!ctrl.signal.aborted) this.applyResultWithoutPolling(threadId, r);
@@ -867,6 +890,7 @@ export class WorkspaceV2Controller {
       }
       this.setRequest(threadId, { polling: false, stoppedWaiting: true });
       const err = toWebApiError(error);
+      if (this.accessLost(threadId, err)) return;
       if (!ctrl.signal.aborted && err && err.kind !== "aborted") this.setRequest(threadId, { error: errorView(err) });
     }
   }

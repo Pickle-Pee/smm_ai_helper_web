@@ -144,7 +144,7 @@ export interface ThreadSummaryView {
   createdAt: string;
   updatedAt: string;
   canSubmit: boolean;
-  inFlight: { state: "pending" | "running"; messageId: string } | null;
+  inFlight: { state: "pending" | "queued" | "running"; messageId: string } | null;
   canRename: boolean;
   canRemove: boolean;
 }
@@ -728,6 +728,7 @@ const NEW_REQUEST_WARNING =
   "Новый запрос получит новый ключ. Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах).";
 
 const STATE_TEXT: Record<ExecutionStatus, { label: string; description: string; tone: ExecutionView["tone"] }> = {
+  queued: { label: "Запрос принят в очередь", description: "Выполнение начнётся автоматически. Можно закрыть вкладку и вернуться в этот диалог позже.", tone: "info" },
   pending: { label: "Сохранён, не отправлен", description: "Запрос сохранён, выполнение не начиналось.", tone: "neutral" },
   running: { label: "Выполняется", description: "Ожидаем результат. Статус обновляется автоматически.", tone: "info" },
   running_overdue: {
@@ -750,6 +751,7 @@ const STATE_TEXT: Record<ExecutionStatus, { label: string; description: string; 
 };
 
 const EXPIRED_REASON: Record<string, string> = {
+  cancelled: "Запрос отменён до начала выполнения.",
   receipt_expired: "Результат не успел сохраниться до истечения срока хранения. Повторной генерации не будет.",
   recovery_window_elapsed:
     "Безопасное окно восстановления истекло. Это не доказывает, что запрос не выполнялся, поэтому повторной отправки не будет.",
@@ -762,9 +764,15 @@ export function presentExecution(result: MessageResult): ExecutionView {
   const reason = result.user_message.state_reason;
   let description = text.description;
   if (status === "expired" && reason) description = EXPIRED_REASON[reason] ?? description;
-  const pendingAuthor = status === "pending" && result.next_action === "resubmit_same_key" &&
+  const webAuthor =
     result.user_message.author.is_self && result.user_message.is_latest_revision &&
     result.user_message.input !== null && result.user_message.source_channel !== "telegram";
+  const pendingAuthor = webAuthor && status === "pending" && result.next_action === "resubmit_same_key";
+  const queuedAuthor = webAuthor && status === "queued" && result.next_action === "poll";
+  let label = text.label;
+  if (status === "expired" && reason === "cancelled") label = "Запрос отменён";
+  if (status === "failed" && reason === "provider_budget_exhausted") label = "Достигнут лимит расходов";
+  if (status === "failed" && reason === "provider_refused") label = "Запрос отклонён";
   const busy = status === "pending" && reason === "provider_busy";
   if (busy) {
     description = "Сервис занят. Запрос сохранён, но ещё не запущен. После освобождения места понадобится ваше подтверждение.";
@@ -772,6 +780,7 @@ export function presentExecution(result: MessageResult): ExecutionView {
     description = "Сервер подтвердил, что выполнение не начиналось. Можно отправить тот же запрос повторно — с тем же ключом.";
   }
   if (status === "failed") {
+    if (reason === "context_changed") description = "Контекст изменился. Проверьте проект и исходные данные.";
     if (reason === "provider_budget_exhausted") description = "Лимит исчерпан. Дальнейшее выполнение остановлено.";
     if (reason === "provider_busy") description = "Время ожидания свободного места истекло. Автоматического повтора не будет.";
     if (reason === "provider_paused") description = "Выполнение AI-запросов приостановлено.";
@@ -786,7 +795,7 @@ export function presentExecution(result: MessageResult): ExecutionView {
   const offersNewRequest = result.next_action === "start_new_request" || status === "running_overdue";
   return {
     status,
-    label: busy ? "Ожидает запуска" : status === "expired" && reason === "never_admitted" ? "Запрос не запущен" : text.label,
+    label: busy ? "Ожидает запуска" : status === "expired" && reason === "never_admitted" ? "Запрос не запущен" : label,
     description,
     tone: text.tone,
     requestKey: result.user_message.request_key,
@@ -795,7 +804,7 @@ export function presentExecution(result: MessageResult): ExecutionView {
     pollAfterMs: result.poll_after_ms ?? null,
     canAnswerClarification: result.next_action === "answer_clarification",
     canResubmitSameKey: pendingAuthor && !busy,
-    canCancelPending: pendingAuthor && !result.user_message.input?.image,
+    canCancelPending: (queuedAuthor || pendingAuthor) && !result.user_message.input?.image,
     offersNewRequest,
     newRequestWarning: offersNewRequest ? NEW_REQUEST_WARNING : null,
     waitingForAuthor: result.next_action === "wait_for_author",

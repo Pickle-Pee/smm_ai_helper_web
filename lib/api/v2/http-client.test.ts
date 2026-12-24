@@ -225,7 +225,7 @@ describe("WebApiV2Client — CSRF", () => {
     expect(calls[1].headers["x-csrf-token"]).toBe(session.csrf_token);
   });
 
-  it("after 403 csrf_failed refreshes the token and repeats the identical request exactly once", async () => {
+  it("after csrf_failed only an explicit second submission fetches a fresh token", async () => {
     const { fetch, calls } = fakeFetch(
       csrf,
       () => json(403, fixtures.errors.csrfFailed()),
@@ -234,6 +234,8 @@ describe("WebApiV2Client — CSRF", () => {
     );
     const client = new WebApiV2Client({ fetch });
     const body = fixtures.requests.calculation();
+    await expect(client.submitMessage(THREAD, body)).rejects.toMatchObject({ code: "csrf_failed" });
+    expect(calls.map(c => c.init.method)).toEqual(["GET", "POST"]);
     const res = await client.submitMessage(fixtures.responses.messageDirect().thread_id, body);
     expect(res.httpStatus).toBe(200);
     const posts = calls.filter((c) => c.init.method === "POST");
@@ -242,11 +244,11 @@ describe("WebApiV2Client — CSRF", () => {
     expect(posts[1].headers["x-csrf-token"]).toBe("B".repeat(43));
   });
 
-  it("does not loop on a second csrf_failed", async () => {
+  it("does not replay a rejected Workspace submission", async () => {
     const { fetch, calls } = fakeFetch(csrf, () => json(403, fixtures.errors.csrfFailed()), csrf, () => json(403, fixtures.errors.csrfFailed()));
     const client = new WebApiV2Client({ fetch });
     await expect(client.submitMessage(THREAD, fixtures.requests.calculation())).rejects.toMatchObject({ code: "csrf_failed", status: 403 });
-    expect(calls.filter((c) => c.init.method === "POST")).toHaveLength(2);
+    expect(calls.filter((c) => c.init.method === "POST")).toHaveLength(1);
   });
 
   it("logout clears the in-memory token; logout without a session sends no token", async () => {
@@ -401,6 +403,21 @@ describe("WebApiV2Client — typed errors", () => {
     await expect(api.submitMessage(THREAD, fixtures.requests.strategy())).rejects.toMatchObject({ outcomeUnknown: true });
     await expect(api.getRequestByKey(saved.thread_id, fixtures.requests.calculation().request_key)).rejects.toMatchObject({ kind: "invalid_response" });
     await expect(api.getMessage(saved.user_message.id)).rejects.toMatchObject({ kind: "invalid_response" });
+  });
+
+  it("rejects a queued envelope that encourages replay or omits its poll interval", async () => {
+    const job = fixtures.responses.messageWorkflowStarted();
+    job.state = job.user_message.state = "queued";
+    const { fetch } = fakeFetch(
+      () => json(200, { ...job, next_action: "resubmit_same_key" }),
+      () => json(200, { ...job, poll_after_ms: null }),
+      () => json(200, job),
+    );
+    const api = new WebApiV2Client({ fetch });
+    const read = () => api.getMessage(job.user_message.id);
+    await expect(read()).rejects.toMatchObject({ kind: "invalid_response" });
+    await expect(read()).rejects.toMatchObject({ kind: "invalid_response" });
+    await expect(read()).resolves.toEqual(job);
   });
 
   it("maps 200 and 202 of submitMessage", async () => {
