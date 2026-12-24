@@ -535,6 +535,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
                     onCheckStatus: () => void controller.checkStatus(summary.id),
                     onStopWaiting: () => controller.stopWaiting(summary.id),
                     onResumeWaiting: () => void controller.resumeWaiting(summary.id),
+                    onCancelPending: () => void controller.cancelPending(summary.id),
                     onResubmitSameKey: () => void controller.resubmitSameKey(summary.id),
                     onStartNew: () => setStartNewOpen(true),
                   }}
@@ -659,6 +660,7 @@ function composerBlockReason(input: {
   if (status === "pending") return "Запрос сохранён. Проверьте его статус перед новой отправкой.";
   if (status === "running" || status === "running_overdue") return "В этом диалоге выполняется запрос. Дождитесь результата.";
   if (phase === "unknown" || status === "ambiguous") return "Исход запроса не подтверждён. Проверьте статус выше.";
+  if (status === "expired" && execution?.nextAction === "none") return "Повтор недоступен. Если нужен результат, обратитесь в поддержку.";
   if (phase === "settled" && status !== "expired") return SUBMISSION_UNAVAILABLE;
   return "Исход предыдущего запроса не подтверждён. Проверьте статус или явно начните новый запрос выше.";
 }

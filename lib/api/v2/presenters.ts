@@ -716,6 +716,7 @@ export interface ExecutionView {
   canAnswerClarification: boolean;
   /** Only when the SERVER returned `resubmit_same_key`. */
   canResubmitSameKey: boolean;
+  canCancelPending: boolean;
   /** Explicit, warned "start a new request" (new key) may be offered. */
   offersNewRequest: boolean;
   newRequestWarning: string | null;
@@ -761,14 +762,31 @@ export function presentExecution(result: MessageResult): ExecutionView {
   const reason = result.user_message.state_reason;
   let description = text.description;
   if (status === "expired" && reason) description = EXPIRED_REASON[reason] ?? description;
-  if (status === "pending" && result.next_action === "resubmit_same_key") {
+  const pendingAuthor = status === "pending" && result.next_action === "resubmit_same_key" &&
+    result.user_message.author.is_self && result.user_message.is_latest_revision &&
+    result.user_message.input !== null && result.user_message.source_channel !== "telegram";
+  const busy = status === "pending" && reason === "provider_busy";
+  if (busy) {
+    description = "Сервис занят. Запрос сохранён, но ещё не запущен. После освобождения места понадобится ваше подтверждение.";
+  } else if (pendingAuthor) {
     description = "Сервер подтвердил, что выполнение не начиналось. Можно отправить тот же запрос повторно — с тем же ключом.";
+  }
+  if (status === "failed") {
+    if (reason === "provider_budget_exhausted") description = "Лимит исчерпан. Дальнейшее выполнение остановлено.";
+    if (reason === "provider_busy") description = "Время ожидания свободного места истекло. Автоматического повтора не будет.";
+    if (reason === "provider_paused") description = "Выполнение AI-запросов приостановлено.";
+    if (reason === "provider_refused") description = "Сервис отклонил запрос. Автоматического повтора не будет.";
+  }
+  if (status === "ambiguous") {
+    description = reason === "provider_journal_unavailable"
+      ? "Сейчас нельзя проверить расход. Не отправляйте запрос повторно. Нужна сверка с поддержкой."
+      : "Результат и расход не подтверждены. Проверьте статус или обратитесь в поддержку. Повторной отправки не будет.";
   }
   if (result.next_action === "wait_for_author") description = `${description} Продолжить запрос может только его автор.`;
   const offersNewRequest = result.next_action === "start_new_request" || status === "running_overdue";
   return {
     status,
-    label: text.label,
+    label: busy ? "Ожидает запуска" : status === "expired" && reason === "never_admitted" ? "Запрос не запущен" : text.label,
     description,
     tone: text.tone,
     requestKey: result.user_message.request_key,
@@ -776,7 +794,8 @@ export function presentExecution(result: MessageResult): ExecutionView {
     nextAction: result.next_action,
     pollAfterMs: result.poll_after_ms ?? null,
     canAnswerClarification: result.next_action === "answer_clarification",
-    canResubmitSameKey: result.next_action === "resubmit_same_key",
+    canResubmitSameKey: pendingAuthor && !busy,
+    canCancelPending: pendingAuthor && !result.user_message.input?.image,
     offersNewRequest,
     newRequestWarning: offersNewRequest ? NEW_REQUEST_WARNING : null,
     waitingForAuthor: result.next_action === "wait_for_author",

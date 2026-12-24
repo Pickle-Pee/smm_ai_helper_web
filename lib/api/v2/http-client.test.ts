@@ -377,6 +377,22 @@ describe("WebApiV2Client — typed errors", () => {
     }
   });
 
+  it("only accepts a matching never-admitted receipt for bodyless cancellation", async () => {
+    const pending = fixtures.responses.messagePendingResubmit();
+    const cancelled = { ...pending, state: "expired", next_action: "start_new_request",
+      user_message: { ...pending.user_message, state: "expired", state_reason: "never_admitted" } };
+    const { fetch, calls } = fakeFetch(csrf, () => json(200, cancelled), () => json(200, pending));
+    const api = new WebApiV2Client({ fetch });
+    const id = pending.user_message.id;
+    expect(await api.cancelPendingMessage(id)).toEqual(cancelled);
+    expect(calls[1].url).toBe("/api/v2/messages/" + id + "/cancel");
+    expect(calls[1].init.method).toBe("POST");
+    expect(calls[1].init.body).toBeUndefined();
+    expect(calls[1].headers["x-csrf-token"]).toBeTruthy();
+    await expect(api.cancelPendingMessage(id)).rejects.toMatchObject({ kind: "invalid_response" });
+    expect(calls).toHaveLength(3);
+  });
+
   it("does not settle a request using a different thread, key or reply", async () => {
     const saved = fixtures.responses.messageStrategyCompleted();
     const wrongReply = { ...saved, assistant_message: { ...saved.assistant_message, reply_to: THREAD } };

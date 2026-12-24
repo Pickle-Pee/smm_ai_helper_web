@@ -534,8 +534,19 @@ export class WebApiV2Client implements WebApiV2 {
 
   async getMessage(messageId: string, options?: CallOptions): Promise<MessageResult> {
     const { data, status } = await this.call<MessageResult>("getMessage", { path: { message_id: messageId }, signal: options?.signal });
-    if (data.user_message?.id !== messageId || !matchesMessage(data)) {
+    if ((data.user_message?.id !== messageId && data.assistant_message?.id !== messageId) || !matchesMessage(data)) {
       throw new WebApiError({ kind: "invalid_response", operation: "getMessage", status, code: null });
+    }
+    return data;
+  }
+
+  async cancelPendingMessage(messageId: string): Promise<MessageResult> {
+    const { data, status } = await this.call<MessageResult>("cancelPendingMessage", {
+      path: { message_id: messageId }, csrfRetry: false,
+    });
+    if (status !== 200 || data.user_message?.id !== messageId || data.state !== "expired" ||
+        data.user_message.state_reason !== "never_admitted" || !matchesMessage(data)) {
+      throw new WebApiError({ kind: "invalid_response", operation: "cancelPendingMessage", status, code: null });
     }
     return data;
   }

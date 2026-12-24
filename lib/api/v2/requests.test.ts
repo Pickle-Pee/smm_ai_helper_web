@@ -146,6 +146,24 @@ describe("NEEDS_INPUT and revisions", () => {
 });
 
 describe("unknown outcomes never trigger a second AI call", () => {
+  it("waits for capacity with GET only and preserves the exact payload on explicit resume", async () => {
+    const sleep = vi.fn(noSleep);
+    const { api, coordinator, submit } = setup({}, sleep);
+    const receipt = fixtures.responses.messagePendingResubmit();
+    const busy = structuredClone(receipt);
+    busy.user_message.state_reason = "provider_busy";
+    const get = vi.spyOn(api, "getMessage").mockResolvedValueOnce(busy).mockResolvedValueOnce(receipt);
+    await expect(coordinator.resubmitSameKey(busy)).rejects.toBeInstanceOf(RecoveryNotPermittedError);
+    const ready = await coordinator.poll(busy.user_message.id, { capacityWait: true });
+    expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([2000, 2000]);
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(submit).not.toHaveBeenCalled();
+    submit.mockResolvedValueOnce({ httpStatus: 202, result: busy });
+    await coordinator.resubmitSameKey(ready);
+    expect(submit).toHaveBeenCalledExactlyOnceWith(receipt.thread_id, { ...receipt.user_message.input,
+      request_key: receipt.user_message.request_key, revision: receipt.user_message.revision });
+  });
+
   it("an unrecognized gateway timeout fences the original key even when recovery finds no record", async () => {
     const { api, coordinator, submit, recover } = setup();
     const thread = await newThread(api);

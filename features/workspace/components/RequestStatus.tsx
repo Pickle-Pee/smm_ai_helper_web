@@ -30,6 +30,7 @@ export interface RequestStatusActions {
   onStopWaiting: () => void;
   onResumeWaiting: () => void;
   onResubmitSameKey: () => void;
+  onCancelPending: () => void;
   /** Opens the explicit "start a new request" confirmation. */
   onStartNew: () => void;
 }
@@ -78,7 +79,7 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
   const waiting = phase === "waiting";
   const canSend = canAct && phase !== "submitting" && phase !== "checking" && (fixture || phase !== "unknown");
   const reconcileOnly = !fixture && execution?.status === "ambiguous";
-  const offersNew = canSend && !reconcileOnly && (execution?.offersNewRequest || phase === "unknown");
+  const offersNew = canSend && !reconcileOnly && (fixture || (phase === "settled" && execution?.nextAction === "start_new_request")) && (execution?.offersNewRequest || phase === "unknown");
 
   return (
     <section className={cx(styles.status, warning && styles.statusWarning)} aria-label="Состояние запроса" data-phase={phase} data-state={execution?.status ?? ""}>
@@ -116,7 +117,14 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
             Проверить статус
           </Button>
         )}
-        {canSend && execution?.canResubmitSameKey && (
+        {!fixture && canSend && waiting && execution?.canCancelPending && (
+          <Button size="sm" variant="ghost" onClick={() => {
+            if (window.confirm("Отменить запрос до начала выполнения?")) actions.onCancelPending();
+          }}>
+            Отменить запрос
+          </Button>
+        )}
+        {canSend && waiting && execution?.canResubmitSameKey && (
           <Button size="sm" variant="primary" icon={SendHorizontal} onClick={actions.onResubmitSameKey}>
             Отправить тот же запрос
           </Button>

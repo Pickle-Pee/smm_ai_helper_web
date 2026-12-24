@@ -12,6 +12,7 @@ import history from "../../docs/api/fixtures/responses/mentor-history.200.json";
 import rejected from "../../docs/api/fixtures/errors/mentor-answer-rejected.500.json";
 import forbidden from "../../docs/api/fixtures/errors/forbidden.403.json";
 import answer from "../../docs/api/fixtures/responses/mentor-answer.200.json";
+import started from "../../docs/api/fixtures/responses/message-workflow-started.202.json";
 import ambiguous from "../../docs/api/fixtures/responses/message-ambiguous.200.json";
 import disabled from "../../docs/api/fixtures/errors/feature-disabled.403.json";
 
@@ -244,4 +245,54 @@ test("disabled dialogue and an ambiguous receipt keep the cabinet read-only for 
   await expect.poll(() => reads).toBe(2);
   await expect(page.getByRole("button", { name: "Отправить", exact: true })).toBeDisabled();
   expect(writes).toEqual([]);
+});
+
+test("busy request, lost cancellation and repeated status failures stay read-only", async ({ page }) => {
+  const path = "**/api/v2/threads/" + thread.id;
+  const writes: string[] = [];
+  let reads = 0;
+  let key = "";
+  const result = (state: "pending" | "expired") => ({
+    ...started, state, poll_after_ms: null,
+    next_action: state === "pending" ? "resubmit_same_key" : "start_new_request",
+    user_message: { ...started.user_message, request_key: key, state,
+      state_reason: state === "pending" ? "provider_busy" : "never_admitted" },
+  });
+  await page.route("**/api/v2/projects/" + project.id + "/threads", route =>
+    route.fulfill({ json: { schema_version: me.schema_version, items: [thread], next_cursor: null } }));
+  await page.route(path, route => route.fulfill({ json: thread }));
+  await page.route(path + "/messages", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: {
+      schema_version: me.schema_version, thread, items: [], prev_before_seq: null,
+    } });
+    writes.push("message");
+    key = route.request().postDataJSON().request_key;
+    return route.fulfill({ status: 202, headers: { "Retry-After": "2" }, json: result("pending") });
+  });
+  const receipt = "**/api/v2/messages/" + started.user_message.id;
+  await page.route(receipt + "/cancel", route => {
+    writes.push("cancel");
+    return route.abort();
+  });
+  await page.route(receipt, route => {
+    expect(route.request().method()).toBe("GET");
+    if (!writes.includes("cancel")) return route.fulfill({ json: result("pending") });
+    return ++reads < 3 ? route.abort() : route.fulfill({ json: result("expired") });
+  });
+  await page.goto("/workspace?thread=" + thread.id);
+  await page.getByLabel("Сообщение для AI").fill(started.user_message.text);
+  await page.getByRole("button", { name: "Отправить", exact: true }).click();
+  await expect(page.getByText("Ожидает запуска", { exact: true })).toBeVisible();
+  await expect(page.getByText("Отправить тот же запрос")).toHaveCount(0);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByText("Отменить запрос", { exact: true }).click();
+  for (let i = 0; i < 2; i++) {
+    await expect(page.locator('[data-phase="unknown"]')).toBeVisible();
+    await expect(page.getByText("Отменить запрос")).toHaveCount(0);
+    await expect(page.getByLabel("Сообщение для AI")).toBeDisabled();
+    await page.getByRole("button", { name: "Проверить статус", exact: true }).click();
+  }
+  await expect(page.locator('[data-state="expired"]')).toBeVisible();
+  expect(writes).toEqual(["message", "cancel"]);
+  expect(reads).toBe(3);
 });
