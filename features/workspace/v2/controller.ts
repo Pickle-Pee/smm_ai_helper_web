@@ -25,6 +25,7 @@ import {
   RecoveryNotPermittedError,
   RequestCoordinator,
   isLateReply,
+  waitingForCapacity,
   type PendingRequestStatus,
   type RequestOutcome,
   type Sleep,
@@ -139,7 +140,7 @@ export interface WorkspaceV2Simulation {
 
 export interface WorkspaceV2ControllerOptions {
   api: WebApiV2;
-  threadManagement?: Pick<CabinetApi, "renameThread" | "removeThread">;
+  threadManagement?: Pick<CabinetApi, "renameThread" | "removeThread" | "cancelPendingMessage">;
   organizationId?: string;
   /** Defaults to the transient (memory) store: there is no verified principal before real sessions exist. */
   pendingStore?: PendingStoreSelection;
@@ -431,6 +432,8 @@ export class WorkspaceV2Controller {
         };
       });
       const latestUser = [...page.items].reverse().find((m) => m.role === "user");
+      // The active submission/poll owns its state, including the pending Retry-After window.
+      if (this.polls.has(threadId) || this.coordinator.isSubmitting(threadId)) return;
       const report = await this.coordinator.reconcileThread(thread, { latestMessageId: latestUser?.id ?? null, signal });
       if (signal.aborted) return;
       for (const outcome of report.recovered) this.applyOutcome(threadId, outcome);
@@ -578,10 +581,33 @@ export class WorkspaceV2Controller {
     await this.run(threadId, () => this.coordinator.answerClarification(previous, { context: answer.context, confirmation }));
   }
 
+  async cancelPending(threadId: string) {
+    const api = this.threadManagement;
+    const previous = this.latest.get(threadId);
+    if (!api || !previous || this.state.details[threadId]?.request.phase !== "waiting" ||
+        !presentExecution(previous).canCancelPending || !this.canSubmitInProject(previous.project_id)) return;
+    this.stopPolling(threadId);
+    this.setRequest(threadId, { phase: "checking", error: null });
+    try {
+      const result = await this.coordinator.cancelPending(previous, (id) => api.cancelPendingMessage(id));
+      this.applyResult(threadId, result);
+    } catch {
+      // A claim can race cancellation. Only a read can establish what happened.
+      try {
+        this.applyResult(threadId, await this.coordinator.inspect(previous.user_message.id));
+      } catch {
+        this.setRequest(threadId, { phase: "unknown", unknown: {
+          reason: "status_unavailable", text: "Отмена не подтверждена. Проверьте статус запроса.",
+        } });
+      }
+    }
+  }
+
   /** Only when the SERVER said `resubmit_same_key` for the latest request. Same key, identical payload. */
   async resubmitSameKey(threadId: string): Promise<void> {
     const previous = this.latest.get(threadId);
-    if (!previous) return;
+    if (!previous || this.state.details[threadId]?.request.phase !== "waiting" ||
+        !presentExecution(previous).canResubmitSameKey || !this.canSubmitInProject(previous.project_id)) return;
     await this.run(threadId, () => this.coordinator.resubmitSameKey(previous));
   }
 
@@ -603,6 +629,8 @@ export class WorkspaceV2Controller {
   ): Promise<{ threadId: string } | null> {
     if (ack?.acknowledgeMayRegenerate !== true) return null;
     const latest = this.latest.get(threadId);
+    if (!this.simulation && (latest?.state === "ambiguous" || latest?.next_action !== "start_new_request" ||
+        this.state.details[threadId]?.request.phase !== "settled")) return null;
     // The original request: the server's accepted input, else the stored payload of the unconfirmed request.
     const original: SubmittedInput | null = this.latestFencedInput(threadId) ?? latest?.user_message.input ?? null;
     const message = (input.text ?? original?.message ?? "").trim();
@@ -641,8 +669,14 @@ export class WorkspaceV2Controller {
     if (!last) {
       const latest = this.latest.get(threadId);
       if (latest) {
-        this.setRequest(threadId, { phase: latest.next_action === "poll" ? "waiting" : "settled" });
-        await this.resumeWaiting(threadId);
+        // Keep an unconfirmed outcome fenced even when the status read fails again.
+        try {
+          this.applyResult(threadId, await this.coordinator.inspect(latest.user_message.id));
+        } catch {
+          this.setRequest(threadId, { phase: "unknown", unknown: {
+            reason: "status_unavailable", text: "Не удалось проверить статус. Повторной отправки не было.",
+          } });
+        }
       } else this.setRequest(threadId, { phase: "idle" });
     }
   }
@@ -663,7 +697,7 @@ export class WorkspaceV2Controller {
       this.applyResult(threadId, result);
     } catch (error) {
       const err = toWebApiError(error);
-      if (err) this.setRequest(threadId, { error: errorView(err), stoppedWaiting: true });
+      this.setRequest(threadId, { error: err ? errorView(err) : null, stoppedWaiting: true });
     }
   }
 
@@ -789,7 +823,19 @@ export class WorkspaceV2Controller {
           : null,
       });
     }
-    if (result.next_action === "poll" && threadId === this.openThreadId && !this.state.details[threadId]?.request.stoppedWaiting) {
+    // During execution even the owner can receive can_submit=false.
+    // Only the server can restore that permission once the job finishes.
+    if (!waiting && dto?.in_flight && !dto.permissions.can_submit) {
+      const expected = this.threadDtos.get(threadId);
+      void this.api.getThread(threadId).then((fresh) => {
+        if (this.disposed || this.threadDtos.get(threadId) !== expected ||
+            fresh.id !== threadId || fresh.project_id !== dto.project_id || fresh.org_id !== dto.org_id) return;
+        this.upsertSummary(fresh);
+      }).catch(() => {
+        // Stay read-only until the next successful open.
+      });
+    }
+    if ((result.next_action === "poll" || waitingForCapacity(result)) && threadId === this.openThreadId && !this.state.details[threadId]?.request.stoppedWaiting) {
       void this.startPolling(threadId, result.user_message.id);
     }
   }
@@ -802,8 +848,9 @@ export class WorkspaceV2Controller {
     try {
       const final = await this.coordinator.poll(messageId, {
         signal: ctrl.signal,
+        capacityWait: waitingForCapacity(this.latest.get(threadId)!),
         onUpdate: (r) => {
-          if (!ctrl.signal.aborted && r.next_action !== "poll") return; // final state applied below
+          if (!ctrl.signal.aborted && r.next_action !== "poll" && !waitingForCapacity(r)) return; // final state applied below
           if (!ctrl.signal.aborted) this.applyResultWithoutPolling(threadId, r);
         },
       });
@@ -818,7 +865,7 @@ export class WorkspaceV2Controller {
         this.setRequest(threadId, { polling: false, stoppedWaiting: true });
         return;
       }
-      this.setRequest(threadId, { polling: false });
+      this.setRequest(threadId, { polling: false, stoppedWaiting: true });
       const err = toWebApiError(error);
       if (!ctrl.signal.aborted && err && err.kind !== "aborted") this.setRequest(threadId, { error: errorView(err) });
     }

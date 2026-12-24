@@ -19,7 +19,7 @@ const OPERATIONS = [
 
 const WORKSPACE_OPERATIONS = [
   "listThreads", "createThread", "getThread", "listThreadMessages", "submitMessage", "getRequestByKey", "getMessage", "getMessageResult",
-  "renameThread", "removeThread",
+  "renameThread", "removeThread", "cancelPendingMessage",
   "getTelegramShare", "setTelegramShare", "removeTelegramShare",
   "getTelegramContinuation", "setTelegramContinuation", "removeTelegramContinuation",
   "getTelegramOriginEligibility", "attachTelegramOrigin", "getTelegramOriginHistory",

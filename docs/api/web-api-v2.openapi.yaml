@@ -2471,8 +2471,9 @@ paths:
                 unsupported: {externalValue: fixtures/responses/message-unsupported.200.json}
                 ambiguous: {externalValue: fixtures/responses/message-ambiguous.200.json}
         '202':
-          description: Admitted and running. Poll `getMessage` using `poll_after_ms`.
+          description: Running (poll per poll_after_ms) or pending (wait, GET status, no automatic POST).
           headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
             Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
           content:
             application/json:
@@ -2645,6 +2646,40 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
               examples:
                 foreignRun: {externalValue: fixtures/errors/not-found-foreign-run.404.json}
+        '503': {$ref: '#/components/responses/Unavailable'}
+
+  /v2/messages/{message_id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/MessageId'
+    post:
+      tags: [workspace]
+      operationId: cancelPendingMessage
+      summary: Cancel an author's pending Web text request before the core claim
+      description: |
+        No request body. Only the author with current edit access may cancel. A successful response
+        records expired/never_admitted. A conflict or a lost response requires a read, never a replay.
+      x-status: proposed
+      x-stage: Wave 11.12
+      x-availability: internal-beta
+      x-min-role: editor
+      x-error-codes: {'401': [unauthenticated], '403': [csrf_failed, forbidden, feature_disabled], '404': [not_found], '409': [request_conflict], '422': [invalid_request], '429': [rate_limited], '503': [temporarily_unavailable]}
+      security:
+        - sessionCookie: []
+          csrfHeader: []
+      responses:
+        '200':
+          description: Cancelled before admission.
+          headers:
+            Cache-Control: {$ref: '#/components/headers/CacheControlPrivate'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MessageResult'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
         '503': {$ref: '#/components/responses/Unavailable'}
 
   /v2/messages/{message_id}/result:
@@ -4199,6 +4234,12 @@ components:
     StateReason:
       x-status: proposed
       description: |
+        Wave 11.12 (Backend #368). For pending/provider_busy wait at least two seconds and read
+        by key. Only the author may explicitly resubmit identical input when pending and clear.
+        For failed, provider_busy means post-claim wait elapsed. provider_budget_exhausted,
+        provider_paused and provider_refused identify a limit, pause or refusal. They do not
+        assert zero earlier spend. Ambiguous provider_spend_unknown and provider_journal_unavailable
+        require reconciliation. No automatic retries or new key for ambiguous requests.
         Detail for `expired`. `receipt_expired` - the core receipt passed its 30-day retention before a
         result snapshot could be materialized. `recovery_window_elapsed` - a pending web request is older
         than the seven-day safe recovery window and `peek` returned absent. This does NOT prove whether a
@@ -4206,7 +4247,7 @@ components:
         is reserved for an explicit durable pre-claim abort record, NOT inferred from missing receipt or age.
         The window uses the immutable server-side `thread_messages.created_at` and never resets on refresh.
       type: [string, 'null']
-      enum: [receipt_expired, recovery_window_elapsed, never_admitted, null]
+      enum: [receipt_expired, recovery_window_elapsed, never_admitted, provider_busy, provider_budget_exhausted, provider_journal_unavailable, provider_spend_unknown, provider_paused, provider_refused, null]
 
     NextAction:
       x-status: proposed

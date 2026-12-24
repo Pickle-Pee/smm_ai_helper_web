@@ -30,6 +30,7 @@ export interface RequestStatusActions {
   onStopWaiting: () => void;
   onResumeWaiting: () => void;
   onResubmitSameKey: () => void;
+  onCancelPending: () => void;
   /** Opens the explicit "start a new request" confirmation. */
   onStartNew: () => void;
 }
@@ -52,7 +53,7 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
   if (phase === "submitting") {
     label = "Отправляем запрос";
     tone = "info";
-    text = fixture ? "Ожидаем ответ тестового сервера. Повторное нажатие ничего не отправит." : "Ожидаем подтверждение сервера.";
+    text = fixture ? "Ожидаем ответ тестового сервера. Повторное нажатие ничего не отправит." : "Ожидаем подтверждение сервера. Повторно отправлять запрос не нужно.";
   } else if (phase === "checking") {
     label = "Проверяем статус";
     tone = "info";
@@ -71,10 +72,14 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
     text = refusal.text;
   }
 
+  if (phase === "waiting" && stoppedWaiting) {
+    text = "Автоматическая проверка приостановлена. Запрос не отменён и не повторён.";
+  }
   const warning = tone === "warning" || tone === "danger";
   const waiting = phase === "waiting";
   const canSend = canAct && phase !== "submitting" && phase !== "checking" && (fixture || phase !== "unknown");
-  const offersNew = canSend && (execution?.offersNewRequest || phase === "unknown");
+  const reconcileOnly = !fixture && execution?.status === "ambiguous";
+  const offersNew = canSend && !reconcileOnly && (fixture || (phase === "settled" && execution?.nextAction === "start_new_request")) && (execution?.offersNewRequest || phase === "unknown");
 
   return (
     <section className={cx(styles.status, warning && styles.statusWarning)} aria-label="Состояние запроса" data-phase={phase} data-state={execution?.status ?? ""}>
@@ -96,14 +101,13 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
       )}
       {error?.requestId && phase === "unknown" && <p className={styles.statusError}>Код обращения для поддержки: {error.requestId}</p>}
       {phase === "rejected" && error?.resetsAt && <p className={styles.statusError}>Лимит обновится {new Date(error.resetsAt).toLocaleString("ru-RU")}.</p>}
-      {waiting && stoppedWaiting && <p className={styles.statusError}>Ожидание остановлено только в браузере: запрос не отменён и не повторён.</p>}
       <div className={styles.statusActions}>
-        {(phase === "unknown" || refusal?.reason === "store_unavailable") && (
+        {(phase === "unknown" || (reconcileOnly && phase === "settled") || refusal?.reason === "store_unavailable") && (
           <Button size="sm" icon={RefreshCw} onClick={actions.onCheckStatus}>
             Проверить статус
           </Button>
         )}
-        {waiting && !stoppedWaiting && (
+        {waiting && polling && !stoppedWaiting && (
           <Button size="sm" variant="ghost" icon={CirclePause} onClick={actions.onStopWaiting}>
             Перестать ждать
           </Button>
@@ -113,7 +117,14 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
             Проверить статус
           </Button>
         )}
-        {canSend && execution?.canResubmitSameKey && (
+        {!fixture && canSend && waiting && execution?.canCancelPending && (
+          <Button size="sm" variant="ghost" onClick={() => {
+            if (window.confirm("Отменить запрос до начала выполнения?")) actions.onCancelPending();
+          }}>
+            Отменить запрос
+          </Button>
+        )}
+        {canSend && waiting && execution?.canResubmitSameKey && (
           <Button size="sm" variant="primary" icon={SendHorizontal} onClick={actions.onResubmitSameKey}>
             Отправить тот же запрос
           </Button>

@@ -11,6 +11,33 @@ function assistantOf(name: keyof typeof fixtures.responses): AssistantMessage {
   return r.assistant_message;
 }
 
+describe("Workspace capacity and provider outcomes", () => {
+  it.each([
+    ["failed", "provider_budget_exhausted", /Лимит исчерпан/],
+    ["failed", "provider_busy", /ожидания/],
+    ["failed", "provider_paused", /приостановлено/],
+    ["failed", "provider_refused", /отклонил/],
+    ["ambiguous", "provider_spend_unknown", /расход не подтверждены/],
+    ["ambiguous", "provider_journal_unavailable", /проверить расход/],
+  ] as const)("explains %s/%s without offering a retry", (state, state_reason, description) => {
+    const receipt = fixtures.responses.messagePendingResubmit();
+    const view = presentExecution({ ...receipt, state, next_action: "none", user_message: { ...receipt.user_message, state, state_reason } });
+    expect(view.description).toMatch(description);
+    expect(view).toMatchObject({ canCancelPending: false, canResubmitSameKey: false, offersNewRequest: false });
+  });
+
+  it("only offers pre-claim cancellation for an author's Web text input", () => {
+    const receipt = fixtures.responses.messagePendingResubmit();
+    receipt.user_message.state_reason = "provider_busy";
+    expect(presentExecution(receipt)).toMatchObject({ canCancelPending: true, canResubmitSameKey: false });
+    receipt.user_message.source_channel = "telegram";
+    expect(presentExecution(receipt).canCancelPending).toBe(false);
+    receipt.user_message.source_channel = "web";
+    receipt.next_action = "wait_for_author";
+    expect(presentExecution(receipt).canCancelPending).toBe(false);
+  });
+});
+
 describe("DTO → existing UI models", () => {
   it("maps a project and its brand to lib/types Project", () => {
     const dto = fixtures.responses.project();

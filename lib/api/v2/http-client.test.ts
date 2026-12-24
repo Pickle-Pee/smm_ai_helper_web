@@ -234,7 +234,7 @@ describe("WebApiV2Client — CSRF", () => {
     );
     const client = new WebApiV2Client({ fetch });
     const body = fixtures.requests.calculation();
-    const res = await client.submitMessage(THREAD, body);
+    const res = await client.submitMessage(fixtures.responses.messageDirect().thread_id, body);
     expect(res.httpStatus).toBe(200);
     const posts = calls.filter((c) => c.init.method === "POST");
     expect(posts).toHaveLength(2);
@@ -377,9 +377,35 @@ describe("WebApiV2Client — typed errors", () => {
     }
   });
 
+  it("only accepts a matching never-admitted receipt for bodyless cancellation", async () => {
+    const pending = fixtures.responses.messagePendingResubmit();
+    const cancelled = { ...pending, state: "expired", next_action: "start_new_request",
+      user_message: { ...pending.user_message, state: "expired", state_reason: "never_admitted" } };
+    const { fetch, calls } = fakeFetch(csrf, () => json(200, cancelled), () => json(200, pending));
+    const api = new WebApiV2Client({ fetch });
+    const id = pending.user_message.id;
+    expect(await api.cancelPendingMessage(id)).toEqual(cancelled);
+    expect(calls[1].url).toBe("/api/v2/messages/" + id + "/cancel");
+    expect(calls[1].init.method).toBe("POST");
+    expect(calls[1].init.body).toBeUndefined();
+    expect(calls[1].headers["x-csrf-token"]).toBeTruthy();
+    await expect(api.cancelPendingMessage(id)).rejects.toMatchObject({ kind: "invalid_response" });
+    expect(calls).toHaveLength(3);
+  });
+
+  it("does not settle a request using a different thread, key or reply", async () => {
+    const saved = fixtures.responses.messageStrategyCompleted();
+    const wrongReply = { ...saved, assistant_message: { ...saved.assistant_message, reply_to: THREAD } };
+    const { fetch } = fakeFetch(csrf, () => json(200, saved), () => json(200, saved), () => json(200, wrongReply));
+    const api = new WebApiV2Client({ fetch });
+    await expect(api.submitMessage(THREAD, fixtures.requests.strategy())).rejects.toMatchObject({ outcomeUnknown: true });
+    await expect(api.getRequestByKey(saved.thread_id, fixtures.requests.calculation().request_key)).rejects.toMatchObject({ kind: "invalid_response" });
+    await expect(api.getMessage(saved.user_message.id)).rejects.toMatchObject({ kind: "invalid_response" });
+  });
+
   it("maps 200 and 202 of submitMessage", async () => {
     const { fetch } = fakeFetch(csrf, () => json(202, fixtures.responses.messageWorkflowStarted()));
-    const res = await new WebApiV2Client({ fetch }).submitMessage(THREAD, fixtures.requests.strategy());
+    const res = await new WebApiV2Client({ fetch }).submitMessage(fixtures.responses.messageWorkflowStarted().thread_id, fixtures.requests.strategy());
     expect(res.httpStatus).toBe(202);
     expect(res.result.next_action).toBe("poll");
   });

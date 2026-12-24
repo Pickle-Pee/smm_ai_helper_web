@@ -34,6 +34,7 @@ describe("owner's Workspace usage", () => {
     render(<CabinetUsage />);
     expect(await screen.findByText("actual-model — 5")).toBeTruthy();
     expect(screen.getByText("3 из 10")).toBeTruthy();
+    expect(screen.getByText(/Счётчик не подтверждает списание/)).toBeTruthy();
     expect(screen.getByText("Нет данных")).toBeTruthy();
     expect(api.getUsage).toHaveBeenCalledWith("org", expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });

@@ -51,6 +51,7 @@ function UsageDetails({ usage }: { usage: Schemas["Usage"] }) {
   return <>
     {allowance.subscription_state && <p>{subscriptionStates[allowance.subscription_state]}</p>}
     <p>{allowance.access_enabled ? "Доступ к Workspace открыт" : "Доступ к Workspace приостановлен"}</p>
+    {totals.unresolved_calls > 0 && <p>В общее число вызовов входят операции с неопределённым исходом. Счётчик не подтверждает списание.</p>}
     <dl>
       <dt>Запросы организации</dt>
       <dd>{quantity(totals.requests)}{allowance.organization_request_limit !== null && ` из ${quantity(allowance.organization_request_limit)}`}</dd>

@@ -1,7 +1,7 @@
 /**
  * TypeScript types for Brenvio Web API v2 (PROPOSED contract).
  * GENERATED FILE - DO NOT EDIT. Regenerate with `npm run generate:api`; CI runs `npm run check:api`.
- * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 f25f7896d5fa5951b7956f64ab5098b1e7a1577d3366f2018910bbc4d794aa5b).
+ * Source: docs/api/web-api-v2.openapi.yaml (info.version 2.0.0-draft.3, sha256 49a6cc9bf1c6fe0ac1c9d2a63c233aa97229522f921dc2f0bed77be87d5a8764).
  * Generator: openapi-typescript 7.13.0.
  */
 
@@ -1284,6 +1284,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/messages/{message_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an author's pending Web text request before the core claim
+         * @description No request body. Only the author with current edit access may cancel. A successful response
+         *     records expired/never_admitted. A conflict or a lost response requires a read, never a replay.
+         */
+        post: operations["cancelPendingMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/messages/{message_id}/result": {
         parameters: {
             query?: never;
@@ -2054,7 +2077,13 @@ export interface components {
          */
         ExecutionState: "pending" | "running" | "needs_input" | "completed" | "completed_with_limitations" | "blocked" | "failed" | "ambiguous" | "expired" | "unsupported";
         /**
-         * @description Detail for `expired`. `receipt_expired` - the core receipt passed its 30-day retention before a
+         * @description Wave 11.12 (Backend #368). For pending/provider_busy wait at least two seconds and read
+         *     by key. Only the author may explicitly resubmit identical input when pending and clear.
+         *     For failed, provider_busy means post-claim wait elapsed. provider_budget_exhausted,
+         *     provider_paused and provider_refused identify a limit, pause or refusal. They do not
+         *     assert zero earlier spend. Ambiguous provider_spend_unknown and provider_journal_unavailable
+         *     require reconciliation. No automatic retries or new key for ambiguous requests.
+         *     Detail for `expired`. `receipt_expired` - the core receipt passed its 30-day retention before a
          *     result snapshot could be materialized. `recovery_window_elapsed` - a pending web request is older
          *     than the seven-day safe recovery window and `peek` returned absent. This does NOT prove whether a
          *     model call happened; the same key is fenced against re-admission by the web layer. `never_admitted`
@@ -2062,7 +2091,7 @@ export interface components {
          *     The window uses the immutable server-side `thread_messages.created_at` and never resets on refresh.
          * @enum {string|null}
          */
-        StateReason: "receipt_expired" | "recovery_window_elapsed" | "never_admitted" | null;
+        StateReason: "receipt_expired" | "recovery_window_elapsed" | "never_admitted" | "provider_busy" | "provider_budget_exhausted" | "provider_journal_unavailable" | "provider_spend_unknown" | "provider_paused" | "provider_refused" | null;
         /**
          * @description Server-authoritative instruction for the CALLER; the client does not re-derive the state machine.
          *
@@ -5208,9 +5237,10 @@ export interface operations {
                     "application/json": components["schemas"]["MessageResult"];
                 };
             };
-            /** @description Admitted and running. Poll `getMessage` using `poll_after_ms`. */
+            /** @description Running (poll per poll_after_ms) or pending (wait, GET status, no automatic POST). */
             202: {
                 headers: {
+                    "Retry-After": components["headers"]["RetryAfter"];
                     "Cache-Control": components["headers"]["CacheControlPrivate"];
                     [name: string]: unknown;
                 };
@@ -5306,6 +5336,36 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    cancelPendingMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                message_id: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled before admission. */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["CacheControlPrivate"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResult"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["InvalidRequest"];
+            429: components["responses"]["RateLimited"];
             503: components["responses"]["Unavailable"];
         };
     };

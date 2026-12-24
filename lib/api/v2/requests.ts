@@ -247,6 +247,11 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+export function waitingForCapacity(result: MessageResult) {
+  return result.state === "pending" && result.user_message.state_reason === "provider_busy" &&
+    result.next_action === "resubmit_same_key" && result.user_message.author.is_self;
+}
+
 export class RequestCoordinator {
   readonly store: PendingRequestStore;
   private readonly keySource: RequestKeySource;
@@ -347,7 +352,8 @@ export class RequestCoordinator {
    */
   async resubmitSameKey(serverSaid: MessageResult): Promise<RequestOutcome> {
     const um = serverSaid.user_message;
-    if (serverSaid.next_action !== "resubmit_same_key" || serverSaid.state !== "pending") {
+    if (serverSaid.next_action !== "resubmit_same_key" || serverSaid.state !== "pending" ||
+        !um.author.is_self || !um.is_latest_revision || !um.input || um.source_channel === "telegram" || waitingForCapacity(serverSaid)) {
       throw new RecoveryNotPermittedError("The server has not permitted a resubmission under this key");
     }
     const threadId = serverSaid.thread_id;
@@ -475,8 +481,9 @@ export class RequestCoordinator {
    * Polls `getMessage` while the server says `poll`. Read-only. Re-reads after `503` (honouring `Retry-After`).
    * After the read limit the caller can start a new poll of the same ID. The last observed state stays intact.
    */
-  async poll(messageId: string, options: { signal?: AbortSignal; onUpdate?: (result: MessageResult) => void } = {}): Promise<MessageResult> {
+  async poll(messageId: string, options: { capacityWait?: boolean; signal?: AbortSignal; onUpdate?: (result: MessageResult) => void } = {}): Promise<MessageResult> {
     const { signal, onUpdate } = options;
+    if (options.capacityWait) await this.sleep(2000, signal);
     for (let reads = 1; reads <= MAX_STATUS_READS; reads++) {
       let result: MessageResult | null = null;
       let delay = this.defaultRetryAfterMs;
@@ -492,8 +499,9 @@ export class RequestCoordinator {
         signal?.throwIfAborted();
         this.observe(result);
         onUpdate?.(result);
-        if (result.next_action !== "poll") return result;
-        if (result.poll_after_ms !== null) delay = result.poll_after_ms;
+        if (waitingForCapacity(result)) delay = 2000;
+        else if (result.next_action !== "poll") return result;
+        else if (result.poll_after_ms !== null) delay = result.poll_after_ms;
       }
       if (reads < MAX_STATUS_READS) await this.sleep(delay, signal);
     }
@@ -612,7 +620,7 @@ export class RequestCoordinator {
     if (current && current.status !== "superseded") this.setStatus(requestKey, "unresolved");
   }
 
-  private async guarded(threadId: string, fn: () => Promise<RequestOutcome>): Promise<RequestOutcome> {
+  private async guarded<T>(threadId: string, fn: () => Promise<T>): Promise<T> {
     // Synchronous check-and-set: a second click in the same tick is refused before anything else happens.
     if (this.submitting.has(threadId)) throw new LocalSubmitGuardError("submission_in_progress");
     this.submitting.add(threadId);
@@ -637,7 +645,7 @@ export class RequestCoordinator {
       const err = toWebApiError(error);
       // 503 / network / timeout / edge: the request may or may not have been admitted. Read, never resend.
       const preflight = err.operation === "getCsrfToken" || err.operation === "getMe";
-      if (!preflight && (err.outcomeUnknown || (err.status ?? 0) >= 500)) {
+      if (!preflight && (err.outcomeUnknown || (err.status ?? 0) >= 500 || (err.kind === "edge" && !err.code))) {
         this.setStatus(record.requestKey, "unresolved");
         return this.recover(record);
       }
@@ -645,7 +653,30 @@ export class RequestCoordinator {
       return { kind: "rejected", record: this.store.get(record.requestKey) ?? record, error: err };
     }
     this.observe(response.result);
+    // A pending POST is advisory. Without a busy signal verify it once before offering a manual retry.
+    if (response.httpStatus === 202 && response.result.state === "pending" && !waitingForCapacity(response.result)) {
+      await this.sleep(2000);
+      return this.recover(record);
+    }
     return { kind: "state", result: response.result, httpStatus: response.httpStatus };
+  }
+
+  async cancelPending(previous: MessageResult, cancel: (messageId: string) => Promise<MessageResult>) {
+    return this.guarded(previous.thread_id, async () => {
+      const user = previous.user_message;
+      if (previous.state !== "pending" || previous.next_action !== "resubmit_same_key" ||
+          !user.author.is_self || !user.is_latest_revision || !user.input || user.input.image || user.source_channel === "telegram") {
+        throw new RecoveryNotPermittedError("Cancellation not permitted");
+      }
+      const result = await cancel(user.id);
+      if (result.thread_id !== previous.thread_id || result.user_message.request_key !== user.request_key ||
+          result.user_message.revision !== user.revision || result.user_message.id !== user.id ||
+          result.state !== "expired" || result.user_message.state_reason !== "never_admitted") {
+        throw new RecoveryNotPermittedError("Cancellation not confirmed");
+      }
+      this.observe(result);
+      return result;
+    });
   }
 
   private observe(result: MessageResult) {

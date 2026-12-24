@@ -513,23 +513,42 @@ export class WebApiV2Client implements WebApiV2 {
       signal: options?.signal,
       timeoutMs: this.submitTimeoutMs,
     });
-    if (status !== 200 && status !== 202) {
+    if ((status !== 200 && status !== 202) || data.thread_id !== threadId ||
+        data.user_message?.request_key !== body.request_key || data.user_message.revision !== body.revision ||
+        !matchesMessage(data)) {
       throw new WebApiError({ kind: "invalid_response", operation: "submitMessage", status, code: null });
     }
     return { httpStatus: status, result: data };
   }
 
   async getRequestByKey(threadId: string, requestKey: RequestKey, options?: CallOptions): Promise<MessageResult> {
-    return (
-      await this.call<MessageResult>("getRequestByKey", {
-        path: { thread_id: threadId, request_key: requestKey },
-        signal: options?.signal,
-      })
-    ).data;
+    const { data, status } = await this.call<MessageResult>("getRequestByKey", {
+      path: { thread_id: threadId, request_key: requestKey },
+      signal: options?.signal,
+    });
+    if (data.thread_id !== threadId || data.user_message?.request_key !== requestKey || !matchesMessage(data)) {
+      throw new WebApiError({ kind: "invalid_response", operation: "getRequestByKey", status, code: null });
+    }
+    return data;
   }
 
   async getMessage(messageId: string, options?: CallOptions): Promise<MessageResult> {
-    return (await this.call<MessageResult>("getMessage", { path: { message_id: messageId }, signal: options?.signal })).data;
+    const { data, status } = await this.call<MessageResult>("getMessage", { path: { message_id: messageId }, signal: options?.signal });
+    if ((data.user_message?.id !== messageId && data.assistant_message?.id !== messageId) || !matchesMessage(data)) {
+      throw new WebApiError({ kind: "invalid_response", operation: "getMessage", status, code: null });
+    }
+    return data;
+  }
+
+  async cancelPendingMessage(messageId: string): Promise<MessageResult> {
+    const { data, status } = await this.call<MessageResult>("cancelPendingMessage", {
+      path: { message_id: messageId }, csrfRetry: false,
+    });
+    if (status !== 200 || data.user_message?.id !== messageId || data.state !== "expired" ||
+        data.user_message.state_reason !== "never_admitted" || !matchesMessage(data)) {
+      throw new WebApiError({ kind: "invalid_response", operation: "cancelPendingMessage", status, code: null });
+    }
+    return data;
   }
 
   async getMessageResult(messageId: string, options?: CallOptions): Promise<ResultSnapshot> {
@@ -767,6 +786,16 @@ export function isEnvelope(value: unknown, kind: "web_api" | "snapshot"): boolea
   const obj = value as Record<string, unknown>;
   if (kind === "snapshot") return obj.envelope_version === 1 && typeof obj.result_kind === "string" && !("schema_version" in obj);
   return obj.schema_version === WEB_API_V2_CONTRACT.responseSchemaVersion;
+}
+
+// An unrelated or incomplete 2xx cannot settle a paid request or unlock another key.
+function matchesMessage(result: MessageResult): boolean {
+  const user = result.user_message;
+  const reply = result.assistant_message;
+  return !!user && user.thread_id === result.thread_id && user.state === result.state &&
+    ["pending", "running", "needs_input", "completed", "completed_with_limitations", "blocked", "failed", "ambiguous", "expired", "unsupported"].includes(result.state) &&
+    (reply === null || !!reply && reply.thread_id === result.thread_id && reply.reply_to === user.id &&
+      reply.request_key === user.request_key && reply.revision === user.revision);
 }
 
 function parseJson(text: string, contentType: string | null): { ok: true; value: unknown } | { ok: false } {
