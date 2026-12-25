@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Copy, FileWarning, FlaskConical, RotateCcw, ShieldAlert, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -32,6 +32,12 @@ const KIND_LABEL: Record<string, string> = {
 export function WorkspaceResultCard({ view, onReopen, children, fixture = true }: { view: ResultView; onReopen?: () => void; children?: ReactNode; fixture?: boolean }) {
   const titleId = useId();
   const { notify } = useToast();
+  const [copied, setCopied] = useState<number>();
+  useEffect(() => {
+    if (copied === undefined) return;
+    const timer = window.setTimeout(() => setCopied(undefined), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   if (view.status !== "available") {
     const Icon = view.status === "corrupted" ? ShieldAlert : view.status === "format_unsupported" ? FileWarning : TriangleAlert;
@@ -63,17 +69,22 @@ export function WorkspaceResultCard({ view, onReopen, children, fixture = true }
     );
   }
 
-  async function copy() {
+  async function copy(material?: string, index?: number) {
     if (view.status !== "available") return;
     try {
-      const text = resultToPlainText(view);
+      const text = material ?? resultToPlainText(view);
       await navigator.clipboard.writeText(fixture ? `${text}\n\n${FIXTURE_LABEL}` : text);
+      setCopied(index);
+      if (index !== undefined) return;
       notify({ title: "Скопировано", description: view.kind === "IMAGE" ? "Заголовок в буфере обмена." : fixture ? "Текст тестового примера в буфере обмена." : "Результат в буфере обмена." });
     } catch {
       notify({ tone: "info", title: "Не удалось скопировать", description: "Браузер запретил доступ к буферу обмена." });
     }
   }
 
+  const sections = view.blocks.flatMap((block, index) =>
+    block.type === "heading" ? [{ id: titleId + "-" + index, name: block.text }] : []);
+  const navigate = view.kind === "RUN" && sections.length > 1;
   const { meta } = view;
   const materialized = meta.provenance.materializedAt;
   return (
@@ -90,16 +101,27 @@ export function WorkspaceResultCard({ view, onReopen, children, fixture = true }
         <h3 id={titleId} className={resultStyles.title}>
           {view.title}
         </h3>
+        {navigate && (
+          <select className={resultStyles.jump} aria-label="Перейти к разделу" value="" onChange={(event) => {
+            const heading = document.getElementById(event.currentTarget.value);
+            heading?.focus({ preventScroll: true });
+            heading?.scrollIntoView({ block: "start" });
+          }}>
+            <option value="" disabled>Перейти к разделу</option>
+            {sections.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        )}
         {view.summary && <p className={resultStyles.summary}>{view.summary}</p>}
       </header>
       <div className={cx(resultStyles.blocks, styles.fixtureBlocks)}>
         {view.blocks.map((block, index) => (
-          <ResultBlockView key={index} block={block} />
+          <ResultBlockView key={index} block={block} onCopy={text => void copy(text, index)} copied={copied === index}
+            headingId={navigate ? titleId + "-" + index : undefined} />
         ))}
       </div>
       {children}
       <footer className={styles.fixtureFooter}>
-        <Button size="sm" icon={Copy} onClick={copy}>
+        <Button size="sm" icon={Copy} onClick={() => void copy()}>
           {view.kind === "IMAGE" ? "Копировать заголовок" : "Копировать"}
         </Button>
         {onReopen && (

@@ -40,7 +40,16 @@ export type ScenarioId = "competitors" | "strategy" | "content-plan" | "position
 
 export type ResultStatus = "review" | "approved" | "draft";
 
+export type MaterialBlock = {
+  type: "material";
+  title: string;
+  fields: { label: string; value: string }[];
+  /** A ready-to-publish ad copies without field names. */
+  ad?: boolean;
+};
+
 export type ResultBlock =
+  | MaterialBlock
   | { type: "paragraph"; text: string }
   | { type: "markdown"; text: string }
   | { type: "heading"; text: string }

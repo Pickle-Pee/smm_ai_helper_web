@@ -427,6 +427,19 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     });
   });
 
+  it("shows the requested output clarification instead of an internal field name", () => {
+    const message = assistantOf("messageNeedsInput");
+    const snapshot = message.result;
+    if (snapshot?.result_kind !== "NEEDS_INPUT") throw new Error();
+    const actions = ["Уточните количество объявлений."];
+    Object.assign(snapshot.presentation.payload, {
+      code: "output_shape_unclear", alternatives: [["requested_output"]], actions, owned_site: null,
+    });
+    expect(presentAssistantMessage(message)).toMatchObject({
+      clarification: { requiresRephrase: true }, blocks: [{ type: "list", items: actions }],
+    });
+  });
+
   it("format_unsupported, corrupted and unreadable are separate non-content states", () => {
     const page = fixtures.responses.threadMessagesFormatUnsupported();
     const am = page.items.find((m): m is AssistantMessage => m.role === "assistant")!;

@@ -8,7 +8,7 @@
  * - the per-viewer `author` projection (`is_self`) is carried separately as well;
  * - execution state and next action are taken from the server verbatim, never re-derived (no `ambiguous` by time).
  */
-import type { BrandColor, Project as UiProject, ResultBlock, ScenarioId, Thread as UiThread } from "@/lib/types";
+import type { BrandColor, MaterialBlock, Project as UiProject, ResultBlock, ScenarioId, Thread as UiThread } from "@/lib/types";
 import type { WebApiError } from "./errors";
 import type {
   AssistantMessage,
@@ -406,7 +406,8 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       // Planning uses an internal alias for the public BusinessContext.target field.
       const keys = payload.alternatives.map(group => group.map(key =>
         key === "target_or_target_hypothesis" ? "target" : key));
-      const requiresRephrase = payload.code === "strategy_resources_unclear" ||
+      const showGuidance = payload.code === "strategy_resources_unclear" || payload.code === "output_shape_unclear";
+      const requiresRephrase = showGuidance ||
         keys.some(group => group.some(key => !Object.hasOwn(CONTEXT_LABELS, key)));
       const clarification: ClarificationView = {
         code: payload.code,
@@ -417,7 +418,7 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
         candidates: (payload.owned_site?.candidates ?? []).map((c) => ({ statementId: c.statement_id, statement: c.statement, sourceUrl: c.source_url })),
         snapshotId: payload.owned_site?.snapshot_id ?? null,
       };
-      const blocks: ResultBlock[] = payload.code === "strategy_resources_unclear" && payload.actions?.length
+      const blocks: ResultBlock[] = showGuidance && payload.actions?.length
         ? [{ type: "list", items: payload.actions ?? [] }]
         : clarification.alternatives.flatMap((group, i): ResultBlock[] =>
         clarification.alternatives.length > 1
@@ -694,15 +695,41 @@ const findingTopics = new Map([
   ["validation_plan", "План проверки"],
 ]);
 
+function positioningVariants(finding: Schemas["Finding"]): MaterialBlock[] | undefined {
+  if (finding.kind !== "HYPOTHESIS" || finding.topic !== "USP_directions") return;
+  const variants = finding.text.split("\n\n");
+  if (variants.length > 3) return;
+  const blocks: MaterialBlock[] = [];
+  for (const [index, variant] of variants.entries()) {
+    const fields = /^Позиционирование: (.+)\nУТП: (.+)\nСегмент: (.+)\nПочему: (.+)$/u.exec(variant);
+    if (!fields || fields.slice(1).some(value => !value.trim())) return;
+    blocks.push({
+      type: "material", title: "Гипотеза " + (index + 1),
+      fields: [
+        { label: "Позиционирование", value: fields[1] },
+        { label: "УТП", value: fields[2] },
+        { label: "Сегмент", value: fields[3] },
+        { label: "Почему", value: fields[4] },
+        { label: "Уверенность", value: CONFIDENCE[finding.confidence] },
+      ],
+    });
+  }
+  return blocks;
+}
+
 function presentFindings(findings: Schemas["Findings"]): Content {
   const meta = FINDINGS_META[findings.kind];
   const blocks: ResultBlock[] = [];
-  if (findings.findings.length) {
+  const usp = findings.findings.filter(f => f.topic === "USP_directions");
+  const variants = findings.kind === "positioning" && usp.length === 1 ? positioningVariants(usp[0]) : undefined;
+  const rows = variants ? findings.findings.filter(f => f !== usp[0]) : findings.findings;
+  if (variants) blocks.push({ type: "heading", text: "Варианты УТП" }, ...variants);
+  if (rows.length) {
     blocks.push({
       type: "table",
       caption: meta.title,
       columns: ["Тема", "Содержание", "Тип", "Уверенность"],
-      rows: findings.findings.map((f) => [findingTopics.get(f.topic) ?? humanize(f.topic), f.text, FINDING_KIND[f.kind], CONFIDENCE[f.confidence]]),
+      rows: rows.map((f) => [findingTopics.get(f.topic) ?? humanize(f.topic), f.text, FINDING_KIND[f.kind], CONFIDENCE[f.confidence]]),
     });
   }
   if (findings.sources?.length) {
@@ -712,11 +739,43 @@ function presentFindings(findings: Schemas["Findings"]): Content {
     });
   }
   blocks.push(...limitationsBlock(findings.limitations));
-  return { scenarioId: meta.scenarioId, title: meta.title, summary: findings.findings[0]?.text ?? "Выводов нет.", blocks };
+  return { scenarioId: meta.scenarioId, title: meta.title, summary: variants ? "" : findings.findings[0]?.text ?? "Выводов нет.", blocks };
+}
+
+// Only the server's complete, numbered Post envelope is structured.
+// Never infer boundaries in a legacy body, even if some lines resemble headings.
+function adVariants(body: string): MaterialBlock[] | undefined {
+  const parts = body.split("\n\n");
+  if (parts.length < 2) return;
+  const blocks: MaterialBlock[] = [];
+  for (const [index, part] of parts.entries()) {
+    const match = /^Вариант (\d+)\nЗаголовок: (.+)\nТекст: ([\s\S]+?)(?:\nCTA: (.+))?$/u.exec(part);
+    if (!match || match[1] !== String(index + 1) || !match[2].trim() || !match[3].trim() ||
+        /\n\s*(?:Вариант\s+\d+|Заголовок:|Текст:|CTA:)/iu.test(match[3])) return;
+    blocks.push({
+      type: "material", title: "Вариант " + match[1], ad: true,
+      fields: [
+        { label: "Заголовок", value: match[2] },
+        { label: "Текст", value: match[3] },
+        ...(match[4] ? [{ label: "Призыв к действию", value: match[4] }] : []),
+      ],
+    });
+  }
+  return blocks;
 }
 
 function presentModule(result: Schemas["ModuleResponse"]["result"], nested = false): Content {
   if ("headline" in result) {
+    if (result.headline === "Варианты объявлений" && result.cta === "") {
+      const variants = adVariants(result.body);
+      if (variants) return {
+        scenarioId: "ad-copy", title: result.headline, summary: "",
+        blocks: [
+          ...(nested ? [{ type: "heading", text: result.headline } as const] : []),
+          ...variants, ...limitationsBlock(result.limitations),
+        ],
+      };
+    }
     const brief = result.headline === "Текстовый бриф" && !result.cta;
     return {
       scenarioId: "ad-copy",
@@ -750,15 +809,50 @@ const FAILURE_TEXT: Record<Schemas["PublicFailure"]["code"], string> = {
   result_unavailable: "Результат получить не удалось.",
 };
 
+// Recognize only a complete publication schedule. Other saved roadmaps
+// (including a calendar with just one malformed item) retain their original text.
+function publicationPlan(items: string[]): MaterialBlock[] | undefined {
+  if (!items.length) return;
+  const blocks: MaterialBlock[] = [];
+  for (const [week, item] of items.entries()) {
+    const prefix = "Неделя " + (week + 1) + ". ";
+    if (!item.startsWith(prefix)) return;
+    for (const entry of item.slice(prefix.length).split(";")) {
+      const fields = entry.split("/").map(value => value.trim());
+      if (fields.length !== 5 || fields.some(value => !value.trim() || /[;\r\n]/.test(value))) return;
+      if (!/^(понедельник|вторник|среда|четверг|пятница|суббота|воскресенье)$/iu.test(fields[0])) return;
+      blocks.push({
+        type: "material", title: "Публикация " + (blocks.length + 1),
+        fields: [
+          { label: "Когда", value: prefix + fields[0] },
+          { label: "Площадка", value: fields[1] },
+          { label: "Формат", value: fields[2] },
+          { label: "Тема", value: fields[3] },
+          { label: "Целевое действие", value: fields[4] },
+        ],
+      });
+    }
+  }
+  return blocks;
+}
+
 function presentRun(run: Schemas["RunResponse"]): Content {
   const blocks: ResultBlock[] = [];
   if (run.failure) blocks.push({ type: "callout", tone: "warning", text: FAILURE_TEXT[run.failure.code] });
+  const plan = run.strategy ? publicationPlan(run.strategy.roadmap.items) : undefined;
   if (run.strategy) {
-    for (const [key, title] of STRATEGY_SECTIONS) {
+    const sections = plan
+      ? [...STRATEGY_SECTIONS.filter(([key]) => key === "roadmap"), ...STRATEGY_SECTIONS.filter(([key]) => key !== "roadmap")]
+      : STRATEGY_SECTIONS;
+    for (const [key, title] of sections) {
       const section = run.strategy[key];
-      blocks.push({ type: "heading", text: title }, { type: "paragraph", text: section.text }, {
-        type: "list", items: section.items, ...(key === "roadmap" && { roadmap: true }),
-      });
+      if (key === "roadmap" && plan) {
+        blocks.push({ type: "heading", text: "Календарь публикаций" }, { type: "paragraph", text: section.text }, ...plan);
+      } else {
+        blocks.push({ type: "heading", text: title }, { type: "paragraph", text: section.text }, {
+          type: "list", items: section.items, ...(key === "roadmap" && { roadmap: true }),
+        });
+      }
       if (section.numeric_context?.length) blocks.push({ type: "list", items: section.numeric_context });
     }
     if (run.strategy.funnel_report?.length) {
@@ -799,10 +893,10 @@ function presentRun(run: Schemas["RunResponse"]): Content {
   const remaining = new Set([...(run.limitations ?? []), ...(coverage?.limitations ?? [])]);
   blocks.push(...limitationsBlock([...remaining].filter(note => !shown.has(note))));
   let title = "Стратегия не сформирована";
-  if (run.status === "COMPLETED") title = "Стратегия продвижения";
-  if (run.status === "COMPLETED_WITH_LIMITATIONS") title = "Стратегия с ограничениями";
+  if (run.status === "COMPLETED") title = plan ? "Контент-план" : "Стратегия продвижения";
+  if (run.status === "COMPLETED_WITH_LIMITATIONS") title = plan ? "Контент-план с ограничениями" : "Стратегия с ограничениями";
   return {
-    scenarioId: "strategy",
+    scenarioId: plan ? "content-plan" : "strategy",
     title,
     summary: run.strategy || run.failure ? "" : "Результат без стратегии.",
     blocks,
