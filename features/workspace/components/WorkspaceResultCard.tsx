@@ -68,7 +68,7 @@ export function WorkspaceResultCard({ view, onReopen, children, fixture = true }
     try {
       const text = resultToPlainText(view);
       await navigator.clipboard.writeText(fixture ? `${text}\n\n${FIXTURE_LABEL}` : text);
-      notify({ title: "Скопировано", description: fixture ? "Текст тестового примера в буфере обмена." : "Результат в буфере обмена." });
+      notify({ title: "Скопировано", description: view.kind === "IMAGE" ? "Заголовок в буфере обмена." : fixture ? "Текст тестового примера в буфере обмена." : "Результат в буфере обмена." });
     } catch {
       notify({ tone: "info", title: "Не удалось скопировать", description: "Браузер запретил доступ к буферу обмена." });
     }
@@ -100,7 +100,7 @@ export function WorkspaceResultCard({ view, onReopen, children, fixture = true }
       {children}
       <footer className={styles.fixtureFooter}>
         <Button size="sm" icon={Copy} onClick={copy}>
-          Копировать
+          {view.kind === "IMAGE" ? "Копировать заголовок" : "Копировать"}
         </Button>
         {onReopen && (
           <Button size="sm" variant="ghost" icon={RotateCcw} onClick={onReopen}>

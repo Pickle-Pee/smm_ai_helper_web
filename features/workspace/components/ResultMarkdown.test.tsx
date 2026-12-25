@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { resultToPlainText } from "../model";
+import { documentFieldsFromResult } from "@/features/documents/resultMarkdown";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { fixtures } from "@/lib/api/v2/fixtures";
 import { presentAssistantMessage, presentSnapshot } from "@/lib/api/v2/presenters";
@@ -102,4 +104,55 @@ it("shows large model outputs as bounded plain text", () => {
   expect(screen.getByText("Показано начало", { exact: false })).toBeTruthy();
   expect(screen.queryByRole("link")).toBeNull();
   expect(container.querySelector("pre")?.textContent?.length).toBe(200_000);
+});
+
+it("keeps the complete calendar and experiment conditions in display, copy and document", () => {
+  const snapshot = fixtures.responses.resultSnapshotRun();
+  if (snapshot.result_kind !== "RUN") throw new Error();
+  const run = snapshot.presentation.payload;
+  const diagnosis = "Сейчас мало повторных обращений.";
+  run.strategy!.strategic_diagnosis.text = diagnosis;
+  const items = Array.from({ length: 12 }, (_, i) =>
+    `Неделя ${i + 1}\nДень 1 — подготовка\nДень 7 — сверить визиты за неделю ${i + 1}.`);
+  run.strategy!.roadmap = { text: "Работа по дням", items, numeric_context: ["Бюджет 12 000 ₽"] };
+  run.experiments = {
+    designs: [1, 2].map(n => ({
+      hypothesis: "Группа " + n, target_metric: "Записи", intervention: "Анкета", expected_signal: "Рост",
+      failure_condition: "Нет записей", minimum_required_inputs: ["Контакты " + n, "Согласия " + n],
+      time_resource_constraints: ["Лимит " + n + " ч", "До пятницы " + n],
+    })),
+    limitations: ["Нет контрольной группы", "Без прогноза"],
+  };
+  run.limitations = ["Без прогноза"];
+  const view = presentSnapshot(snapshot);
+  if (view.status !== "available") throw new Error();
+  const { container } = render(<>{view.summary}{view.blocks.map((block, i) => <ResultBlockView key={i} block={block} />)}</>);
+  for (const text of [container.textContent!, resultToPlainText(view), documentFieldsFromResult(view)!.markdown]) {
+    expect(text.split("Сейчас мало повторных обращений")).toHaveLength(2);
+    expect(text.split("Без прогноза")).toHaveLength(2);
+    for (const note of ["Контакты 1", "Согласия 1", "Лимит 2 ч", "До пятницы 2", "Нет контрольной группы", "Бюджет 12 000 ₽"])
+      expect(text).toContain(note);
+    expect(text.indexOf("Группа 2")).toBeGreaterThan(text.indexOf("До пятницы 1"));
+  }
+  expect(within(screen.getByRole("list", { name: "Дорожная карта" })).getAllByRole("listitem").map(li => li.textContent)).toEqual(items);
+  const doc = documentFieldsFromResult(view)!.markdown;
+  expect(doc).toContain("Неделя 12  \n  День 1");
+  expect(resultToPlainText(view)).toContain(items[11]);
+});
+
+it("makes the tail available as plain text without splitting an emoji", () => {
+  const text = "д".repeat(199_999) + "📅\nПоследний день";
+  const { container } = render(<ResultBlockView block={{ type: "markdown", text }} />);
+  expect(container.querySelector("pre")!.textContent).toHaveLength(199_999);
+  fireEvent.click(screen.getByRole("button", { name: "Показать продолжение" }));
+  expect(container.querySelector("pre")!.textContent).toBe(text);
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("retains the saved experiment inputs and localizes the topics in the contract fixture", () => {
+  const view = presentSnapshot(fixtures.responses.resultSnapshotRun());
+  if (view.status !== "available") throw new Error();
+  const copy = resultToPlainText(view);
+  for (const text of ["Учёт визитов по картам", "Печать карт", "Предложение конкурента", "Гипотеза об отличии", "Пробел в позиционировании"])
+    expect(copy).toContain(text);
 });

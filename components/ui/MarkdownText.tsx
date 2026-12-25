@@ -1,3 +1,7 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "./Button";
 import styles from "./MarkdownText.module.css";
 
 const formatLimit = 48_000;
@@ -14,12 +18,16 @@ export function exceedsMarkdownBudget(text: string): boolean {
 }
 
 export function MarkdownText({ text }: { text: string }) {
+  const [limit, setLimit] = useState(previewLimit);
+  const end = /[\uD800-\uDBFF]/.test(text.charAt(limit - 1)) ? limit - 1 : limit;
+  const more = text.length > end;
   return (
     <div>
-      <p>{text.length > previewLimit
+      <p>{more
         ? "Текст слишком длинный. Показано начало без форматирования."
         : "Текст показан без форматирования из-за объёма."}</p>
-      <pre className={styles.text}>{text.slice(0, previewLimit)}</pre>
+      <pre className={styles.text}>{text.slice(0, end)}</pre>
+      {more && <Button size="sm" onClick={() => setLimit(limit + previewLimit)}>Показать продолжение</Button>}
     </div>
   );
 }

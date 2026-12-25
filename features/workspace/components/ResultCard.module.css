@@ -42,6 +42,8 @@
 }
 
 .blocks {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--space-5);
   padding: var(--space-5) var(--space-6);
@@ -79,6 +81,17 @@
   height: 6px;
   border-radius: 2px;
   background: var(--violet-300);
+}
+
+.roadmap li {
+  border-inline-start: 3px solid var(--teal-500);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-xs);
+}
+
+.roadmap li::before {
+  content: none;
 }
 
 .ordered {
@@ -376,6 +389,10 @@
   overflow-wrap: anywhere;
 }
 
+.heading,
+.callout,
+.table td,
+.table tbody th,
 .list li,
 .paragraph,
 .markdown p {

@@ -8,6 +8,11 @@ function literal(value: string) {
   return value.trim().replace(/\r?\n/g, " ").replace(/[\\`*_{}\[\]<>#+.!~|\-]/g, "\\$&");
 }
 
+// Markdown hard breaks keep daily steps inside the same list item or quote.
+function multiline(value: string, continuation = "") {
+  return value.trim().split(/\r\n?|\n/).map(literal).join("  \n" + continuation);
+}
+
 function link(url: string | null, label: string) {
   if (url?.startsWith("https://")) {
     try {
@@ -30,10 +35,13 @@ function table(columns: string[], rows: string[][]) {
 function markdownForBlock(block: ResultBlock): string {
   switch (block.type) {
     case "markdown": return block.text;
-    case "paragraph": return literal(block.text);
+    case "paragraph": return multiline(block.text);
     case "heading": return "## " + literal(block.text);
-    case "callout": return "> " + literal(block.text);
-    case "list": return block.items.map((item, index) => (block.ordered ? (index + 1) + ". " : "- ") + literal(item)).join("\n");
+    case "callout": return "> " + multiline(block.text, "> ");
+    case "list": return block.items.map((item, index) => {
+      const marker = block.ordered ? (index + 1) + ". " : "- ";
+      return marker + multiline(item, " ".repeat(marker.length));
+    }).join("\n");
     case "sources": return block.items.map(({ url, label }) => "- " + link(url, label)).join("\n");
     case "metrics": return table(["Показатель", "Значение", "Примечание"], block.items.map(({ label, value, hint }) => [label, value, hint ?? ""]));
     case "stages": return block.items.map(({ title, period, points }) =>

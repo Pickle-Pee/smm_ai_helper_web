@@ -243,3 +243,15 @@ it("keeps the previous discussion on transient network failure and checks again 
   await screen.findByText(draft.trim(), { selector: "strong" });
   expect(submitted).toHaveLength(1);
 });
+
+it("reads the last paragraph of a long explanation locally without sending another question", async () => {
+  const saved = structuredClone(explanation);
+  saved.explanation.sections[0].paragraphs = [...Array(51).fill("а".repeat(3990)), "Последнее ограничение"];
+  const { fetch, submitted } = setup(success, success, true, saved);
+  const next = await screen.findByRole("button", { name: "Показать продолжение" });
+  const calls = fetch.mock.calls.length;
+  fireEvent.click(next);
+  expect(screen.getByText(/Последнее ограничение/).tagName).toBe("PRE");
+  expect(fetch.mock.calls.length).toBe(calls);
+  expect(submitted).toHaveLength(0);
+});
