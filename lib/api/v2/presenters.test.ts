@@ -303,6 +303,21 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     });
   });
 
+  it("explains an empty or unavailable market source and keeps the original response intact", () => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    Object.assign(message.result.presentation.payload, {
+      code: "module_blocked", alternatives: [["market_research_source"]], owned_site: null,
+    });
+    const saved = structuredClone(message);
+    const view = presentAssistantMessage(message);
+    expect(view).toMatchObject({
+      clarification: { requiresRephrase: true },
+      blocks: [{ type: "list", items: [expect.stringMatching(/нет доступных данных.*рабочую ссылку.*выдержку.*Источник A/u)] }],
+    });
+    expect(message).toEqual(saved);
+  });
+
   it("maps the planning audience key to the documented form field without changing the snapshot", () => {
     const message = assistantOf("messageNeedsInput");
     if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();

@@ -805,7 +805,7 @@ const REPHRASE_LABELS: Record<string, string> = {
   conversion_base: "Уточните, от какого количества считать конверсию.",
   original_text: "Добавьте исходный текст для правки.",
   product_or_category: "Укажите продукт или категорию рынка.",
-  market_research_source: "Добавьте источник данных о рынке.",
+  market_research_source: "Для анализа рынка нет доступных данных. Укажите рабочую ссылку или добавьте выдержку с местом и периодом наблюдения в формате «Источник A: “текст наблюдения”».",
 };
 
 const CONTEXT_LABELS: Record<keyof Schemas["BusinessContext"], string> = {
