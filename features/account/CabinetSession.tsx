@@ -7,7 +7,7 @@ import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
 import { clearDocumentAiIntents } from "@/features/documents/documentAi";
 import { clearProjectAttempts } from "@/features/projects/projectAttempt";
 import { clearDocumentDrafts } from "@/features/documents/drafts";
-import { clearTabDrafts, TAB_DRAFTS_ENABLED } from "@/features/workspace/tabDrafts";
+import { clearTabDrafts, prepareTabDrafts, TAB_DRAFTS_ENABLED } from "@/features/workspace/tabDrafts";
 import type { Me } from "@/lib/api/v2/types";
 import { clearPendingRequestsForUser } from "@/lib/api/v2/pending-store";
 import { LOGIN_PATH } from "@/lib/cabinet-mode";
@@ -61,6 +61,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    if (TAB_DRAFTS_ENABLED) prepareTabDrafts();
     let controller: AbortController | undefined;
     const verify = () => {
       if (ended.current) return;

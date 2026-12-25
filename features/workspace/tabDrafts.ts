@@ -15,11 +15,27 @@ function eligible(text: string) {
     !/(?:password|пароль|secret|proof|token|api[_ -]?key|bearer\s|sk-[\w-]{8}|-----BEGIN|https?:\/\/\S*[?#])/iu.test(text);
 }
 
+// A duplicate, restored tab or same-origin popup can inherit sessionStorage.
+// Only an explicit reload may reuse a previous document's unsent text.
+// Run before mounting the cabinet, once per document (including Strict Mode).
+let prepared = false;
+let unavailable = false;
+export function prepareTabDrafts() {
+  if (prepared) return;
+  prepared = true;
+  try {
+    const [navigation] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    if (navigation?.type === "reload" && !window.opener) return;
+  } catch { /* Missing navigation metadata must not grant access. */ }
+  clearTabDrafts();
+}
+
 export function clearTabDrafts() {
-  try { sessionStorage.removeItem(KEY); } catch { /* Storage can be disabled. */ }
+  try { sessionStorage.removeItem(KEY); } catch { unavailable = true; }
 }
 
 function write(session: string, rows: Row[]) {
+  if (unavailable) return;
   if (!rows.length) return clearTabDrafts();
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ format: 1, session, rows: rows.slice(-MAX) }));
@@ -29,6 +45,7 @@ function write(session: string, rows: Row[]) {
 }
 
 function read(session: string): Row[] {
+  if (unavailable) return [];
   try {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return [];

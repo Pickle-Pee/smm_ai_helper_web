@@ -78,3 +78,28 @@ it("fails closed on malformed data, quota, oversized text and common pasted cred
   saveTabDraft("s", target, "Новый", false);
   expect(get()).toBeUndefined();
 });
+
+it.each(["navigate", "back_forward", "prerender", "reload", undefined])(
+  "only accepts a previous document on reload (%s)", async type => {
+    vi.resetModules();
+    const drafts = await import("./tabDrafts");
+    saveTabDraft("s", target, "Исходный ввод", false);
+    vi.stubGlobal("performance", { getEntriesByType: () => type ? [{ type }] : [] });
+    try {
+      drafts.prepareTabDrafts();
+      expect(get()?.text).toBe(type === "reload" ? "Исходный ввод" : undefined);
+      drafts.saveTabDraft("s", target, "Новый ввод", false);
+      drafts.prepareTabDrafts();
+      expect(get()?.text).toBe("Новый ввод");
+    } finally { vi.unstubAllGlobals(); }
+  },
+);
+
+it("does not read inherited drafts if clearing storage fails", async () => {
+  vi.resetModules();
+  const drafts = await import("./tabDrafts");
+  saveTabDraft("s", target, "Старый ввод", false);
+  vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("denied"); });
+  drafts.prepareTabDrafts();
+  expect(drafts.reconcileTabDrafts("s", "org", allowed, target.scope)).toBeUndefined();
+});
