@@ -262,6 +262,49 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(presentAssistantMessage(message).status).toBe("unreadable");
   });
 
+  it.each([
+    ["revised_context_or_supported_request", "Проверьте факты и уточните задачу."],
+    ["request_context", "Добавьте недостающие данные в текст запроса."],
+    ["calendar_horizon_1_to_12_weeks", "Укажите срок от 1 до 12 недель."],
+    ["future_code", "Уточните исходные данные в тексте запроса."],
+    ["conversion_rate_percent", "Конверсия, %"],
+  ])("keeps %s out of the business context form", (key, label) => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    Object.assign(message.result.presentation.payload, {
+      code: "quality_rejected", alternatives: [[key]], owned_site: null,
+    });
+    expect(presentAssistantMessage(message)).toMatchObject({
+      summary: expect.stringContaining("не прошёл проверку"),
+      clarification: { requiresRephrase: true }, blocks: [{ type: "list", items: [label] }],
+    });
+  });
+
+  it("maps the planning audience key to the documented form field without changing the snapshot", () => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    message.result.presentation.payload.alternatives = [["target_or_target_hypothesis"]];
+    const original = structuredClone(message);
+    expect(presentAssistantMessage(message)).toMatchObject({
+      clarification: { requiresRephrase: false, alternatives: [["Целевая аудитория"]], alternativeKeys: [["target"]] },
+    });
+    expect(message).toEqual(original);
+  });
+
+  it("localizes the funnel formula and service assumptions only in the view", () => {
+    const message = assistantOf("messageDirect");
+    if (message.result?.result_kind !== "DIRECT_RESULT") throw new Error();
+    message.result.presentation.payload.calculation.assumptions = [
+      "All monetary inputs use the same caller-selected currency; no currency conversion or fees.", "Author note",
+    ];
+    const original = structuredClone(message);
+    const text = JSON.stringify(presentAssistantMessage(message));
+    expect(text).toContain("бюджет / цена лида");
+    expect(text).toContain("Все суммы указаны в одной валюте.");
+    expect(text).toContain("Author note");
+    expect(message).toEqual(original);
+  });
+
   it("asks for missing observations in the message without inventing fields in BusinessContext", () => {
     const message = assistantOf("messageNeedsInput");
     if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();

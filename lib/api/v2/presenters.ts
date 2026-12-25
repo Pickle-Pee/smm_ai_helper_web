@@ -403,13 +403,17 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return { ...base, ...presentModule(snapshot.presentation.payload.result) };
     case "NEEDS_INPUT": {
       const payload = snapshot.presentation.payload;
+      // Planning uses an internal alias for the public BusinessContext.target field.
+      const keys = payload.alternatives.map(group => group.map(key =>
+        key === "target_or_target_hypothesis" ? "target" : key));
       const requiresRephrase = payload.code === "strategy_resources_unclear" ||
-        payload.alternatives.some((group) => group.some((key) => Object.hasOwn(REPHRASE_LABELS, key)));
+        keys.some(group => group.some(key => !Object.hasOwn(CONTEXT_LABELS, key)));
       const clarification: ClarificationView = {
         code: payload.code,
         requiresRephrase,
-        alternatives: payload.alternatives.map((group) => group.map(inputLabel)),
-        alternativeKeys: payload.alternatives.map((group) => [...group]),
+        alternatives: keys.map(group => group.map(key =>
+          Object.hasOwn(INPUT_LABELS, key) ? INPUT_LABELS[key] : "Уточните исходные данные в тексте запроса.")),
+        alternativeKeys: keys,
         candidates: (payload.owned_site?.candidates ?? []).map((c) => ({ statementId: c.statement_id, statement: c.statement, sourceUrl: c.source_url })),
         snapshotId: payload.owned_site?.snapshot_id ?? null,
       };
@@ -425,7 +429,9 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
         scenarioId: null,
         title: "Нужно уточнение",
         summary:
-          requiresRephrase ? "Уточните данные и отправьте полный исправленный запрос."
+          payload.code === "quality_rejected" || payload.code === "quality_contract_rejected"
+            ? "Результат не прошёл проверку. Уточните исходные данные перед новой отправкой."
+          : requiresRephrase ? "Уточните данные и отправьте полный исправленный запрос."
           : clarification.alternatives.length > 1
             ? "Чтобы продолжить, заполните любую из групп данных ниже."
             : "Чтобы продолжить, добавьте данные ниже.",
@@ -498,6 +504,14 @@ const CALC_OUTPUT_LABELS: Record<string, string> = {
   required_budget: "Нужный бюджет",
 };
 
+const formulas = new Map([
+  ["budget/cpl", "бюджет / цена лида"],
+  ["budget/cpc*rate", "бюджет / цена клика × доля конверсии"],
+  ["traffic*rate", "трафик × доля конверсии"],
+  ["required_leads/rate", "нужное число лидов / доля конверсии"],
+  ["required_leads*cpl", "нужное число лидов × цена лида"],
+]);
+
 function presentCalculation(calc: Schemas["DirectResponse"]["calculation"]): Content | null {
   const observed = calc.calculation_type === "observed_metrics";
   if (observed) {
@@ -519,8 +533,8 @@ function presentCalculation(calc: Schemas["DirectResponse"]["calculation"]): Con
     ? [{ type: "table", caption: "Показатели", columns: ["Метрика", "Расчёт"], rows: outputs.map(({ label, value }) => [label, value]) }]
     : [{ type: "metrics", items: outputs }];
   if (inputs.length) blocks.push({ type: "heading", text: "Исходные данные" }, { type: "list", items: inputs });
-  blocks.push({ type: "paragraph", text: `Формула: ${calc.formula}` });
-  if (calc.assumptions.length) blocks.push({ type: "callout", tone: "info", text: `Допущения: ${calc.assumptions.join("; ")}` });
+  blocks.push({ type: "paragraph", text: `Формула: ${(observed ? calc.formula : formulas.get(calc.formula)) ?? calc.formula}` });
+  if (calc.assumptions.length) blocks.push({ type: "callout", tone: "info", text: `Допущения: ${calc.assumptions.map(presentServiceNote).join("; ")}` });
   return { scenarioId: null, title: "Расчёт", summary: outputs.map((o) => `${o.label}: ${o.value}`).join(", "), blocks };
 }
 
@@ -544,6 +558,10 @@ const CONFIDENCE: Record<Schemas["Finding"]["confidence"], string> = {
 
 // Match complete service messages only. Free-form model and customer text stays verbatim.
 const serviceNotes = new Map([
+  ["All monetary inputs use the same caller-selected currency; no currency conversion or fees.",
+    "Все суммы указаны в одной валюте. Пересчёт валют и комиссии не учитываются."],
+  ["Constant supplied unit costs and conversion rate; 34 significant decimal digits, fractional expected counts, no rounding to people.",
+    "Удельные затраты и конверсия постоянны. Точность расчёта — 34 значащие цифры. Ожидаемое число людей не округляется."],
   ["Economics are unavailable; profitability and affordability remain unknown.",
     "Нет финансовых данных. Пока нельзя оценить рентабельность и достаточность бюджета."],
   ["Economics absent: profitability, budget affordability and unit economics are unknown; resource priorities are qualitative.",
@@ -754,6 +772,25 @@ function presentRun(run: Schemas["RunResponse"]): Content {
 
 // These inputs belong in a revised message, not in BusinessContext.
 const REPHRASE_LABELS: Record<string, string> = {
+  ...CALC_INPUT_LABELS,
+  request_context: "Добавьте недостающие данные в текст запроса.",
+  revised_context_or_supported_request: "Проверьте факты и уточните задачу.",
+  supported_request: "Опишите задачу и ожидаемый результат.",
+  external_research_source: "Добавьте доступный источник для исследования.",
+  accessible_source_or_retry: "Проверьте доступность источника.",
+  one_competitor_url: "Укажите ссылку на одного конкурента.",
+  up_to_three_valid_competitor_urls: "Укажите до трёх действующих ссылок на сайты конкурентов.",
+  valid_numeric_parameters: "Проверьте исходные числа и единицы измерения.",
+  calendar_horizon_1_to_12_weeks: "Укажите срок от 1 до 12 недель.",
+  cac_basis: "Укажите затраты на привлечение и число новых клиентов за тот же период.",
+  roas_basis: "Укажите расходы на рекламу и выручку от неё в одной валюте.",
+  romi_basis: "Укажите расходы на маркетинг и прирост валовой прибыли до этих расходов.",
+  aov_basis: "Укажите выручку, валюту и число заказов за один период.",
+  gross_basis: "Укажите выручку и себестоимость в одной валюте.",
+  sales_basis: "Укажите число проданных единиц, цену и валюту.",
+  cpa_basis: "Укажите расходы, валюту и число целевых действий за один период.",
+  change_basis: "Укажите исходное и конечное значения в одинаковых единицах.",
+  financial_scope: "Уточните объект, источник, период и валюту расчёта.",
   positive_denominator: "Укажите ненулевое исходное количество.",
   cohort_counts: "Для каждой группы укажите отдельные показатели за один период.",
   observed_spend: "Укажите фактические расходы и валюту.",
@@ -764,8 +801,7 @@ const REPHRASE_LABELS: Record<string, string> = {
   market_research_source: "Добавьте источник данных о рынке.",
 };
 
-const INPUT_LABELS: Record<string, string> = {
-  ...REPHRASE_LABELS,
+const CONTEXT_LABELS: Record<keyof Schemas["BusinessContext"], string> = {
   business_goal: "Бизнес-цель",
   product: "Продукт",
   target: "Целевая аудитория",
@@ -779,8 +815,10 @@ const INPUT_LABELS: Record<string, string> = {
   tone: "Тон",
 };
 
+const INPUT_LABELS: Record<string, string> = { ...REPHRASE_LABELS, ...CONTEXT_LABELS };
+
 export function inputLabel(key: string): string {
-  return INPUT_LABELS[key] ?? humanize(key);
+  return Object.hasOwn(INPUT_LABELS, key) ? INPUT_LABELS[key] : humanize(key);
 }
 
 function humanize(code: string): string {
