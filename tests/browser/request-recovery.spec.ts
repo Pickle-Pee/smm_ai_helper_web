@@ -126,6 +126,19 @@ async function savedMentor(context: BrowserContext) {
   return { base, id };
 }
 
+test("preserves the separate time line in a saved roadmap item", async ({ context, page }) => {
+  const { id } = await savedMentor(context);
+  const item = "Неделя 1. Подготовить публикацию.\nПредлагаемое время · до 2 часов.";
+  const saved = JSON.parse(JSON.stringify(messages, (_, value) =>
+    value === "Месяц 1: удержание" ? item : value));
+  await context.route("**/api/v2/threads/" + id + "/messages", route => route.fulfill({ json: saved }));
+  await page.goto("/workspace?thread=" + id);
+  const line = page.getByRole("listitem").filter({ hasText: "Предлагаемое время" });
+  expect(await line.innerText()).toBe(item);
+  await page.reload();
+  expect(await line.innerText()).toBe(item);
+});
+
 test("limited strategy and Mentor history survive reload, two tabs reconcile one question via GET only", async ({ context, page }) => {
   const { base, id } = await savedMentor(context);
   const posts: string[] = [];
