@@ -202,6 +202,30 @@ it("shows a busy tab refusal over the previous result and preserves the new inpu
   expect(submit).not.toHaveBeenCalled();
 });
 
+it.each(["new", "existing"])("passes the selected competitor source through a %s cabinet thread", async (mode) => {
+  const thread = FIXTURE_IDS.strategyThreadId;
+  nav.set(mode === "new" ? "new=1&project=" + FIXTURE_IDS.projectId : "thread=" + thread);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const controller = new WorkspaceV2Controller({ api, organizationId: FIXTURE_IDS.orgId });
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+  if (mode === "existing") {
+    await waitFor(() => expect(controller.getSnapshot().details[thread]?.request.phase).toBe("settled"));
+  } else {
+    await waitFor(() => expect(projectSelect().value).toBe(FIXTURE_IDS.projectId));
+  }
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Анализ конкурентов/ }))[0]);
+  const source = "https://north.example.test/menu";
+  const text = composer().value + source;
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(composer(), { target: { value: text } });
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit.mock.calls[0][1]).toMatchObject({ message: text, competitor_urls: [source], revision: 1 });
+});
+
 it("sends a cabinet image request through the existing coordinator", async () => {
   const threadId = FIXTURE_IDS.strategyThreadId;
   nav.set(`thread=${threadId}`);

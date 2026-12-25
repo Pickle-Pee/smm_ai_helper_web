@@ -15,7 +15,7 @@ export const scenarios: Scenario[] = [
   {
     id: "competitors",
     title: "Анализ конкурентов",
-    description: "Добавьте ссылку на открытую страницу одного конкурента.",
+    description: "Добавьте ссылку на открытую страницу одного конкурента. Для анализа она будет отправлена как источник.",
     icon: Radar,
     prompt: "Проанализируй одного конкурента {brand}. Опиши его позиционирование и предложения по данным открытой страницы. Отдели наблюдения от гипотез. Ссылка на страницу: ",
   },
@@ -60,4 +60,20 @@ export const scenarioById = new Map(scenarios.map((s) => [s.id, s]));
 
 export function scenarioPrompt(scenario: Scenario, brandName?: string | null): string {
   return scenario.prompt.replace("{brand}", brandName ? `бренда ${quoted(brandName)}` : "моего бренда");
+}
+
+// Only the selected template's explicit source slot can authorize a competitor URL.
+// Leave edited prompts, multiple targets and unrelated links as ordinary text.
+export function competitorSource(id: ScenarioId | null, message: string, brandName?: string): string | undefined {
+  if (id !== "competitors") return;
+  const prefix = scenarioPrompt(scenarioById.get(id)!, brandName);
+  if (!message.startsWith(prefix)) return;
+  const source = message.slice(prefix.length).trim();
+  if (source.length > 2048 || !/^https?:\/\/[^\s\\]+$/iu.test(source)) return;
+  try {
+    const url = new URL(source);
+    if (!url.username && !url.password) return source;
+  } catch {
+    // Let the normal clarification path handle invalid input.
+  }
 }

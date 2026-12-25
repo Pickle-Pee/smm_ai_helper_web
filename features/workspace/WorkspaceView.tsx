@@ -23,7 +23,7 @@ import type { ID, ScenarioId } from "@/lib/types";
 import { DraftSession, useComposerDrafts, type CabinetComposerDraft } from "./ComposerDrafts";
 import { allowedScopes, reconcileTabDrafts, removeSubmittedDraft, saveTabDraft } from "./tabDrafts";
 import { useWorkspace } from "./store";
-import { scenarioById, scenarioPrompt, scenarios } from "./scenarios";
+import { competitorSource, scenarioById, scenarioPrompt, scenarios } from "./scenarios";
 import { useWorkspaceV2 } from "./v2/provider";
 import { SUBMISSION_UNAVAILABLE, type ThreadDetailView, type WorkspaceV2Controller } from "./v2/controller";
 import { defaultFixtureAnswer, FIXTURE_ANSWERS, FIXTURE_LABEL } from "./v2/simulation";
@@ -340,7 +340,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
       setPreviewImageRequest(false);
       if (!summary && !documentEdit) setPreviewScenario(id);
     } else {
-      updateScopedDraft({ text, image: false, scenario: summary || documentEdit ? null : id });
+      updateScopedDraft({ text, image: false, scenario: documentEdit ? null : id });
     }
     setFixtureAnswer(defaultFixtureAnswer(id));
     setContextOpen(false);
@@ -355,6 +355,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     const text = composerText.trim();
     if (!text || !controller || (!fixture && !composerScope) || tooLong) return;
     const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
+    const competitorUrl = fixture || image ? undefined : competitorSource(draftScenario, text, project?.name);
     function handOff() {
       if (session && composerScope && projectDraft.saved !== undefined) {
         removeSubmittedDraft(session, composerScope, projectDraft.saved);
@@ -369,11 +370,11 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
         return next;
       });
       await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image, projectDraft.rejectedKey,
-        !!session && !projectDraft.memoryOnly && (!projectDraft.rejectedKey || !!draftRevision));
+        !!session && !projectDraft.memoryOnly && (!projectDraft.rejectedKey || !!draftRevision), competitorUrl);
       return;
     }
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
-    const result = await controller.createThreadAndSubmit({ allowDraftEdit: !!session && !documentEdit, projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
+    const result = await controller.createThreadAndSubmit({ allowDraftEdit: !!session && !documentEdit, projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image, competitorUrl });
     if ("threadId" in result) {
       handOff();
       if (documentEdit) documentEdit.onThreadCreated(result.threadId);

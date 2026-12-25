@@ -529,7 +529,7 @@ export class WorkspaceV2Controller {
    * Creates a Copilot thread in `projectId` (fixture project ids only) and submits the first request in it.
    * Returns the new thread id immediately after creation so the UI can navigate; the request continues.
    */
-  async createThreadAndSubmit(options: { allowDraftEdit?: boolean; projectId: string; text: string; scenario?: SubmitScenario; image?: SubmittedInput["image"] }): Promise<{ threadId: string } | { error: RequestErrorView }> {
+  async createThreadAndSubmit(options: { competitorUrl?: string; allowDraftEdit?: boolean; projectId: string; text: string; scenario?: SubmitScenario; image?: SubmittedInput["image"] }): Promise<{ threadId: string } | { error: RequestErrorView }> {
     const text = options.text.trim();
     const project = this.projectById(options.projectId);
     if (!text || !project) return { error: { text: "Выберите проект для запроса.", code: null, status: null, requestId: null, retryAfterSeconds: null, resetsAt: null } };
@@ -555,12 +555,12 @@ export class WorkspaceV2Controller {
     this.upsertSummary(thread);
     this.setDetail(thread.id, () => ({ status: "ready", messages: [] }));
     this.set({ creating: false });
-    void this.submit(thread.id, options.text, options.scenario, options.image, undefined, options.allowDraftEdit);
+    void this.submit(thread.id, options.text, options.scenario, options.image, undefined, options.allowDraftEdit, options.competitorUrl);
     return { threadId: thread.id };
   }
 
   /** A normal new request (new key). Refused while the thread is fenced. */
-  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"], rejectedKey?: string, allowDraftEdit = false): Promise<void> {
+  async submit(threadId: string, text: string, scenario?: SubmitScenario, image?: SubmittedInput["image"], rejectedKey?: string, allowDraftEdit = false, competitorUrl?: string): Promise<void> {
     const message = text.trim();
     if (!message) return;
     const projectId = this.threadDtos.get(threadId)?.project_id;
@@ -571,7 +571,10 @@ export class WorkspaceV2Controller {
     if (this.coordinator.isSubmitting(threadId)) return;
     if (scenario) this.simulation?.setThreadScenario(threadId, scenario);
     this.refusedDrafts.set(threadId, { text, image: !!image, rejectedKey, memoryOnly: !allowDraftEdit });
-    await this.run(threadId, () => this.coordinator.submitNew(threadId, { message, ...(image ? { image } : {}) }, { projectId, composerText: text, rejectedKey,
+    const input: SubmittedInput = { message };
+    if (image) input.image = image;
+    else if (competitorUrl) input.competitor_urls = [competitorUrl];
+    await this.run(threadId, () => this.coordinator.submitNew(threadId, input, { projectId, composerText: text, rejectedKey,
       draftRevision: allowDraftEdit ? globalThis.crypto?.randomUUID?.() : undefined }));
     if (this.state.details[threadId]?.request.phase !== "refused") this.refusedDrafts.delete(threadId);
   }
