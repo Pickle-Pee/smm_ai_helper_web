@@ -71,9 +71,15 @@ describe("Workspace Mentor", () => {
   it("localizes saved service notes without rewriting authored paragraphs", async () => {
     const saved = structuredClone(explanation);
     const source = "Источник: Supplied business context; not independently verified";
-    saved.explanation.sections[0].paragraphs = [source, "Комментарий: " + source];
+    saved.explanation.sections[0].paragraphs = ["Market research was not supplied."];
+    saved.explanation.sections[1].paragraphs = [source, "Комментарий: " + source];
+    saved.explanation.sections[3].paragraphs = ["Гипотеза; уверенность MEDIUM: HIGH",
+      "Сохранённое основание (Вывод; LOW): MEDIUM"];
     setup(success, success, true, saved);
     expect(await screen.findByText("Источник — сведения о бизнесе от пользователя. Независимой проверки не было.")).toBeTruthy();
+    expect(screen.getByText("Market research was not supplied.")).toBeTruthy();
+    expect(screen.getByText("Гипотеза; уверенность средняя: HIGH")).toBeTruthy();
+    expect(screen.getByText("Сохранённое основание (Вывод; низкая): MEDIUM")).toBeTruthy();
     expect(screen.getByText("Комментарий: " + source)).toBeTruthy();
   });
 

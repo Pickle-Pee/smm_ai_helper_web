@@ -137,6 +137,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
       kind: "competitor_analysis",
       findings: [{ topic: "brand", text: "Подтверждённое наблюдение", kind: "OBSERVATION", confidence: "HIGH" }],
       sources: [
+        { label: "Public page; published assertions are not independently verified", url: "https://example.test/page" },
         { label: "Обзор", url: "https://example.test/review" },
         { label: "Supplied business context; not independently verified" },
       ],
@@ -148,6 +149,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
       expect.objectContaining({ type: "table", rows: [["Brand", "Подтверждённое наблюдение", "Наблюдение", "высокая"]] }),
       { type: "sources", items: [
+        { label: "Открытая страница. Опубликованные сведения не проверялись независимо.", url: "https://example.test/page" },
         { label: "Обзор", url: "https://example.test/review" },
         { label: "Сведения о бизнесе от пользователя. Независимой проверки не было.", url: null },
       ] },
@@ -163,6 +165,8 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     run.limitations = [
       "Market research was not supplied.",
       "Experiments are temporarily disabled.",
+      "Economics are unavailable; profitability and affordability remain unknown.",
+      "Economics absent: profitability, budget affordability and unit economics are unknown; resource priorities are qualitative.",
       "customer_job_or_need was not supplied; customer job and demand context are hypotheses requiring validation.",
       "Market research was not supplied. Custom note.",
       "Текст автора.",
@@ -171,11 +175,30 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
       expect.objectContaining({ type: "callout", text: expect.stringContaining(
         "Исследование рынка не предоставлено. План экспериментов временно недоступен. " +
+        "Нет финансовых данных. Пока нельзя оценить рентабельность и достаточность бюджета. " +
+        "Нет данных о рентабельности, достаточности бюджета и экономике одной продажи. Приоритеты распределения ресурсов основаны на качественной оценке. " +
         "Задача клиента не указана. Предположения о потребности и условиях спроса требуют проверки. " +
         "Market research was not supplied. Custom note. Текст автора.",
       ) }),
     ]) });
     expect(snapshot).toEqual(original);
+  });
+
+  it("presents a visual brief without an empty CTA and keeps the author's text", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    snapshot.presentation.payload.details = [
+      { headline: "Текстовый бриф", body: "Market research is unavailable.", cta: "" },
+      { kind: "positioning", findings: [{ topic: "value_proposition", text: "HIGH", kind: "HYPOTHESIS", confidence: "LOW" }] },
+    ];
+    snapshot.presentation.payload.limitations = ["Only one competitor was analyzed."];
+    const raw = structuredClone(snapshot);
+    const result = JSON.stringify(presentSnapshot(snapshot));
+    expect(result).not.toContain("Призыв к действию:");
+    expect(result).toContain("Market research is unavailable.");
+    expect(result).toContain("Ценность предложения");
+    expect(result).toContain("Удалось изучить только одного конкурента.");
+    expect(snapshot).toEqual(raw);
   });
 
   it("labels a saved partial strategy even when the limitation details are unavailable", () => {

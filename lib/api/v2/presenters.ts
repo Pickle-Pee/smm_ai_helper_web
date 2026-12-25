@@ -544,6 +544,26 @@ const CONFIDENCE: Record<Schemas["Finding"]["confidence"], string> = {
 
 // Match complete service messages only. Free-form model and customer text stays verbatim.
 const serviceNotes = new Map([
+  ["Economics are unavailable; profitability and affordability remain unknown.",
+    "Нет финансовых данных. Пока нельзя оценить рентабельность и достаточность бюджета."],
+  ["Economics absent: profitability, budget affordability and unit economics are unknown; resource priorities are qualitative.",
+    "Нет данных о рентабельности, достаточности бюджета и экономике одной продажи. Приоритеты распределения ресурсов основаны на качественной оценке."],
+  ["Only one competitor was analyzed.", "Удалось изучить только одного конкурента."],
+  ["The requested qualified lead definition is missing.", "Не указаны критерии квалификации заявки."],
+  ["One or more roadmap weeks are missing the requested measurable checkpoint.",
+    "В плане есть недели без измеримого контрольного показателя."],
+  ["One competitor analysis is unavailable.", "Анализ одного из конкурентов недоступен."],
+  ["Market research is unavailable.", "Исследование рынка недоступно."],
+  ["Experiments are unavailable.", "План экспериментов недоступен."],
+  ["An optional result is unavailable.", "Один из дополнительных результатов недоступен."],
+  ["Evidence coverage is limited.", "Объём подтверждающих данных ограничен."],
+  ["Business goal was not supplied; no business objective is inferred.", "Цель бизнеса не указана и не определялась по косвенным данным."],
+  ["One public page only; no market-wide coverage, independent proof of commercial success or customer research.",
+    "Изучена одна открытая страница. Обзора всего рынка, независимого подтверждения коммерческого успеха и исследования клиентов нет."],
+  ["Source-backed analysis only; no autonomous search or market census. Unsupported market size, growth, share and behavior remain unknown.",
+    "Анализ ограничен предоставленными источниками. Без дополнительных данных нельзя оценить размер, рост и долю рынка или поведение покупателей."],
+  ["Experiment designs are hypotheses, not forecasts; missing baseline, population, economics and resource inputs prevent formal sizing or causal conclusions.",
+    "Планы экспериментов основаны на гипотезах. Для расчёта выборки и проверки причинных связей нужны исходные показатели, данные об аудитории, экономике и ресурсах."],
   ["Market research was not supplied.", "Исследование рынка не предоставлено."],
   ["Competitor research was not supplied.", "Исследование конкурентов не предоставлено."],
   ["Experiments are temporarily disabled.", "План экспериментов временно недоступен."],
@@ -557,6 +577,12 @@ const serviceNotes = new Map([
     "Стратегия основана на предоставленных сведениях. Без данных о рынке и экономике нельзя подтвердить выводы о рынке, рентабельности и достаточности бюджета."],
   ["Text post and creative hypotheses only; no image/video generation, platform-current compliance or performance validation.",
     "Подготовлены только текст и идеи для оформления. Изображения и видео не создавались. Соответствие актуальным требованиям площадки и эффективность не проверялись."],
+  ["Public page; published assertions are not independently verified",
+    "Открытая страница. Опубликованные сведения не проверялись независимо."],
+  ["Caller-supplied source excerpt; not independently verified",
+    "Предоставленный отрывок из источника. Независимой проверки не было."],
+  ["Источник: Caller-supplied source excerpt; not independently verified",
+    "Источник — предоставленный отрывок. Независимой проверки не было."],
   ["Источник: Supplied business context; not independently verified",
     "Источник — сведения о бизнесе от пользователя. Независимой проверки не было."],
   ["Supplied business context; not independently verified",
@@ -567,9 +593,70 @@ export function presentServiceNote(text: string): string {
   return serviceNotes.get(text) ?? text;
 }
 
+const mentorConfidence = /^(Сохранённое основание \()?((?:Утверждение источника|Наблюдение|Вывод|Гипотеза|Допущение|Прогноз|Рекомендация)); (уверенность )?(LOW|MEDIUM|HIGH|UNKNOWN)(\))?: /u;
+
+export function presentMentorParagraph(section: string, text: string): string {
+  if (section === "inputs") {
+    const source = /^Источник: Public page; published assertions are not independently verified — (https?:\/\/\S+)$/u.exec(text);
+    if (source) return "Источник — открытая страница. Сведения не проверялись независимо. " + source[1];
+    return text.startsWith("Источник: ") ? presentServiceNote(text) : text;
+  }
+  if (section === "limitations") return presentServiceNote(text);
+  if (section !== "rationale") return text;
+  // Only the two generated prefixes contain a confidence enum. Keep the claim verbatim.
+  return text.replace(mentorConfidence, (prefix, opening, kind, label, code: keyof typeof CONFIDENCE, closing) =>
+    (!!opening === !!closing && !!opening !== !!label) ? prefix.replace(code, CONFIDENCE[code]) : prefix);
+}
+
 function limitationsBlock(limitations: string[] | undefined): ResultBlock[] {
   return limitations?.length ? [{ type: "callout", tone: "warning", text: `Ограничения: ${limitations.map(presentServiceNote).join(" ")}` }] : [];
 }
+
+const findingTopics = new Map([
+  ["market_definition", "Границы рынка"],
+  ["category_structure", "Структура категории"],
+  ["market_size_if_supported", "Оценка размера рынка"],
+  ["demand_drivers", "Факторы спроса"],
+  ["demand_barriers", "Барьеры спроса"],
+  ["segments", "Сегменты"],
+  ["segment_attractiveness", "Привлекательность сегментов"],
+  ["JTBD", "Задачи клиентов"],
+  ["CEP", "Ситуации выбора"],
+  ["alternatives", "Альтернативы"],
+  ["audience_findings", "Выводы об аудитории"],
+  ["market_opportunities", "Рыночные возможности"],
+  ["white_spaces", "Свободные ниши"],
+  ["research_gaps", "Пробелы в исследовании"],
+  ["competitor_set", "Группа конкурентов"],
+  ["direct_competitors", "Прямые конкуренты"],
+  ["indirect_competitors", "Косвенные конкуренты"],
+  ["substitutes", "Заменители"],
+  ["observable_positioning", "Наблюдаемое позиционирование"],
+  ["offers", "Предложения"],
+  ["proof", "Подтверждения"],
+  ["strengths", "Сильные стороны"],
+  ["weaknesses", "Слабые стороны"],
+  ["patterns", "Закономерности"],
+  ["contradictions", "Противоречия"],
+  ["market_gaps", "Пробелы на рынке"],
+  ["differentiation_hypotheses", "Гипотезы об отличиях"],
+  ["category", "Категория"],
+  ["frame_of_reference", "Основа сравнения"],
+  ["target", "Целевая аудитория"],
+  ["demand_context", "Условия спроса"],
+  ["JTBD_frame", "Задача клиента"],
+  ["value_proposition", "Ценность предложения"],
+  ["differentiation", "Отличия"],
+  ["points_of_parity", "Общие черты"],
+  ["points_of_difference", "Отличительные черты"],
+  ["RTB", "Основания доверять"],
+  ["positioning_statement", "Формулировка позиционирования"],
+  ["USP_directions", "Варианты УТП"],
+  ["offer", "Предложение"],
+  ["message_hierarchy", "Приоритеты сообщений"],
+  ["claim_risks", "Риски утверждений"],
+  ["validation_plan", "План проверки"],
+]);
 
 function presentFindings(findings: Schemas["Findings"]): Content {
   const meta = FINDINGS_META[findings.kind];
@@ -579,13 +666,13 @@ function presentFindings(findings: Schemas["Findings"]): Content {
       type: "table",
       caption: meta.title,
       columns: ["Тема", "Содержание", "Тип", "Уверенность"],
-      rows: findings.findings.map((f) => [humanize(f.topic), f.text, FINDING_KIND[f.kind], CONFIDENCE[f.confidence]]),
+      rows: findings.findings.map((f) => [findingTopics.get(f.topic) ?? humanize(f.topic), f.text, FINDING_KIND[f.kind], CONFIDENCE[f.confidence]]),
     });
   }
   if (findings.sources?.length) {
     blocks.push({ type: "heading", text: "Источники" }, {
       type: "sources",
-      items: findings.sources.map((s) => ({ label: s.url ? s.label : presentServiceNote(s.label), url: s.url ?? null })),
+      items: findings.sources.map((s) => ({ label: s.url && s.label !== "Public page; published assertions are not independently verified" ? s.label : presentServiceNote(s.label), url: s.url ?? null })),
     });
   }
   blocks.push(...limitationsBlock(findings.limitations));
@@ -596,12 +683,12 @@ function presentModule(result: Schemas["ModuleResponse"]["result"]): Content {
   if ("headline" in result) {
     return {
       scenarioId: "ad-copy",
-      title: "Публикация",
+      title: result.headline === "Текстовый бриф" && !result.cta ? result.headline : "Публикация",
       summary: result.headline,
       blocks: [
         { type: "heading", text: result.headline },
         { type: "markdown", text: result.body },
-        { type: "callout", tone: "info", text: `Призыв к действию: ${result.cta}` },
+        ...(result.cta.trim() ? [{ type: "callout", tone: "info", text: `Призыв к действию: ${result.cta}` } as const] : []),
         ...limitationsBlock(result.limitations),
       ],
     };
