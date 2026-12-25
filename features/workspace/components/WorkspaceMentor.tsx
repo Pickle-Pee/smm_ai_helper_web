@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Form";
 import type { CabinetApi } from "@/lib/api/v2/cabinet";
 import { isWebApiError } from "@/lib/api/v2/errors";
-import { presentError, presentServiceNote } from "@/lib/api/v2/presenters";
+import { presentError, presentMentorParagraph } from "@/lib/api/v2/presenters";
 import { createRequestKey } from "@/lib/api/v2/request-key";
 import type { Schemas } from "@/lib/api/v2/types";
 import { mentorReceipt, type MentorReceipt, type PendingStorePrincipal } from "@/lib/api/v2/pending-store-idb";
@@ -54,6 +54,15 @@ export function WorkspaceMentor({ api, messageId, principal }: {
     try {
       await action();
     } catch (failure) {
+      // A denied read of the discussion invalidates both previously rendered resources.
+      // Keep the durable question fence. A missing individual receipt is handled separately.
+      if (isWebApiError(failure) && (failure.status === 401 || failure.status === 403 || failure.status === 404)) {
+        setHistory(undefined);
+        setExplanation(undefined);
+        setReceipt(undefined);
+        setQuestion("");
+        setRejectedDraft("");
+      }
       setError(failure instanceof ReceiptUnavailable
         ? "Не удалось подтвердить состояние вопроса в этом браузере. Проверьте историю перед отправкой."
         : isWebApiError(failure) ? presentError(failure).text : "Не удалось связаться с Mentor.");
@@ -94,6 +103,10 @@ export function WorkspaceMentor({ api, messageId, principal }: {
         : await api.askMentorQuestion(messageId, { request_key: current.key, question: draft });
     } catch (failure) {
       if (!isWebApiError(failure)) return;
+      // A missing receipt alone says nothing about access. Hide a denied
+      // discussion immediately, without releasing the pending key.
+      if (failure.status === 401 || (failure.status === 403 && failure.code === "forbidden") ||
+          (draft !== undefined && failure.status === 404 && failure.code === "not_found")) throw failure;
       if (failure.kind === "http" && failure.code === "mentor_answer_rejected" &&
           failure.status === 500 && (failure.operation === "askMentorQuestion" || failure.operation === "getMentorQuestion")) {
         await store({ expected: current, next: { ...current, state: "rejected" } });
@@ -143,7 +156,7 @@ export function WorkspaceMentor({ api, messageId, principal }: {
       {explanation?.explanation.sections.map((section) => (
         <div key={section.key}>
           <h5>{section.title}</h5>
-          <ResultMarkdown text={section.paragraphs.map(presentServiceNote).join("\n\n")} />
+          <ResultMarkdown text={section.paragraphs.map(text => presentMentorParagraph(section.key, text)).join("\n\n")} />
         </div>
       ))}
       {explanation === null && <p>Пояснение к стратегии пока не создано.</p>}

@@ -88,3 +88,9 @@ describe("contextCompleteness", () => {
 it("parseList splits on commas and new lines", () => {
   expect(parseList("VK, Telegram\n 2ГИС ,, ")).toEqual(["VK", "Telegram", "2ГИС"]);
 });
+
+it("localizes the missing tone label without editing the saved value", () => {
+  const project = { ...projects[0], toneOfVoice: "" };
+  expect(contextCompleteness(project).missing).toContain("Тон общения");
+  expect(project.toneOfVoice).toBe("");
+});

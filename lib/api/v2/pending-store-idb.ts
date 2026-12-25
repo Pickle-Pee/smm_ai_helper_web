@@ -40,6 +40,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export interface PendingStorePrincipal {
   userId: string;
   orgId: string;
+  /** Server issuance time for expiry cleanup only, never part of the recovery scope. */
+  sessionIssuedAt?: number;
 }
 
 export function scopeOf(principal: PendingStorePrincipal): string {
@@ -48,6 +50,7 @@ export function scopeOf(principal: PendingStorePrincipal): string {
 
 /** Row layout (schema version 1). `scope`, `requestKey` and `threadId` stay top-level in every version. */
 interface StoredRow {
+  sessionIssuedAt?: number;
   scope: string;
   userId: string;
   requestKey: string;
@@ -57,10 +60,12 @@ interface StoredRow {
   status: PendingRequestStatus;
   payload: SubmitMessageRequest;
   composerText?: string;
+  draftRevision?: string;
   supersededBy?: string;
   projectId?: string;
   /** Written by this store for a record whose payload was already unavailable; the placeholder is never resent. */
   payloadUnavailable?: true;
+  ambiguous?: true;
   createdAt: string;
   updatedAt: string;
 }
@@ -93,13 +98,15 @@ export function decodeRow(row: unknown): PendingRequestRecord | null {
     requestKey: r.requestKey,
     revision,
     ...(typeof r.composerText === "string" && r.composerText.trim() === r.payload?.message ? { composerText: r.composerText } : {}),
+    ...(typeof r.draftRevision === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(r.draftRevision)
+      ? { draftRevision: r.draftRevision } : {}),
     ...(typeof r.projectId === "string" ? { projectId: r.projectId } : {}),
     ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
     ...(typeof r.supersededBy === "string" && isRequestKey(r.supersededBy) ? { supersededBy: r.supersededBy } : {}),
   };
   const placeholder = { message: "", request_key: r.requestKey, revision };
   if (payloadOk && r.payloadUnavailable === true) {
-    return deepFreeze({ ...base, status, payload: placeholder, payloadUnavailable: true as const });
+    return deepFreeze({ ...base, ...(r.ambiguous === true ? { ambiguous: true as const } : {}), status, payload: placeholder, payloadUnavailable: true as const });
   }
   if (payloadOk) return deepFreeze({ ...base, status, payload: r.payload as SubmitMessageRequest });
   // Unknown schema / damaged: no field of it can be trusted, the claimed status included. Fence the thread and
@@ -112,6 +119,7 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
   return {
     scope: scopeOf(principal),
     userId: principal.userId,
+    ...(principal.sessionIssuedAt !== undefined ? { sessionIssuedAt: principal.sessionIssuedAt } : {}),
     requestKey: record.requestKey,
     threadId: record.threadId,
     revision: record.revision,
@@ -120,7 +128,9 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
     payload: structuredClone(record.payload) as SubmitMessageRequest,
     ...(record.supersededBy ? { supersededBy: record.supersededBy } : {}),
     ...(record.composerText !== undefined ? { composerText: record.composerText } : {}),
+    ...(record.draftRevision ? { draftRevision: record.draftRevision } : {}),
     ...(record.projectId ? { projectId: record.projectId } : {}),
+    ...(record.ambiguous ? { ambiguous: true as const } : {}),
     ...(record.payloadUnavailable ? { payloadUnavailable: true as const } : {}),
     createdAt: record.createdAt ?? now.toISOString(),
     updatedAt: now.toISOString(),
@@ -194,6 +204,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
   private queue: Promise<void> = Promise.resolve();
   private failure: unknown = null;
   private closed = false;
+  onPeerChange?: () => void;
   /** Write counter and the counter value of the last local write per key (protects writes racing a refresh). */
   private generation = 0;
   private readonly localWrites = new Map<string, number>();
@@ -206,7 +217,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
     private readonly channel: IndexedDbStoreOptions["channel"],
   ) {
     channel?.addEventListener("message", () => {
-      void this.refresh().catch(() => undefined);
+      void this.refresh().then(() => this.onPeerChange?.()).catch(() => undefined);
     });
   }
 
@@ -238,7 +249,16 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
     this.localWrites.set(record.requestKey, ++this.generation);
     this.cache.set(record.requestKey, record);
     const row = encodeRow(this.principal, record, this.now());
-    this.enqueue((store) => store.put(row));
+    this.enqueue((store) => {
+      // Preserve the newest session across peer reconciliation, even when
+      // the writer's cache predates another tab's commit.
+      const previous = store.get([row.scope, row.requestKey]);
+      previous.onsuccess = () => {
+        const issuedAt = previous.result?.sessionIssuedAt;
+        if (Number.isFinite(issuedAt) && issuedAt > (row.sessionIssuedAt ?? -Infinity)) row.sessionIssuedAt = issuedAt;
+        store.put(row);
+      };
+    });
   }
 
   /** Consume a draft once, including in browsers without Web Locks. Commit before POST. */
@@ -324,6 +344,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
 
   close() {
     this.closed = true;
+    this.onPeerChange = undefined;
     this.channel?.close();
     this.db.close();
   }
@@ -366,7 +387,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
  * Logout: removes every record of a user (all organizations) without needing an open store instance.
  * Call it from the logout flow BEFORE the session cookie is dropped by the server response.
  */
-export async function clearPrincipalRecords(factory: IDBFactory, userId: string, dbName = PENDING_DB_NAME): Promise<number> {
+export async function clearPrincipalRecords(factory: IDBFactory, userId: string, dbName = PENDING_DB_NAME, expiredSessionIssuedAt?: number): Promise<number> {
   const db = await openPendingDb(factory, dbName);
   try {
     const tx = db.transaction(STORE, "readwrite");
@@ -374,6 +395,9 @@ export async function clearPrincipalRecords(factory: IDBFactory, userId: string,
     const rows = (await req(store.getAll())) as Partial<StoredRow>[];
     let removed = 0;
     for (const row of rows) {
+      // Explicit logout clears all sessions. A delayed 401 must not erase
+      // records written with a newer cookie in another tab.
+      if (expiredSessionIssuedAt !== undefined && row.sessionIssuedAt !== undefined && row.sessionIssuedAt > expiredSessionIssuedAt) continue;
       if (row.userId === userId) {
         store.delete([row.scope as string, row.requestKey as string]);
         removed += 1;

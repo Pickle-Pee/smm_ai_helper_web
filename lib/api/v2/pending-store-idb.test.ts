@@ -327,3 +327,57 @@ describe("IndexedDbPendingRequestStore", () => {
     await vi.waitFor(() => expect(b.list()).toHaveLength(1));
   });
 });
+
+it("round-trips an optional draft revision locally without changing the submitted payload", async () => {
+  const factory = new IDBFactory();
+  const { api } = server();
+  const a = await tab(factory, api);
+  const draftRevision = crypto.randomUUID();
+  const draft = record({ status: "rejected", draftRevision });
+  a.store.put(draft);
+  await a.store.flush();
+  a.store.close();
+  const b = await tab(factory, api);
+  const saved = b.store.get(draft.requestKey);
+  expect(saved?.draftRevision).toBe(draftRevision);
+  expect(saved?.payload).toEqual(draft.payload);
+  b.store.close();
+});
+
+it("blocks a stale tab after an ambiguous response without retaining the submitted text", async () => {
+  const factory = new IDBFactory();
+  const { api, submit } = server({ scenario: "ambiguous" });
+  const a = await tab(factory, api);
+  const b = await tab(factory, api);
+  const thread = await api.createThread(FIXTURE_IDS.projectId, { kind: "copilot" });
+  await a.coordinator.submitNew(thread.id, calc, { composerText: calc.message });
+  await a.store.flush();
+  await expect(b.coordinator.submitNew(thread.id, calc)).rejects.toMatchObject({ reason: "unresolved_request" });
+  await expect(b.coordinator.startNewRequest(thread.id, calc, { acknowledgeMayRegenerate: true }))
+    .rejects.toMatchObject({ reason: "unresolved_request" });
+  expect(b.store.list()).toMatchObject([{ payloadUnavailable: true, payload: { message: "" } }]);
+  expect(JSON.stringify(b.store.list())).not.toContain(calc.message);
+  expect(submit).toHaveBeenCalledOnce();
+  a.store.close();
+  b.store.close();
+});
+
+it("does not erase a newer session's pending request after a delayed expiry", async () => {
+  const factory = new IDBFactory();
+  const { api } = server();
+  const earlier = await tab(factory, api, { ...MARIA, sessionIssuedAt: 100 });
+  const later = await tab(factory, api, { ...MARIA, sessionIssuedAt: 200 });
+  const fresh = record();
+  earlier.store.put(record());
+  later.store.put(fresh);
+  await Promise.all([earlier.store.flush(), later.store.flush()]);
+  // An older tab reconciles the newer record through a read-only request.
+  await earlier.store.refresh();
+  earlier.store.put({ ...fresh, payloadUnavailable: true, payload: { ...fresh.payload, message: "" } });
+  await earlier.store.flush();
+  expect(await clearPrincipalRecords(factory, MARIA.userId, undefined, 100)).toBe(1);
+  await later.store.refresh();
+  expect(later.store.list().map(r => r.requestKey)).toEqual([fresh.requestKey]);
+  earlier.store.close();
+  later.store.close();
+});

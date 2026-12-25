@@ -23,7 +23,7 @@ import type { ID, ScenarioId } from "@/lib/types";
 import { DraftSession, useComposerDrafts, type CabinetComposerDraft } from "./ComposerDrafts";
 import { allowedScopes, reconcileTabDrafts, removeSubmittedDraft, saveTabDraft } from "./tabDrafts";
 import { useWorkspace } from "./store";
-import { scenarioById, scenarioPrompt, scenarios } from "./scenarios";
+import { competitorSource, scenarioById, scenarioPrompt, scenarios } from "./scenarios";
 import { useWorkspaceV2 } from "./v2/provider";
 import { SUBMISSION_UNAVAILABLE, type ThreadDetailView, type WorkspaceV2Controller } from "./v2/controller";
 import { defaultFixtureAnswer, FIXTURE_ANSWERS, FIXTURE_LABEL } from "./v2/simulation";
@@ -236,17 +236,22 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
   const version = composerScope && allowed?.get(composerScope);
   const draftReadOnly = !fixture && (!composerScope || state.creating || (!!session && !documentEdit && !version));
   const canRestore = isNew || (detail?.status === "ready" && threadId && controller?.canStartNormalRequest(threadId));
+  const draftRevision = recovered?.draftRevision;
+  const original = recovered?.text;
+  const rejectedKey = recovered?.rejectedKey;
   useLayoutEffect(() => {
     if (!session || !allowed || !state.orgId) return;
     const org = state.orgId;
-    const saved = reconcileTabDrafts(session, org, allowed, canRestore && !recovered ? composerScope : null);
+    const saved = reconcileTabDrafts(session, org, allowed,
+      canRestore ? composerScope : null, draftRevision, original);
     setDrafts(previous => {
       const filtered = Object.entries(previous).filter(([key, draft]) =>
-        !draft.version || !key.startsWith(org + ":") || allowed.get(key) === draft.version);
+        !draft.version || !key.startsWith(org + ":") || (allowed.get(key) === draft.version &&
+          !(canRestore && key === composerScope && draft.rejectedKey && draft.rejectedKey !== rejectedKey)));
       const next = filtered.length === Object.keys(previous).length ? previous : Object.fromEntries(filtered);
-      return saved && composerScope && !next[composerScope] ? { ...next, [composerScope]: saved } : next;
+      return saved && composerScope && !next[composerScope] ? { ...next, [composerScope]: { ...saved, rejectedKey } } : next;
     });
-  }, [session, allowed, state.orgId, composerScope, canRestore, !!recovered, setDrafts]);
+  }, [session, allowed, state.orgId, composerScope, canRestore, original, draftRevision, rejectedKey, setDrafts]);
   const projectDraft = (composerScope && drafts[composerScope]) ||
     (recovered ? { ...recovered, scenario: null } : EMPTY_COMPOSER_DRAFT);
   const composerText = documentEdit ? (composerScope && drafts[composerScope] ? projectDraft.text : documentEdit.prompt)
@@ -264,7 +269,10 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     if (session && version) {
       draft.version = version;
       draft.saved = Date.now();
-      saveTabDraft(session, { scope: composerScope, version }, draft.rejectedKey ? "" : draft.text, draft.image, draft.saved);
+      // Store only a user's subsequent edit. The rejection and its retry key stay in the operation store.
+      const revision = draft.rejectedKey && draft.rejectedKey === rejectedKey ? draftRevision : undefined;
+      const text = draft.memoryOnly || (draft.rejectedKey && !revision) ? "" : revision && draft.text === original ? null : draft.text;
+      saveTabDraft(session, { scope: composerScope, version }, text, draft.image, draft.saved, revision);
     }
     setDrafts(existing => ({ ...existing, [composerScope]: draft }));
   }
@@ -332,7 +340,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
       setPreviewImageRequest(false);
       if (!summary && !documentEdit) setPreviewScenario(id);
     } else {
-      updateScopedDraft({ text, image: false, scenario: summary || documentEdit ? null : id });
+      updateScopedDraft({ text, image: false, scenario: documentEdit ? null : id });
     }
     setFixtureAnswer(defaultFixtureAnswer(id));
     setContextOpen(false);
@@ -347,6 +355,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     const text = composerText.trim();
     if (!text || !controller || (!fixture && !composerScope) || tooLong) return;
     const image = !documentEdit && imagesEnabled && imageRequest ? { variants: 1 } : undefined;
+    const competitorUrl = fixture || image ? undefined : competitorSource(draftScenario, text, project?.name);
     function handOff() {
       if (session && composerScope && projectDraft.saved !== undefined) {
         removeSubmittedDraft(session, composerScope, projectDraft.saved);
@@ -360,11 +369,12 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
         delete next[composerScope];
         return next;
       });
-      await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image, projectDraft.rejectedKey);
+      await controller.submit(summary.id, composerText, fixture ? fixtureAnswer : undefined, image, projectDraft.rejectedKey,
+        !!session && !projectDraft.memoryOnly && (!projectDraft.rejectedKey || !!draftRevision), competitorUrl);
       return;
     }
     if (!draftProjectId || (documentEdit && draftProjectId !== documentEdit.projectId)) return;
-    const result = await controller.createThreadAndSubmit({ projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image });
+    const result = await controller.createThreadAndSubmit({ allowDraftEdit: !!session && !documentEdit, projectId: draftProjectId, text: composerText, scenario: fixture ? fixtureAnswer : undefined, image, competitorUrl });
     if ("threadId" in result) {
       handOff();
       if (documentEdit) documentEdit.onThreadCreated(result.threadId);
@@ -621,7 +631,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
           text={detail?.request.pendingMessage ?? lastUserText(detail)}
           warning={
             execution?.newRequestWarning ??
-            "Новый запрос получит новый ключ. Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах)."
+            "Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах)."
           }
           inNewThread={execution?.status === "running_overdue" || execution?.status === "running" || execution?.status === "queued" || execution?.status === "pending"}
           onCancel={() => setStartNewOpen(false)}
@@ -861,7 +871,7 @@ function NewThreadIntro({ brandName, onPick, fixture, disabled }: { brandName?: 
         <p className={styles.introText}>
           {fixture
             ? "Выберите Copilot-сценарий — мы подставим формулировку запроса. Ответы в этой версии берутся из тестовых данных."
-            : "Опишите маркетинговую задачу своими словами или выберите один из сценариев."}
+            : "Опишите задачу или выберите шаблон запроса. Его можно изменить перед отправкой. В зависимости от задачи вы получите ответ чата, результат модуля или уточняющий вопрос."}
         </p>
         <ul className={styles.introGrid}>
           {scenarios.map((s) => {

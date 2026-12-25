@@ -17,14 +17,6 @@ const TONE: Record<string, BadgeTone> = {
   danger: "danger",
 };
 
-const RECORD_STATUS: Record<ThreadRequestView["fencedKeys"][number]["status"], string> = {
-  sending: "отправка не подтверждена",
-  accepted: "принят сервером",
-  unresolved: "исход не подтверждён",
-  rejected: "отклонён",
-  superseded: "заменён новым запросом",
-};
-
 export interface RequestStatusActions {
   onCheckStatus: () => void;
   onStopWaiting: () => void;
@@ -96,10 +88,8 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
       {error && phase !== "rejected" && phase !== "unknown" && (
         <p className={styles.statusError}>
           {error.text}
-          {error.requestId ? ` · код обращения ${error.requestId}` : ""}
         </p>
       )}
-      {error?.requestId && phase === "unknown" && <p className={styles.statusError}>Код обращения для поддержки: {error.requestId}</p>}
       {phase === "rejected" && error?.resetsAt && <p className={styles.statusError}>Лимит обновится {new Date(error.resetsAt).toLocaleString("ru-RU")}.</p>}
       <div className={styles.statusActions}>
         {(phase === "unknown" || (reconcileOnly && phase === "settled") || refusal?.reason === "store_unavailable") && (
@@ -135,19 +125,6 @@ export function RequestStatus({ request, canAct, actions, fixture = true }: { re
           </Button>
         )}
       </div>
-      {/* Technical identifiers only where support may need them: an outcome that is not confirmed. */}
-      {phase === "unknown" && request.fencedKeys.length > 0 && (
-        <details className={styles.diagnostics}>
-          <summary>Данные для поддержки</summary>
-          <ul>
-            {request.fencedKeys.map((k) => (
-              <li key={k.requestKey}>
-                <code>{k.requestKey}</code> · версия {k.revision} · {RECORD_STATUS[k.status]}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </section>
   );
 }

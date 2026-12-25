@@ -41,7 +41,7 @@ export function ContextPanel({
 
       <section className={styles.contextSection} aria-labelledby="ctx-scenarios">
         <h3 className={styles.contextLabel} id="ctx-scenarios">
-          Сценарии
+          Шаблоны запросов
         </h3>
         <ul className={styles.scenarioList}>
           {scenarios.map((s) => {
@@ -76,7 +76,7 @@ function BrandContext({ project, projectLink }: { project: Project; projectLink:
     { label: "Продукт", value: project.description },
     { label: "Аудитория", value: project.audience },
     { label: "УТП", value: project.usp },
-    { label: "Tone of voice", value: project.toneOfVoice },
+    { label: "Тон общения", value: project.toneOfVoice },
   ];
 
   return (

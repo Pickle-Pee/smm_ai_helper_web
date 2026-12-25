@@ -110,7 +110,7 @@ export const contextFields = [
   { key: "description", label: "Описание продукта" },
   { key: "audience", label: "Целевая аудитория" },
   { key: "usp", label: "УТП" },
-  { key: "toneOfVoice", label: "Tone of voice" },
+  { key: "toneOfVoice", label: "Тон общения" },
   { key: "goals", label: "Цели" },
   { key: "competitors", label: "Конкуренты" },
   { key: "channels", label: "Каналы" },

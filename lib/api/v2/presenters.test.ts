@@ -125,7 +125,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
         payload: { schema_version: "web_chat.v1", kind: "CHAT_REPLY", reply: "**Ответ**", follow_up_question: "Есть уточнения?" },
       },
     })).toMatchObject({
-      status: "available", kind: "CHAT_REPLY",
+      status: "available", kind: "CHAT_REPLY", title: "Ответ чата", scenarioId: null,
       blocks: [{ type: "markdown", text: "**Ответ**" }, { type: "paragraph", text: "Есть уточнения?" }],
     });
   });
@@ -137,6 +137,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
       kind: "competitor_analysis",
       findings: [{ topic: "brand", text: "Подтверждённое наблюдение", kind: "OBSERVATION", confidence: "HIGH" }],
       sources: [
+        { label: "Public page; published assertions are not independently verified", url: "https://example.test/page" },
         { label: "Обзор", url: "https://example.test/review" },
         { label: "Supplied business context; not independently verified" },
       ],
@@ -148,6 +149,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
       expect.objectContaining({ type: "table", rows: [["Brand", "Подтверждённое наблюдение", "Наблюдение", "высокая"]] }),
       { type: "sources", items: [
+        { label: "Открытая страница. Опубликованные сведения не проверялись независимо.", url: "https://example.test/page" },
         { label: "Обзор", url: "https://example.test/review" },
         { label: "Сведения о бизнесе от пользователя. Независимой проверки не было.", url: null },
       ] },
@@ -163,6 +165,8 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     run.limitations = [
       "Market research was not supplied.",
       "Experiments are temporarily disabled.",
+      "Economics are unavailable; profitability and affordability remain unknown.",
+      "Economics absent: profitability, budget affordability and unit economics are unknown; resource priorities are qualitative.",
       "customer_job_or_need was not supplied; customer job and demand context are hypotheses requiring validation.",
       "Market research was not supplied. Custom note.",
       "Текст автора.",
@@ -171,10 +175,48 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(presentSnapshot(snapshot)).toMatchObject({ blocks: expect.arrayContaining([
       expect.objectContaining({ type: "callout", text: expect.stringContaining(
         "Исследование рынка не предоставлено. План экспериментов временно недоступен. " +
+        "Нет финансовых данных. Пока нельзя оценить рентабельность и достаточность бюджета. " +
+        "Нет данных о рентабельности, достаточности бюджета и экономике одной продажи. Приоритеты распределения ресурсов основаны на качественной оценке. " +
         "Задача клиента не указана. Предположения о потребности и условиях спроса требуют проверки. " +
         "Market research was not supplied. Custom note. Текст автора.",
       ) }),
     ]) });
+    expect(snapshot).toEqual(original);
+  });
+
+  it("presents a visual brief without an empty CTA and keeps the author's text", () => {
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");
+    snapshot.presentation.payload.details = [
+      { headline: "Текстовый бриф", body: "Market research is unavailable.", cta: "" },
+      { kind: "positioning", findings: [{ topic: "value_proposition", text: "HIGH", kind: "HYPOTHESIS", confidence: "LOW" }] },
+    ];
+    snapshot.presentation.payload.limitations = ["Only one competitor was analyzed."];
+    const raw = structuredClone(snapshot);
+    const result = JSON.stringify(presentSnapshot(snapshot));
+    expect(result).not.toContain("Призыв к действию:");
+    expect(result).toContain("Market research is unavailable.");
+    expect(result).toContain("Ценность предложения");
+    expect(result).toContain("Удалось изучить только одного конкурента.");
+    expect(snapshot).toEqual(raw);
+  });
+
+  it("shows a standalone headline once and keeps nested headings and limitation text", () => {
+    const post = assistantOf("messageModule");
+    const view = presentAssistantMessage(post);
+    if (view.status !== "available") throw new Error();
+    expect(view.summary).toBe("");
+    expect(view.blocks.filter(block => block.type === "heading")).toHaveLength(1);
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error();
+    const run = snapshot.presentation.payload;
+    run.details = [{ kind: "post", headline: "Заголовок", body: "Текст", cta: "Действие", limitations: ["Общее условие"] }];
+    run.limitations = ["Общее условие", "Дополнение"];
+    const original = structuredClone(snapshot);
+    const text = JSON.stringify(presentSnapshot(snapshot));
+    expect(text.match(/Общее условие/g)).toHaveLength(1);
+    expect(text).toContain("Заголовок");
+    expect(text).toContain("Дополнение");
     expect(snapshot).toEqual(original);
   });
 
@@ -237,6 +279,123 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     }
     Object.assign(calculation, { outputs: null, row_order: ["Ноябрь", "Декабрь"] });
     expect(presentAssistantMessage(message).status).toBe("unreadable");
+  });
+
+  it.each([
+    ["revised_context_or_supported_request", "Проверьте факты и уточните задачу."],
+    ["one_competitor_url", "Укажите ссылку на одного конкурента."],
+    ["request_context", "Добавьте недостающие данные в текст запроса."],
+    ["calendar_horizon_1_to_12_weeks", "Укажите срок от 1 до 12 недель."],
+    ["future_code", "Уточните исходные данные в тексте запроса."],
+    ["conversion_rate_percent", "Конверсия, %"],
+  ])("keeps %s out of the business context form", (key, label) => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    Object.assign(message.result.presentation.payload, {
+      code: "quality_rejected", alternatives: [[key]], owned_site: null,
+    });
+    const receipt = { ...fixtures.responses.messageNeedsInput(), assistant_message: message };
+    expect(presentExecution(receipt).description).toContain("Исправить запрос");
+    expect(presentExecution({ ...receipt, next_action: "wait_for_author" }).description).not.toContain("Исправить запрос");
+    expect(presentAssistantMessage(message)).toMatchObject({
+      summary: expect.stringContaining("не прошёл проверку"),
+      clarification: { requiresRephrase: true }, blocks: [{ type: "list", items: [label] }],
+    });
+  });
+
+  it("explains an empty or unavailable market source and keeps the original response intact", () => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    Object.assign(message.result.presentation.payload, {
+      code: "module_blocked", alternatives: [["market_research_source"]], owned_site: null,
+    });
+    const saved = structuredClone(message);
+    const view = presentAssistantMessage(message);
+    expect(view).toMatchObject({
+      clarification: { requiresRephrase: true },
+      blocks: [{ type: "list", items: [expect.stringMatching(/нет доступных данных.*рабочую ссылку.*выдержку.*Источник A/u)] }],
+    });
+    expect(message).toEqual(saved);
+  });
+
+  it("maps the planning audience key to the documented form field without changing the snapshot", () => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    message.result.presentation.payload.alternatives = [["target_or_target_hypothesis"]];
+    const original = structuredClone(message);
+    expect(presentAssistantMessage(message)).toMatchObject({
+      clarification: { requiresRephrase: false, alternatives: [["Целевая аудитория"]], alternativeKeys: [["target"]] },
+    });
+    expect(message).toEqual(original);
+  });
+
+  it("localizes the funnel formula and service assumptions only in the view", () => {
+    const message = assistantOf("messageDirect");
+    if (message.result?.result_kind !== "DIRECT_RESULT") throw new Error();
+    message.result.presentation.payload.calculation.assumptions = [
+      "All monetary inputs use the same caller-selected currency; no currency conversion or fees.", "Author note",
+    ];
+    const original = structuredClone(message);
+    const text = JSON.stringify(presentAssistantMessage(message));
+    expect(text).toContain("бюджет / цена лида");
+    expect(text).toContain("Все суммы указаны в одной валюте.");
+    expect(text).toContain("не учитываются. Author note");
+    expect(message).toEqual(original);
+  });
+
+  it.each([
+    ["budget/cpl", "1E-7", "0.0000001", "цена лида"],
+    ["budget/cpc*rate", "4.00", "4.00", "(конверсия в процентах / 100)"],
+    ["traffic*rate", "0.00", "0.00", "(конверсия в процентах / 100)"],
+    ["required_leads/rate", "1.2E+2", "120", "/ (конверсия в процентах / 100)"],
+    ["required_leads*cpl", "1.234567890123456789E+5", "123456.7890123456789", "цена лида"],
+  ])("explains %s without rounding the stored decimal", (formula, value, shown, explanation) => {
+    const message = assistantOf("messageDirect");
+    if (message.result?.result_kind !== "DIRECT_RESULT") throw new Error();
+    const target = formula === "required_leads/rate" ? "required_traffic"
+      : formula === "required_leads*cpl" ? "required_budget" : "leads";
+    Object.assign(message.result.presentation.payload.calculation, {
+      formula, calculation_type: target, outputs: { [target]: value },
+      assumptions: ["Авторский пример 1E-7"],
+    });
+    const original = structuredClone(message);
+    for (const result of [presentAssistantMessage(message), presentSnapshot(message.result)]) {
+      expect(result).toMatchObject({
+        status: "available", summary: expect.stringContaining(shown),
+        blocks: expect.arrayContaining([
+          { type: "metrics", items: [expect.objectContaining({ value: shown })] },
+          { type: "paragraph", text: expect.stringContaining(explanation) },
+        ]),
+      });
+      expect(JSON.stringify(result)).not.toContain(formula);
+      expect(JSON.stringify(result)).toContain("Авторский пример 1E-7");
+    }
+    expect(message).toEqual(original);
+  });
+
+  it("does not print an unknown funnel formula from a future snapshot", () => {
+    const message = assistantOf("messageDirect");
+    if (message.result?.result_kind !== "DIRECT_RESULT") throw new Error();
+    Object.assign(message.result.presentation.payload.calculation, { formula: "future/internal_key" });
+    expect(presentSnapshot(message.result)).toMatchObject({ status: "unreadable" });
+  });
+
+  it.each([
+    ["historical_funnel", /этапы.*период.*расход.*валют.*отдельной строк/],
+    ["zero_stage", /нул.*исходном этапе.*не определён/],
+    ["roi_unsupported", /ROI.*недоступен.*прибыл/],
+  ] as const)("explains %s without exposing a service field or asking for brand data", (key, explanation) => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    Object.assign(message.result.presentation.payload, {
+      code: "observed_metrics_incomplete", alternatives: [[key]], owned_site: null,
+    });
+    for (const result of [presentAssistantMessage(message), presentSnapshot(message.result)]) {
+      expect(result).toMatchObject({
+        clarification: { requiresRephrase: true },
+        blocks: [{ type: "list", items: [expect.stringMatching(explanation)] }],
+      });
+    }
   });
 
   it("asks for missing observations in the message without inventing fields in BusinessContext", () => {

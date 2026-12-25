@@ -376,6 +376,12 @@
   overflow-wrap: anywhere;
 }
 
+.list li,
+.paragraph,
+.markdown p {
+  white-space: pre-wrap;
+}
+
 .markdown > * + * {
   margin-top: 0.75rem;
 }

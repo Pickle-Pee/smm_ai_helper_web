@@ -48,6 +48,8 @@ export interface PendingRequestRecord {
   revision: number;
   /** Original composer whitespace for draft recovery only. Never sent to the API. */
   composerText?: string;
+  /** Optional local correlation for an edited ordinary draft. Never sent to the server. */
+  draftRevision?: string;
   /** The exact body sent (or to be sent). Frozen: a resend can never alter it. */
   payload: Readonly<SubmitMessageRequest>;
   status: PendingRequestStatus;
@@ -63,6 +65,8 @@ export interface PendingRequestRecord {
    * then uses the server's accepted `input`.
    */
   payloadUnavailable?: true;
+  /** Confirmed ambiguous receipt. Even stale new-request dialogs must fail closed. */
+  ambiguous?: true;
 }
 
 /**
@@ -225,6 +229,8 @@ export interface RequestCoordinatorOptions {
 export interface SubmitContext {
   rejectedKey?: string;
   composerText?: string;
+  /** Optional local correlation for an edited ordinary draft. Never sent to the server. */
+  draftRevision?: string;
   projectId?: string;
 }
 
@@ -297,6 +303,7 @@ export class RequestCoordinator {
         const next: PendingRequestRecord = deepFreeze({
           threadId, payload: structuredClone(payload), requestKey: payload.request_key, revision: 1,
           status: "sending", createdAt: this.now().toISOString(), projectId: context.projectId, composerText: context.composerText,
+          ...(context.draftRevision ? { draftRevision: context.draftRevision } : {}),
         });
         let claimed: boolean;
         try {
@@ -307,7 +314,7 @@ export class RequestCoordinator {
         if (!claimed) throw new LocalSubmitGuardError("stale_draft");
         return this.send(next);
       }
-      const record = this.persist(payload, threadId, context.projectId, context.composerText);
+      const record = this.persist(payload, threadId, context.projectId, context.composerText, context.draftRevision);
       await this.ensureDurable(record);
       if (previous) this.store.delete(previous.requestKey);
       return this.send(record);
@@ -391,8 +398,10 @@ export class RequestCoordinator {
       if (last && (last.state === "pending" || last.state === "queued" || last.state === "running") && !last.running_overdue) {
         throw new LocalSubmitGuardError("request_in_flight");
       }
-      const requestKey = createRequestKey(this.keySource);
       const priors = this.unresolvedRequests(threadId);
+      // A stale confirmation dialog cannot supersede a peer's unknown outcome.
+      if (this.store.refresh && priors.some(r => r.ambiguous)) throw new LocalSubmitGuardError("unresolved_request", priors);
+      const requestKey = createRequestKey(this.keySource);
       const record = this.persist({ ...input, request_key: requestKey, revision: 1 }, threadId, context.projectId);
       // If the new record cannot be stored, nothing is sent and the earlier keys keep fencing the thread.
       await this.ensureDurable(record);
@@ -534,11 +543,11 @@ export class RequestCoordinator {
     if (!exceptKey && last && (last.state === "ambiguous" || last.state === "expired")) {
       throw new LocalSubmitGuardError("unresolved_request");
     }
-    const fenced = this.unresolvedRequests(threadId).filter((r) => r.requestKey !== exceptKey);
+    const fenced = this.unresolvedRequests(threadId).filter((r) => r.requestKey !== exceptKey || r.ambiguous);
     if (fenced.length) throw new LocalSubmitGuardError("unresolved_request", fenced);
   }
 
-  private persist(payload: SubmitMessageRequest, threadId: string, projectId?: string, composerText?: string): PendingRequestRecord {
+  private persist(payload: SubmitMessageRequest, threadId: string, projectId?: string, composerText?: string, draftRevision?: string): PendingRequestRecord {
     const prior = this.store.get(payload.request_key);
     const resolvedProject = projectId ?? prior?.projectId;
     const record: PendingRequestRecord = deepFreeze({
@@ -547,6 +556,7 @@ export class RequestCoordinator {
       revision: payload.revision,
       payload: structuredClone(payload),
       ...(composerText !== undefined ? { composerText } : {}),
+      ...(draftRevision ? { draftRevision } : {}),
       status: "sending",
       createdAt: prior?.createdAt ?? this.now().toISOString(),
       ...(resolvedProject ? { projectId: resolvedProject } : {}),
@@ -692,7 +702,18 @@ export class RequestCoordinator {
     // lift the "one in-flight request per thread" guard. It still resolves its own stored record below.
     if (!isLateReply(this.lastState.get(result.thread_id), result)) this.lastState.set(result.thread_id, result);
     const key = result.user_message.request_key;
-    if (DURABLE_STATES.has(result.state)) {
+    if (result.state === "ambiguous") {
+      // A stale peer may never have seen the response. Retain only the
+      // identity needed to block admission and reconcile by GET.
+      const current = this.store.get(key);
+      if (current && current.status !== "superseded" && !current.ambiguous) {
+        this.store.put(deepFreeze({
+          threadId: current.threadId, requestKey: key, revision: current.revision,
+          status: "unresolved", createdAt: current.createdAt, payloadUnavailable: true, ambiguous: true,
+          payload: { message: "", request_key: key, revision: current.revision },
+        }));
+      }
+    } else if (DURABLE_STATES.has(result.state)) {
       this.store.delete(key);
     } else {
       // pending / running: the server knows the request; it keeps fencing the thread until it is durable.

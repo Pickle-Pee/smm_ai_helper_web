@@ -7,7 +7,7 @@ import { createCabinetApi, type CabinetApi } from "@/lib/api/v2/cabinet";
 import { clearDocumentAiIntents } from "@/features/documents/documentAi";
 import { clearProjectAttempts } from "@/features/projects/projectAttempt";
 import { clearDocumentDrafts } from "@/features/documents/drafts";
-import { clearTabDrafts, TAB_DRAFTS_ENABLED } from "@/features/workspace/tabDrafts";
+import { clearTabDrafts, prepareTabDrafts, TAB_DRAFTS_ENABLED } from "@/features/workspace/tabDrafts";
 import type { Me } from "@/lib/api/v2/types";
 import { clearPendingRequestsForUser } from "@/lib/api/v2/pending-store";
 import { LOGIN_PATH } from "@/lib/cabinet-mode";
@@ -28,22 +28,28 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const [blocked, setBlocked] = useState(true);
   const ended = useRef(false);
-  const principal = useRef<number | null>(null);
+  const principal = useRef<Me | null>(null);
   const privatePanel = useRef<HTMLDivElement>(null);
   const channel = useRef<BroadcastChannel>(null);
   const [check, setCheck] = useState(0);
-  const [api] = useState(() => createCabinetApi(endSession));
+  const [api] = useState(() => createCabinetApi(issuedAt => endSession(true, issuedAt)));
 
-  function endSession(serverEnded = true) {
+  function endSession(serverEnded: boolean, dispatchedAt?: number) {
     if (ended.current) return;
     ended.current = true;
+    if (serverEnded) {
+      // A late 401 may belong to a previous cookie. Peers must verify their own session.
+      try { channel.current?.postMessage(REFRESH_SESSIONS); }
+      catch { /* Focus and visibility still trigger revalidation. */ }
+    }
     api.close();
     setMe(undefined);
     setFailed(false);
     const destination = serverEnded ? LOGIN_PATH + "?session=ended" : LOGIN_PATH;
-    const userId = principal.current;
+    const userId = principal.current?.user.id;
+    const issuedAt = principal.current?.session.issued_at;
     if (TAB_DRAFTS_ENABLED) clearTabDrafts();
-    if (userId === null) {
+    if (userId === undefined) {
       window.location.replace(destination);
       return;
     }
@@ -51,10 +57,11 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     clearDocumentDrafts(userId);
     clearProjectAttempts(userId);
     clearDocumentAiIntents(userId);
-    void clearPendingRequestsForUser(String(userId)).catch(() => undefined).finally(() => window.location.replace(destination));
+    void clearPendingRequestsForUser(String(userId), serverEnded && issuedAt ? dispatchedAt ?? Date.parse(issuedAt) : undefined).catch(() => undefined).finally(() => window.location.replace(destination));
   }
 
   useEffect(() => {
+    if (TAB_DRAFTS_ENABLED) prepareTabDrafts();
     let controller: AbortController | undefined;
     const verify = () => {
       if (ended.current) return;
@@ -66,7 +73,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
         (value) => {
           if (current.signal.aborted || ended.current) return;
           if (TAB_DRAFTS_ENABLED && !value.features.copilot_requests) clearTabDrafts();
-          principal.current = value.user.id;
+          principal.current = value;
           setMe(value);
           if (privatePanel.current) {
             privatePanel.current.hidden = false;

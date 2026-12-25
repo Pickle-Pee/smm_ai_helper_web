@@ -71,9 +71,15 @@ describe("Workspace Mentor", () => {
   it("localizes saved service notes without rewriting authored paragraphs", async () => {
     const saved = structuredClone(explanation);
     const source = "Источник: Supplied business context; not independently verified";
-    saved.explanation.sections[0].paragraphs = [source, "Комментарий: " + source];
+    saved.explanation.sections[0].paragraphs = ["Market research was not supplied."];
+    saved.explanation.sections[1].paragraphs = [source, "Комментарий: " + source];
+    saved.explanation.sections[3].paragraphs = ["Гипотеза; уверенность MEDIUM: HIGH",
+      "Сохранённое основание (Вывод; LOW): MEDIUM"];
     setup(success, success, true, saved);
     expect(await screen.findByText("Источник — сведения о бизнесе от пользователя. Независимой проверки не было.")).toBeTruthy();
+    expect(screen.getByText("Market research was not supplied.")).toBeTruthy();
+    expect(screen.getByText("Гипотеза; уверенность средняя: HIGH")).toBeTruthy();
+    expect(screen.getByText("Сохранённое основание (Вывод; низкая): MEDIUM")).toBeTruthy();
     expect(screen.getByText("Комментарий: " + source)).toBeTruthy();
   });
 
@@ -106,9 +112,7 @@ describe("Workspace Mentor", () => {
   it.each([
     ["network", () => { throw new TypeError(); }],
     ["503", () => json(unknown, 503)],
-    ["access changed", () => json({ ...rejected, code: "forbidden" }, 403)],
     ["strategy no longer accessible", () => json({ ...rejected, code: "mentor_not_applicable" }, 409)],
-    ["hidden message", () => json({ ...rejected, code: "not_found" }, 404)],
     ["conflict", () => json({ ...rejected, code: "request_conflict" }, 409)],
     ["foreign 4xx", () => new Response("denied", { status: 403 })],
     ["proxy", () => new Response("unknown", { status: 500 })],
@@ -136,6 +140,23 @@ describe("Workspace Mentor", () => {
     await screen.findByText(/не прошёл проверку/);
     expect(submitted).toHaveLength(1);
     expect(reads).toEqual(Array(3).fill(`/api/v2/messages/${messageId}/mentor/questions/${submitted[0].request_key}`));
+  });
+
+  it.each(["post", "get", "missing strategy"])("hides private discussion after access loss on %s and keeps the claim", async (step) => {
+    const denied = () => step === "missing strategy" ? json({ ...rejected, code: "not_found" }, 404)
+      : json({ ...rejected, code: "forbidden" }, 403);
+    const { submitted } = setup(step === "get" ? () => json(unknown, 503) : denied, denied);
+    await submit();
+    if (step === "get") {
+      await screen.findByText(/пока не подтверждён/);
+      fireEvent.click(check());
+    }
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByText(history.history.turns[0].question)).toBeNull();
+    expect(screen.queryByText(explanation.explanation.sections[0].title)).toBeNull();
+    expect(await mentorReceipt({ ...principal, messageId })).toMatchObject({ state: "pending" });
+    expect(submitted).toHaveLength(1);
   });
 
   it("does not mistake a denied GET for a pre-admission denial", async () => {
@@ -187,4 +208,38 @@ describe("Workspace Mentor", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(fetch.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
   });
+});
+
+it.each([[403, false], [404, false], [403, true], [404, true]] as const)(
+  "drops previously rendered Mentor data on denial (%i, list %s), preserving the fence", async (status, list) => {
+  const { fetch, submitted } = setup(() => json(unknown, 503));
+  await submit();
+  await screen.findByText(/пока не подтверждён/);
+  const old = history.history.turns[0].question;
+  expect(screen.getByText(old)).toBeTruthy();
+  if (list) fetch.mockResolvedValueOnce(json(explanation));
+  fetch.mockResolvedValueOnce(json({ ...rejected, code: status === 403 ? "forbidden" : "not_found" }, status));
+  fireEvent.click(check());
+  await screen.findByRole("alert");
+  expect(screen.queryByText(old)).toBeNull();
+  expect(screen.queryByText(explanation.explanation.sections[0].title)).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect((await mentorReceipt({ ...principal, messageId }))?.state).toBe("pending");
+  fireEvent.click(screen.getByRole("button", { name: "Проверить историю" }));
+  await screen.findByText(draft.trim(), { selector: "strong" });
+  expect(submitted).toHaveLength(1);
+});
+
+it("keeps the previous discussion on transient network failure and checks again without a new POST", async () => {
+  const { fetch, submitted } = setup(() => json(unknown, 503));
+  await submit();
+  await screen.findByText(/пока не подтверждён/);
+  fetch.mockResolvedValueOnce(json(unknown, 503));
+  fireEvent.click(check());
+  await screen.findByRole("alert");
+  expect(screen.getByText(history.history.turns[0].question)).toBeTruthy();
+  expect(send().disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Проверить историю" }));
+  await screen.findByText(draft.trim(), { selector: "strong" });
+  expect(submitted).toHaveLength(1);
 });

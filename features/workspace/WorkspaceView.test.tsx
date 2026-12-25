@@ -202,6 +202,30 @@ it("shows a busy tab refusal over the previous result and preserves the new inpu
   expect(submit).not.toHaveBeenCalled();
 });
 
+it.each(["new", "existing"])("passes the selected competitor source through a %s cabinet thread", async (mode) => {
+  const thread = FIXTURE_IDS.strategyThreadId;
+  nav.set(mode === "new" ? "new=1&project=" + FIXTURE_IDS.projectId : "thread=" + thread);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const controller = new WorkspaceV2Controller({ api, organizationId: FIXTURE_IDS.orgId });
+  render(<CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider>);
+  if (mode === "existing") {
+    await waitFor(() => expect(controller.getSnapshot().details[thread]?.request.phase).toBe("settled"));
+  } else {
+    await waitFor(() => expect(projectSelect().value).toBe(FIXTURE_IDS.projectId));
+  }
+  fireEvent.click((await screen.findAllByRole("button", { name: /^Анализ конкурентов/ }))[0]);
+  const source = "https://north.example.test/menu";
+  const text = composer().value + source;
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(composer(), { target: { value: text } });
+  fireEvent.click(sendButton());
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit.mock.calls[0][1]).toMatchObject({ message: text, competitor_urls: [source], revision: 1 });
+});
+
 it("sends a cabinet image request through the existing coordinator", async () => {
   const threadId = FIXTURE_IDS.strategyThreadId;
   nav.set(`thread=${threadId}`);
@@ -569,14 +593,14 @@ describe("request state visibility", () => {
     expect((sendButton() as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("unconfirmed outcome: thread is marked in the history list and support details appear only then", async () => {
+  it("unconfirmed outcome: thread is marked in the history list and internal diagnostics stay private", async () => {
     renderWorkspace("/workspace?new=1", { readOutages: 1 });
     const id = await sendNew("Рассчитай лиды", "unavailable_after_admission");
     const status = await screen.findByRole("region", { name: "Состояние запроса" });
     await waitFor(() => expect(status.getAttribute("data-phase")).toBe("unknown"));
     const link = screen.getAllByRole("link").find((a) => a.getAttribute("href") === `/workspace?thread=${id}`)!;
     expect(within(link).getByText("Исход запроса не подтверждён")).toBeTruthy();
-    expect(within(status).getByText("Данные для поддержки")).toBeTruthy();
+    expect(status.textContent).not.toMatch(/Данные для поддержки|код обращения|w-[0-9a-f]{8}-/i);
 
     fireEvent.click(within(status).getByRole("button", { name: "Проверить статус" }));
     await screen.findByRole("article", { name: "Расчёт" });
@@ -699,4 +723,80 @@ it("locks all draft controls when the session has no eligible version", async ()
     allowed.mockRestore();
     controller.dispose();
   }
+});
+
+it("recovers a new edit of a rejected request only against its original rejection, without storing a key", async () => {
+  const threadId = FIXTURE_IDS.strategyThreadId;
+  nav.set("thread=" + threadId);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const store = new MemoryPendingRequestStore();
+  const projectId = FIXTURE_IDS.projectId;
+  const request_key = "w-0193a4f2-0008-7a08-8c08-000000000008";
+  const original = "Отклонённый текст";
+  const record = { threadId, projectId, requestKey: request_key, status: "rejected" as const, revision: 1,
+    draftRevision: crypto.randomUUID(), createdAt: new Date().toISOString(), composerText: original, payload: { message: original, revision: 1, request_key } };
+  store.put(record);
+  const mount = async () => {
+    const controller = new WorkspaceV2Controller({ api, organizationId: fixtures.responses.orgs().items[0].organization.id,
+      pendingStore: { kind: "transient", store, reason: "no_verified_principal" } });
+    render(<ComposerDrafts session="test"><CabinetWorkspaceControllerProvider controller={controller}>
+      <ToastProvider><WorkspaceScreen imagesEnabled selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+    </CabinetWorkspaceControllerProvider></ComposerDrafts>);
+    await waitFor(() => expect(controller.getSnapshot().details[threadId]?.request.phase).toBe("settled"));
+  };
+  sessionStorage.clear();
+  await mount();
+  expect(composer().value).toBe(original);
+  const image = () => screen.getByRole("checkbox", { name: "Создать изображение" }) as HTMLInputElement;
+  fireEvent.click(image());
+  expect(JSON.stringify(sessionStorage)).not.toContain(original);
+  cleanup();
+  await mount();
+  expect(image().checked).toBe(true);
+  expect(composer().value).toBe(original);
+  const edit = " Новая правка\nв две строки ";
+  fireEvent.change(composer(), { target: { value: edit } });
+  expect(JSON.stringify(sessionStorage)).not.toContain(request_key);
+  cleanup();
+  await mount();
+  expect(composer().value).toBe(edit);
+  cleanup();
+  store.put({ ...record, draftRevision: undefined });
+  await mount();
+  expect(sessionStorage.length).toBe(0);
+  expect(composer().value).toBe(original);
+  fireEvent.change(composer(), { target: { value: "Редактирование документа" } });
+  expect(sessionStorage.length).toBe(0);
+  cleanup();
+  store.delete(request_key);
+  await mount();
+  expect(composer().value).toBe("");
+  expect(submit).not.toHaveBeenCalled();
+  sessionStorage.clear();
+});
+
+it("keeps a document prompt memory-only through a local refusal and further edits", async () => {
+  const threadId = FIXTURE_IDS.strategyThreadId;
+  nav.set("thread=" + threadId);
+  const api = new FixtureWebApiV2Client();
+  const submit = vi.spyOn(api, "submitMessage");
+  const controller = new WorkspaceV2Controller({
+    api, organizationId: FIXTURE_IDS.orgId,
+    threadLock: async () => { throw new LocalSubmitGuardError("submission_in_progress"); },
+  });
+  sessionStorage.clear();
+  render(<ComposerDrafts session="test"><CabinetWorkspaceControllerProvider controller={controller}>
+    <ToastProvider><WorkspaceScreen selectedProjectId={null} selectProject={() => {}} /></ToastProvider>
+  </CabinetWorkspaceControllerProvider></ComposerDrafts>);
+  await waitFor(() => expect(controller.getSnapshot().details[threadId]?.request.phase).toBe("settled"));
+  await act(async () => controller.submit(threadId, "Текст документа"));
+  expect(composer().value).toBe("Текст документа");
+  for (const edit of ["Первая правка", "Вторая правка"]) {
+    fireEvent.change(composer(), { target: { value: edit } });
+    expect(sessionStorage.length).toBe(0);
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(composer().value).toBe(edit));
+  }
+  expect(submit).not.toHaveBeenCalled();
 });

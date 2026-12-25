@@ -115,3 +115,11 @@ describe("titles and prompts", () => {
     expect(scenarioPrompt(scenario, null)).toContain("моего бренда");
   });
 });
+
+it("asks for one competitor URL in the supported analysis scenario", () => {
+  const scenario = scenarios.find((s) => s.id === "competitors")!;
+  expect(scenario.description).toContain("одного конкурента");
+  const prompt = scenarioPrompt(scenario, "Астра");
+  expect(prompt).toContain("одного конкурента бренда «Астра»");
+  expect(prompt.trimEnd()).toMatch(/Ссылка на страницу:$/);
+});
