@@ -283,6 +283,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
 
   it.each([
     ["revised_context_or_supported_request", "Проверьте факты и уточните задачу."],
+    ["one_competitor_url", "Укажите ссылку на одного конкурента."],
     ["request_context", "Добавьте недостающие данные в текст запроса."],
     ["calendar_horizon_1_to_12_weeks", "Укажите срок от 1 до 12 недель."],
     ["future_code", "Уточните исходные данные в тексте запроса."],
@@ -293,6 +294,9 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     Object.assign(message.result.presentation.payload, {
       code: "quality_rejected", alternatives: [[key]], owned_site: null,
     });
+    const receipt = { ...fixtures.responses.messageNeedsInput(), assistant_message: message };
+    expect(presentExecution(receipt).description).toContain("Исправить запрос");
+    expect(presentExecution({ ...receipt, next_action: "wait_for_author" }).description).not.toContain("Исправить запрос");
     expect(presentAssistantMessage(message)).toMatchObject({
       summary: expect.stringContaining("не прошёл проверку"),
       clarification: { requiresRephrase: true }, blocks: [{ type: "list", items: [label] }],

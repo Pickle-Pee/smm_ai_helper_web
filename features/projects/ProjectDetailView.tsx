@@ -156,7 +156,7 @@ function ProjectDetail({ view, brand, brandError }: { view: WorkspaceProjectView
     { label: "Описание продукта", value: project.description },
     { label: "Целевая аудитория", value: project.audience },
     { label: "УТП", value: project.usp },
-    { label: "Tone of voice", value: project.toneOfVoice },
+    { label: "Тон общения", value: project.toneOfVoice },
     { label: "Цели", value: project.goals },
     { label: "География", value: brand?.geography ?? "" },
   ];

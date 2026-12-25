@@ -76,7 +76,7 @@ function BrandContext({ project, projectLink }: { project: Project; projectLink:
     { label: "Продукт", value: project.description },
     { label: "Аудитория", value: project.audience },
     { label: "УТП", value: project.usp },
-    { label: "Tone of voice", value: project.toneOfVoice },
+    { label: "Тон общения", value: project.toneOfVoice },
   ];
 
   return (

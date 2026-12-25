@@ -895,8 +895,13 @@ const EXPIRED_REASON: Record<string, string> = {
 export function presentExecution(result: MessageResult): ExecutionView {
   const status: ExecutionStatus = result.state === "running" && result.running_overdue ? "running_overdue" : result.state;
   const text = STATE_TEXT[status];
+  const assistant = result.assistant_message ? presentAssistantMessage(result.assistant_message) : null;
   const reason = result.user_message.state_reason;
   let description = text.description;
+  if (status === "needs_input" && result.next_action === "answer_clarification" &&
+      assistant?.status === "available" && assistant.clarification?.requiresRephrase) {
+    description = "Нажмите «Исправить запрос», внесите изменения и отправьте запрос заново.";
+  }
   if (status === "expired" && reason) description = EXPIRED_REASON[reason] ?? description;
   const webAuthor =
     result.user_message.author.is_self && result.user_message.is_latest_revision &&
@@ -942,7 +947,7 @@ export function presentExecution(result: MessageResult): ExecutionView {
     offersNewRequest,
     newRequestWarning: offersNewRequest ? NEW_REQUEST_WARNING : null,
     waitingForAuthor: result.next_action === "wait_for_author",
-    result: result.assistant_message ? presentAssistantMessage(result.assistant_message) : null,
+    result: assistant,
   };
 }
 
