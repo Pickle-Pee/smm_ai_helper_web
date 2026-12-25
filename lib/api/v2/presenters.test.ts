@@ -201,6 +201,25 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(snapshot).toEqual(raw);
   });
 
+  it("shows a standalone headline once and keeps nested headings and limitation text", () => {
+    const post = assistantOf("messageModule");
+    const view = presentAssistantMessage(post);
+    if (view.status !== "available") throw new Error();
+    expect(view.summary).toBe("");
+    expect(view.blocks.filter(block => block.type === "heading")).toHaveLength(1);
+    const snapshot = fixtures.responses.resultSnapshotRun();
+    if (snapshot.result_kind !== "RUN") throw new Error();
+    const run = snapshot.presentation.payload;
+    run.details = [{ kind: "post", headline: "Заголовок", body: "Текст", cta: "Действие", limitations: ["Общее условие"] }];
+    run.limitations = ["Общее условие", "Дополнение"];
+    const original = structuredClone(snapshot);
+    const text = JSON.stringify(presentSnapshot(snapshot));
+    expect(text.match(/Общее условие/g)).toHaveLength(1);
+    expect(text).toContain("Заголовок");
+    expect(text).toContain("Дополнение");
+    expect(snapshot).toEqual(original);
+  });
+
   it("labels a saved partial strategy even when the limitation details are unavailable", () => {
     const snapshot = fixtures.responses.resultSnapshotRun();
     if (snapshot.result_kind !== "RUN") throw new Error("Expected a run fixture");

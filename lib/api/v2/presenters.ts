@@ -697,14 +697,15 @@ function presentFindings(findings: Schemas["Findings"]): Content {
   return { scenarioId: meta.scenarioId, title: meta.title, summary: findings.findings[0]?.text ?? "Выводов нет.", blocks };
 }
 
-function presentModule(result: Schemas["ModuleResponse"]["result"]): Content {
+function presentModule(result: Schemas["ModuleResponse"]["result"], nested = false): Content {
   if ("headline" in result) {
+    const brief = result.headline === "Текстовый бриф" && !result.cta;
     return {
       scenarioId: "ad-copy",
-      title: result.headline === "Текстовый бриф" && !result.cta ? result.headline : "Публикация",
-      summary: result.headline,
+      title: brief ? result.headline : "Публикация",
+      summary: "",
       blocks: [
-        { type: "heading", text: result.headline },
+        ...(nested || !brief ? [{ type: "heading", text: result.headline } as const] : []),
         { type: "markdown", text: result.body },
         ...(result.cta.trim() ? [{ type: "callout", tone: "info", text: `Призыв к действию: ${result.cta}` } as const] : []),
         ...limitationsBlock(result.limitations),
@@ -753,12 +754,18 @@ function presentRun(run: Schemas["RunResponse"]): Content {
       rows: run.experiments.designs.map((e) => [e.hypothesis, e.target_metric, e.intervention, e.expected_signal, e.failure_condition]),
     });
   }
-  for (const detail of run.details ?? []) blocks.push(...presentModule(detail).blocks);
+  for (const detail of run.details ?? []) blocks.push(...presentModule(detail, true).blocks);
   const coverage = run.evidence_coverage;
   if (coverage && coverage.competitors_supplied > 0) {
     blocks.push({ type: "paragraph", text: `Материалы приняты по ${coverage.competitors_accepted} из ${coverage.competitors_supplied} указанных конкурентов.` });
   }
-  blocks.push(...limitationsBlock([...new Set([...(run.limitations ?? []), ...(coverage?.limitations ?? [])])]));
+  // The run aggregates the same limitations already printed beside each deliverable.
+  const shown = new Set([
+    ...(run.strategy?.limitations ?? []),
+    ...(run.details ?? []).flatMap(detail => detail.limitations ?? []),
+  ]);
+  const remaining = new Set([...(run.limitations ?? []), ...(coverage?.limitations ?? [])]);
+  blocks.push(...limitationsBlock([...remaining].filter(note => !shown.has(note))));
   let title = "Стратегия не сформирована";
   if (run.status === "COMPLETED") title = "Стратегия продвижения";
   if (run.status === "COMPLETED_WITH_LIMITATIONS") title = "Стратегия с ограничениями";
