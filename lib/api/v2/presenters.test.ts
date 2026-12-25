@@ -125,7 +125,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
         payload: { schema_version: "web_chat.v1", kind: "CHAT_REPLY", reply: "**Ответ**", follow_up_question: "Есть уточнения?" },
       },
     })).toMatchObject({
-      status: "available", kind: "CHAT_REPLY",
+      status: "available", kind: "CHAT_REPLY", title: "Ответ чата", scenarioId: null,
       blocks: [{ type: "markdown", text: "**Ответ**" }, { type: "paragraph", text: "Есть уточнения?" }],
     });
   });
@@ -341,6 +341,43 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(text).toContain("Все суммы указаны в одной валюте.");
     expect(text).toContain("не учитываются. Author note");
     expect(message).toEqual(original);
+  });
+
+  it.each([
+    ["budget/cpl", "1E-7", "0.0000001", "цена лида"],
+    ["budget/cpc*rate", "4.00", "4.00", "(конверсия в процентах / 100)"],
+    ["traffic*rate", "0.00", "0.00", "(конверсия в процентах / 100)"],
+    ["required_leads/rate", "1.2E+2", "120", "/ (конверсия в процентах / 100)"],
+    ["required_leads*cpl", "1.234567890123456789E+5", "123456.7890123456789", "цена лида"],
+  ])("explains %s without rounding the stored decimal", (formula, value, shown, explanation) => {
+    const message = assistantOf("messageDirect");
+    if (message.result?.result_kind !== "DIRECT_RESULT") throw new Error();
+    const target = formula === "required_leads/rate" ? "required_traffic"
+      : formula === "required_leads*cpl" ? "required_budget" : "leads";
+    Object.assign(message.result.presentation.payload.calculation, {
+      formula, calculation_type: target, outputs: { [target]: value },
+      assumptions: ["Авторский пример 1E-7"],
+    });
+    const original = structuredClone(message);
+    for (const result of [presentAssistantMessage(message), presentSnapshot(message.result)]) {
+      expect(result).toMatchObject({
+        status: "available", summary: expect.stringContaining(shown),
+        blocks: expect.arrayContaining([
+          { type: "metrics", items: [expect.objectContaining({ value: shown })] },
+          { type: "paragraph", text: expect.stringContaining(explanation) },
+        ]),
+      });
+      expect(JSON.stringify(result)).not.toContain(formula);
+      expect(JSON.stringify(result)).toContain("Авторский пример 1E-7");
+    }
+    expect(message).toEqual(original);
+  });
+
+  it("does not print an unknown funnel formula from a future snapshot", () => {
+    const message = assistantOf("messageDirect");
+    if (message.result?.result_kind !== "DIRECT_RESULT") throw new Error();
+    Object.assign(message.result.presentation.payload.calculation, { formula: "future/internal_key" });
+    expect(presentSnapshot(message.result)).toMatchObject({ status: "unreadable" });
   });
 
   it("asks for missing observations in the message without inventing fields in BusinessContext", () => {

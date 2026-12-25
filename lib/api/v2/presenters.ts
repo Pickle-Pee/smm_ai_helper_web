@@ -465,7 +465,7 @@ export function presentSnapshot(snapshot: ResultSnapshot): ResultView {
       return {
         ...base,
         scenarioId: null,
-        title: "Ответ",
+        title: "Ответ чата",
         summary: "",
         blocks: [{ type: "markdown", text: reply }, ...(followUp ? [{ type: "paragraph" as const, text: followUp }] : [])],
       };
@@ -504,16 +504,30 @@ const CALC_OUTPUT_LABELS: Record<string, string> = {
   required_budget: "Нужный бюджет",
 };
 
+// Match the bot's bounded decimal display without passing the mantissa through Number.
+function funnelValue(value: string): string {
+  const match = /^(-?)(\d+)(?:\.(\d+))?E([+-]\d{1,2})$/.exec(value);
+  if (!match) return value;
+  const [, sign, whole, fraction = "", exponent] = match;
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  if (point <= 0) return sign + "0." + "0".repeat(-point) + digits;
+  if (point >= digits.length) return sign + digits.padEnd(point, "0");
+  return sign + digits.slice(0, point) + "." + digits.slice(point);
+}
+
 const formulas = new Map([
   ["budget/cpl", "бюджет / цена лида"],
-  ["budget/cpc*rate", "бюджет / цена клика × доля конверсии"],
-  ["traffic*rate", "трафик × доля конверсии"],
-  ["required_leads/rate", "нужное число лидов / доля конверсии"],
+  ["budget/cpc*rate", "бюджет / цена клика × (конверсия в процентах / 100)"],
+  ["traffic*rate", "трафик × (конверсия в процентах / 100)"],
+  ["required_leads/rate", "нужное число лидов / (конверсия в процентах / 100)"],
   ["required_leads*cpl", "нужное число лидов × цена лида"],
 ]);
 
 function presentCalculation(calc: Schemas["DirectResponse"]["calculation"]): Content | null {
   const observed = calc.calculation_type === "observed_metrics";
+  const formula = formulas.get(calc.formula) ?? (observed ? calc.formula : null);
+  if (!formula) return null;
   if (observed) {
     const order = calc.row_order;
     if (!calc.outputs || typeof calc.outputs !== "object" || Array.isArray(calc.outputs) ||
@@ -525,15 +539,15 @@ function presentCalculation(calc: Schemas["DirectResponse"]["calculation"]): Con
     ? calc.row_order.map((label) => ({ label, value: calc.outputs[label] }))
     : Object.entries(calc.outputs)
       .filter(([, v]) => v !== null && v !== undefined)
-      .map(([k, v]) => ({ label: CALC_OUTPUT_LABELS[k] ?? k, value: String(v) }));
+      .map(([k, v]) => ({ label: CALC_OUTPUT_LABELS[k] ?? k, value: funnelValue(String(v)) }));
   const inputs = Object.entries(calc.inputs)
     .filter(([, v]) => v !== null && v !== undefined)
-    .map(([k, v]) => `${CALC_INPUT_LABELS[k] ?? k}: ${v}`);
+    .map(([k, v]) => `${CALC_INPUT_LABELS[k] ?? k}: ${funnelValue(String(v))}`);
   const blocks: ResultBlock[] = observed && calc.table
     ? [{ type: "table", caption: "Показатели", columns: ["Метрика", "Расчёт"], rows: outputs.map(({ label, value }) => [label, value]) }]
     : [{ type: "metrics", items: outputs }];
   if (inputs.length) blocks.push({ type: "heading", text: "Исходные данные" }, { type: "list", items: inputs });
-  blocks.push({ type: "paragraph", text: `Формула: ${(observed ? calc.formula : formulas.get(calc.formula)) ?? calc.formula}` });
+  blocks.push({ type: "paragraph", text: `Формула: ${formula}` });
   if (calc.assumptions.length) blocks.push({ type: "callout", tone: "info", text: `Допущения: ${calc.assumptions.map(presentServiceNote).join(" ")}` });
   return { scenarioId: null, title: "Расчёт", summary: outputs.map((o) => `${o.label}: ${o.value}`).join(", "), blocks };
 }

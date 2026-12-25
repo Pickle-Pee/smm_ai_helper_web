@@ -41,7 +41,7 @@ export function ContextPanel({
 
       <section className={styles.contextSection} aria-labelledby="ctx-scenarios">
         <h3 className={styles.contextLabel} id="ctx-scenarios">
-          Сценарии
+          Шаблоны запросов
         </h3>
         <ul className={styles.scenarioList}>
           {scenarios.map((s) => {
