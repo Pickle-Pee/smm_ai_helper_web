@@ -65,6 +65,8 @@ export interface PendingRequestRecord {
    * then uses the server's accepted `input`.
    */
   payloadUnavailable?: true;
+  /** Confirmed ambiguous receipt. Even stale new-request dialogs must fail closed. */
+  ambiguous?: true;
 }
 
 /**
@@ -398,7 +400,7 @@ export class RequestCoordinator {
       }
       const priors = this.unresolvedRequests(threadId);
       // A stale confirmation dialog cannot supersede a peer's unknown outcome.
-      if (this.store.refresh && priors.length) throw new LocalSubmitGuardError("unresolved_request", priors);
+      if (this.store.refresh && priors.some(r => r.ambiguous)) throw new LocalSubmitGuardError("unresolved_request", priors);
       const requestKey = createRequestKey(this.keySource);
       const record = this.persist({ ...input, request_key: requestKey, revision: 1 }, threadId, context.projectId);
       // If the new record cannot be stored, nothing is sent and the earlier keys keep fencing the thread.
@@ -541,7 +543,7 @@ export class RequestCoordinator {
     if (!exceptKey && last && (last.state === "ambiguous" || last.state === "expired")) {
       throw new LocalSubmitGuardError("unresolved_request");
     }
-    const fenced = this.unresolvedRequests(threadId).filter((r) => r.requestKey !== exceptKey || r.payloadUnavailable);
+    const fenced = this.unresolvedRequests(threadId).filter((r) => r.requestKey !== exceptKey || r.ambiguous);
     if (fenced.length) throw new LocalSubmitGuardError("unresolved_request", fenced);
   }
 
@@ -704,10 +706,10 @@ export class RequestCoordinator {
       // A stale peer may never have seen the response. Retain only the
       // identity needed to block admission and reconcile by GET.
       const current = this.store.get(key);
-      if (current && current.status !== "superseded" && !current.payloadUnavailable) {
+      if (current && current.status !== "superseded" && !current.ambiguous) {
         this.store.put(deepFreeze({
           threadId: current.threadId, requestKey: key, revision: current.revision,
-          status: "unresolved", createdAt: current.createdAt, payloadUnavailable: true,
+          status: "unresolved", createdAt: current.createdAt, payloadUnavailable: true, ambiguous: true,
           payload: { message: "", request_key: key, revision: current.revision },
         }));
       }

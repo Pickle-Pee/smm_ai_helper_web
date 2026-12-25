@@ -371,6 +371,10 @@ it("does not erase a newer session's pending request after a delayed expiry", as
   earlier.store.put(record());
   later.store.put(fresh);
   await Promise.all([earlier.store.flush(), later.store.flush()]);
+  // An older tab reconciles the newer record through a read-only request.
+  await earlier.store.refresh();
+  earlier.store.put({ ...fresh, payloadUnavailable: true, payload: { ...fresh.payload, message: "" } });
+  await earlier.store.flush();
   expect(await clearPrincipalRecords(factory, MARIA.userId, undefined, 100)).toBe(1);
   await later.store.refresh();
   expect(later.store.list().map(r => r.requestKey)).toEqual([fresh.requestKey]);

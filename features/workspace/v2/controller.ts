@@ -678,7 +678,7 @@ export class WorkspaceV2Controller {
   onPeerChange = () => {
     const id = this.openThreadId;
     if (!id || this.coordinator.isSubmitting(id) || this.polls.has(id)) return;
-    if (this.coordinator.unresolvedRequests(id).some(r => r.payloadUnavailable)) {
+    if (this.coordinator.unresolvedRequests(id).some(r => r.ambiguous)) {
       this.setRequest(id, { phase: "unknown", unknown: { reason: "status_unavailable", text: GUARD_TEXT.unresolved_request } });
     }
   };

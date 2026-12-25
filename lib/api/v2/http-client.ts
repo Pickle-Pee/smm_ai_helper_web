@@ -59,7 +59,7 @@ export interface WebApiV2ClientOptions {
    */
   submitTimeoutMs?: number;
   /** Called after a protected operation returns 401. */
-  onUnauthenticated?: () => void;
+  onUnauthenticated?: (sessionIssuedAt?: number) => void;
   allowedOperations?: readonly OperationId[];
 }
 
@@ -116,7 +116,8 @@ export class WebApiV2Client implements WebApiV2 {
   private readonly basePath: string;
   private readonly timeoutMs: number;
   private readonly submitTimeoutMs: number;
-  private readonly onUnauthenticated?: () => void;
+  private readonly onUnauthenticated?: WebApiV2ClientOptions["onUnauthenticated"];
+  private sessionIssuedAt?: number;
   private readonly allowedOperations?: ReadonlySet<OperationId>;
   private readonly lifetime = new AbortController();
   private userId: number | null = null;
@@ -139,9 +140,9 @@ export class WebApiV2Client implements WebApiV2 {
     this.lifetime.abort();
   }
 
-  private notifySessionLost() {
+  private notifySessionLost(issuedAt = this.sessionIssuedAt) {
     this.csrfToken = null;
-    this.onUnauthenticated?.();
+    this.onUnauthenticated?.(issuedAt);
   }
 
   /* ---------------- auth ---------------- */
@@ -332,6 +333,7 @@ export class WebApiV2Client implements WebApiV2 {
       throw new WebApiError({ kind: "http", operation: "getMe", status: 401, code: "unauthenticated" });
     }
     if (this.allowedOperations) this.userId = data.user.id;
+    this.sessionIssuedAt = Date.parse(data.session.issued_at);
     return data;
   }
 
@@ -687,6 +689,7 @@ export class WebApiV2Client implements WebApiV2 {
       new WebApiError({ kind, operation, status: null, code: null, ...extra });
 
     try {
+      const issuedAt = this.sessionIssuedAt;
       let response: Response;
       try {
         response = await this.fetchImpl(url, {
@@ -738,7 +741,7 @@ export class WebApiV2Client implements WebApiV2 {
       }
 
       if (response.status === 401 && !PRE_SESSION_OPERATIONS.has(operation)) {
-        this.notifySessionLost();
+        this.notifySessionLost(issuedAt);
       }
 
       if (parsed.ok && isErrorResponse(parsed.value)) {

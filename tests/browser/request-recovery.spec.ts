@@ -203,10 +203,11 @@ test("an authorization change after Mentor dispatch never permits a new POST", a
   await open.click();
   await input.fill(draft);
   await send.click();
-  await expect(page.getByText(/пока не подтверждён/)).toBeVisible();
+  await expect(page.getByText("Недостаточно прав для этого действия.")).toBeVisible();
   await expect(page.getByText(/Вопрос не принят/)).toHaveCount(0);
-  await expect(send).toBeDisabled();
-  await expect(input).not.toBeEditable();
+  await expect(send).toHaveCount(0);
+  await expect(input).toHaveCount(0);
+  await expect(page.getByText(history.history.turns[0].question, { exact: true })).toHaveCount(0);
   await page.reload();
   await open.click();
   await expect(page.getByRole("button", { name: "Проверить историю" })).toBeVisible();

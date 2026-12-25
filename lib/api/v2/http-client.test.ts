@@ -523,3 +523,19 @@ it("rejects a session response without a valid principal", async () => {
   const { fetch } = fakeFetch(() => json(200, { schema_version: "web_api.v2" }));
   await expect(new WebApiV2Client({ fetch }).getMe()).rejects.toMatchObject({ kind: "invalid_response" });
 });
+
+it("attributes a delayed 401 to the session at dispatch even after a renewed /me", async () => {
+  const me = fixtures.responses.me();
+  const newer = { ...me, session: { ...me.session, issued_at: new Date(Date.parse(me.session.issued_at) + 60000).toISOString() } };
+  let release!: (response: Response) => void;
+  const slow = new Promise<Response>(resolve => { release = resolve; });
+  const { fetch } = fakeFetch(() => json(200, me), () => slow, () => json(200, newer));
+  const onUnauthenticated = vi.fn();
+  const client = new WebApiV2Client({ fetch, onUnauthenticated });
+  await client.getMe();
+  const pending = client.listOrganizations();
+  await client.getMe();
+  release(json(401, fixtures.errors.unauthenticated()));
+  await expect(pending).rejects.toMatchObject({ status: 401 });
+  expect(onUnauthenticated).toHaveBeenCalledWith(Date.parse(me.session.issued_at));
+});

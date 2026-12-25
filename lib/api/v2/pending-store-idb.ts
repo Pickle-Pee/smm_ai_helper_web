@@ -65,6 +65,7 @@ interface StoredRow {
   projectId?: string;
   /** Written by this store for a record whose payload was already unavailable; the placeholder is never resent. */
   payloadUnavailable?: true;
+  ambiguous?: true;
   createdAt: string;
   updatedAt: string;
 }
@@ -105,7 +106,7 @@ export function decodeRow(row: unknown): PendingRequestRecord | null {
   };
   const placeholder = { message: "", request_key: r.requestKey, revision };
   if (payloadOk && r.payloadUnavailable === true) {
-    return deepFreeze({ ...base, status, payload: placeholder, payloadUnavailable: true as const });
+    return deepFreeze({ ...base, ...(r.ambiguous === true ? { ambiguous: true as const } : {}), status, payload: placeholder, payloadUnavailable: true as const });
   }
   if (payloadOk) return deepFreeze({ ...base, status, payload: r.payload as SubmitMessageRequest });
   // Unknown schema / damaged: no field of it can be trusted, the claimed status included. Fence the thread and
@@ -129,6 +130,7 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
     ...(record.composerText !== undefined ? { composerText: record.composerText } : {}),
     ...(record.draftRevision ? { draftRevision: record.draftRevision } : {}),
     ...(record.projectId ? { projectId: record.projectId } : {}),
+    ...(record.ambiguous ? { ambiguous: true as const } : {}),
     ...(record.payloadUnavailable ? { payloadUnavailable: true as const } : {}),
     createdAt: record.createdAt ?? now.toISOString(),
     updatedAt: now.toISOString(),
@@ -247,7 +249,16 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
     this.localWrites.set(record.requestKey, ++this.generation);
     this.cache.set(record.requestKey, record);
     const row = encodeRow(this.principal, record, this.now());
-    this.enqueue((store) => store.put(row));
+    this.enqueue((store) => {
+      // Preserve the newest session across peer reconciliation, even when
+      // the writer's cache predates another tab's commit.
+      const previous = store.get([row.scope, row.requestKey]);
+      previous.onsuccess = () => {
+        const issuedAt = previous.result?.sessionIssuedAt;
+        if (Number.isFinite(issuedAt) && issuedAt > (row.sessionIssuedAt ?? -Infinity)) row.sessionIssuedAt = issuedAt;
+        store.put(row);
+      };
+    });
   }
 
   /** Consume a draft once, including in browsers without Web Locks. Commit before POST. */

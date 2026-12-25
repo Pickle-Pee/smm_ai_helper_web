@@ -32,9 +32,9 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   const privatePanel = useRef<HTMLDivElement>(null);
   const channel = useRef<BroadcastChannel>(null);
   const [check, setCheck] = useState(0);
-  const [api] = useState(() => createCabinetApi(endSession));
+  const [api] = useState(() => createCabinetApi(issuedAt => endSession(true, issuedAt)));
 
-  function endSession(serverEnded = true) {
+  function endSession(serverEnded: boolean, dispatchedAt?: number) {
     if (ended.current) return;
     ended.current = true;
     if (serverEnded) {
@@ -57,7 +57,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     clearDocumentDrafts(userId);
     clearProjectAttempts(userId);
     clearDocumentAiIntents(userId);
-    void clearPendingRequestsForUser(String(userId), serverEnded && issuedAt ? Date.parse(issuedAt) : undefined).catch(() => undefined).finally(() => window.location.replace(destination));
+    void clearPendingRequestsForUser(String(userId), serverEnded && issuedAt ? dispatchedAt ?? Date.parse(issuedAt) : undefined).catch(() => undefined).finally(() => window.location.replace(destination));
   }
 
   useEffect(() => {
