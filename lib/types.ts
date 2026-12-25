@@ -44,7 +44,7 @@ export type ResultBlock =
   | { type: "paragraph"; text: string }
   | { type: "markdown"; text: string }
   | { type: "heading"; text: string }
-  | { type: "list"; items: string[]; ordered?: boolean }
+  | { type: "list"; items: string[]; ordered?: boolean; roadmap?: boolean }
   | { type: "sources"; items: { label: string; url: string | null }[] }
   | { type: "image_artifacts"; messageId: string; artifactIds: string[] }
   | { type: "metrics"; items: { label: string; value: string; hint?: string }[] }

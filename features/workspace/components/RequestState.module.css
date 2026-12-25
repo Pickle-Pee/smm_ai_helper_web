@@ -2,6 +2,7 @@
 
 /* Test-data result: dashed neutral frame (never the violet "AI" edge — no model produced it). */
 .fixtureCard {
+  overflow-wrap: anywhere;
   margin-top: var(--space-3);
   border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius-lg);
@@ -225,7 +226,15 @@
   margin-top: var(--space-2);
 }
 
+.mentor > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .mentor {
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-muted);
   padding: var(--space-4);
   display: grid;
   justify-items: start;

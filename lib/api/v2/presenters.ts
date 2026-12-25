@@ -663,6 +663,10 @@ const findingTopics = new Map([
   ["direct_competitors", "Прямые конкуренты"],
   ["indirect_competitors", "Косвенные конкуренты"],
   ["substitutes", "Заменители"],
+  ["observed_offer", "Предложение конкурента"],
+  ["positioning_gap", "Пробел в позиционировании"],
+  ["differentiation_hypothesis", "Гипотеза об отличии"],
+  ["reason_to_believe", "Основание доверять"],
   ["observable_positioning", "Наблюдаемое позиционирование"],
   ["offers", "Предложения"],
   ["proof", "Подтверждения"],
@@ -752,7 +756,9 @@ function presentRun(run: Schemas["RunResponse"]): Content {
   if (run.strategy) {
     for (const [key, title] of STRATEGY_SECTIONS) {
       const section = run.strategy[key];
-      blocks.push({ type: "heading", text: title }, { type: "paragraph", text: section.text }, { type: "list", items: section.items });
+      blocks.push({ type: "heading", text: title }, { type: "paragraph", text: section.text }, {
+        type: "list", items: section.items, ...(key === "roadmap" && { roadmap: true }),
+      });
       if (section.numeric_context?.length) blocks.push({ type: "list", items: section.numeric_context });
     }
     if (run.strategy.funnel_report?.length) {
@@ -760,13 +766,24 @@ function presentRun(run: Schemas["RunResponse"]): Content {
     }
     blocks.push(...limitationsBlock(run.strategy.limitations));
   }
-  if (run.experiments?.designs.length) {
-    blocks.push({
-      type: "table",
-      caption: "Эксперименты",
-      columns: ["Гипотеза", "Метрика", "Действие", "Ожидаемый сигнал", "Условие провала"],
-      rows: run.experiments.designs.map((e) => [e.hypothesis, e.target_metric, e.intervention, e.expected_signal, e.failure_condition]),
+  if (run.experiments) {
+    run.experiments.designs.forEach((design, index) => {
+      blocks.push({
+        type: "table",
+        caption: `Эксперимент ${index + 1}`,
+        columns: ["Условие", "Описание"],
+        rows: [
+          ["Гипотеза", design.hypothesis],
+          ["Метрика", design.target_metric],
+          ["Действие", design.intervention],
+          ["Ожидаемый сигнал", design.expected_signal],
+          ["Условие провала", design.failure_condition],
+          ...design.minimum_required_inputs.map(input => ["Исходные данные", input]),
+          ...design.time_resource_constraints.map(limit => ["Сроки и ресурсы", limit]),
+        ],
+      });
     });
+    blocks.push(...limitationsBlock(run.experiments.limitations));
   }
   for (const detail of run.details ?? []) blocks.push(...presentModule(detail, true).blocks);
   const coverage = run.evidence_coverage;
@@ -776,6 +793,7 @@ function presentRun(run: Schemas["RunResponse"]): Content {
   // The run aggregates the same limitations already printed beside each deliverable.
   const shown = new Set([
     ...(run.strategy?.limitations ?? []),
+    ...(run.experiments?.limitations ?? []),
     ...(run.details ?? []).flatMap(detail => detail.limitations ?? []),
   ]);
   const remaining = new Set([...(run.limitations ?? []), ...(coverage?.limitations ?? [])]);
@@ -786,7 +804,7 @@ function presentRun(run: Schemas["RunResponse"]): Content {
   return {
     scenarioId: "strategy",
     title,
-    summary: run.strategy?.strategic_diagnosis.text ?? (run.failure ? "" : "Результат без стратегии."),
+    summary: run.strategy || run.failure ? "" : "Результат без стратегии.",
     blocks,
   };
 }

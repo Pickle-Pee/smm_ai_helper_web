@@ -115,7 +115,8 @@ export function ResultBlockView({ block, onToggle }: { block: ResultBlock; onTog
     case "list": {
       const List = block.ordered ? "ol" : "ul";
       return (
-        <List className={cx(styles.list, block.ordered && styles.ordered)}>
+        <List className={cx(styles.list, block.ordered && styles.ordered, block.roadmap && styles.roadmap)}
+          aria-label={block.roadmap ? "Дорожная карта" : undefined}>
           {block.items.map((item, i) => (
             <li key={i}>{item}</li>
           ))}
