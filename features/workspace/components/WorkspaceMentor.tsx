@@ -103,6 +103,10 @@ export function WorkspaceMentor({ api, messageId, principal }: {
         : await api.askMentorQuestion(messageId, { request_key: current.key, question: draft });
     } catch (failure) {
       if (!isWebApiError(failure)) return;
+      // A missing receipt alone says nothing about access. Hide a denied
+      // discussion immediately, without releasing the pending key.
+      if (failure.status === 401 || (failure.status === 403 && failure.code === "forbidden") ||
+          (draft !== undefined && failure.status === 404 && failure.code === "not_found")) throw failure;
       if (failure.kind === "http" && failure.code === "mentor_answer_rejected" &&
           failure.status === 500 && (failure.operation === "askMentorQuestion" || failure.operation === "getMentorQuestion")) {
         await store({ expected: current, next: { ...current, state: "rejected" } });

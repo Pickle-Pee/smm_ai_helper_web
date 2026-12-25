@@ -89,7 +89,7 @@ export function allowedScopes(state: WorkspaceV2State) {
 export function reconcileTabDrafts(session: string, org: string, allowed: Map<string, string>, scope: string | null, draftRevision?: string, original?: string) {
   const all = read(session);
   const rows = all.filter(row => !row.scope.startsWith(org + ":") || (allowed.get(row.scope) === row.version &&
-    (row.scope !== scope || row.draftRevision === draftRevision)));
+    (row.scope !== scope || (row.draftRevision === draftRevision && (original === undefined || !!draftRevision)))));
   if (rows.length !== all.length) write(session, rows);
   const match = rows.find(row => row.scope === scope && allowed.get(row.scope) === row.version);
   if (match) return { text: match.text ?? original ?? "", image: match.image, scenario: null, version: match.version, saved: match.saved };

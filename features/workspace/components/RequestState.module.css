@@ -196,16 +196,6 @@
   margin: 0 auto var(--space-3);
 }
 
-.diagnostics {
-  color: var(--color-text-muted);
-  font-size: var(--text-xs);
-}
-
-.diagnostics code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  overflow-wrap: anywhere;
-}
-
 .revisionNote {
   color: var(--color-text-muted);
   font-size: var(--text-xs);

@@ -28,7 +28,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const [blocked, setBlocked] = useState(true);
   const ended = useRef(false);
-  const principal = useRef<number | null>(null);
+  const principal = useRef<Me | null>(null);
   const privatePanel = useRef<HTMLDivElement>(null);
   const channel = useRef<BroadcastChannel>(null);
   const [check, setCheck] = useState(0);
@@ -46,9 +46,10 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     setMe(undefined);
     setFailed(false);
     const destination = serverEnded ? LOGIN_PATH + "?session=ended" : LOGIN_PATH;
-    const userId = principal.current;
+    const userId = principal.current?.user.id;
+    const issuedAt = principal.current?.session.issued_at;
     if (TAB_DRAFTS_ENABLED) clearTabDrafts();
-    if (userId === null) {
+    if (userId === undefined) {
       window.location.replace(destination);
       return;
     }
@@ -56,7 +57,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
     clearDocumentDrafts(userId);
     clearProjectAttempts(userId);
     clearDocumentAiIntents(userId);
-    void clearPendingRequestsForUser(String(userId)).catch(() => undefined).finally(() => window.location.replace(destination));
+    void clearPendingRequestsForUser(String(userId), serverEnded && issuedAt ? Date.parse(issuedAt) : undefined).catch(() => undefined).finally(() => window.location.replace(destination));
   }
 
   useEffect(() => {
@@ -71,7 +72,7 @@ export function CabinetSession({ children }: { children: ReactNode }) {
         (value) => {
           if (current.signal.aborted || ended.current) return;
           if (TAB_DRAFTS_ENABLED && !value.features.copilot_requests) clearTabDrafts();
-          principal.current = value.user.id;
+          principal.current = value;
           setMe(value);
           if (privatePanel.current) {
             privatePanel.current.hidden = false;

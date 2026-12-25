@@ -40,6 +40,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export interface PendingStorePrincipal {
   userId: string;
   orgId: string;
+  /** Server issuance time for expiry cleanup only, never part of the recovery scope. */
+  sessionIssuedAt?: number;
 }
 
 export function scopeOf(principal: PendingStorePrincipal): string {
@@ -48,6 +50,7 @@ export function scopeOf(principal: PendingStorePrincipal): string {
 
 /** Row layout (schema version 1). `scope`, `requestKey` and `threadId` stay top-level in every version. */
 interface StoredRow {
+  sessionIssuedAt?: number;
   scope: string;
   userId: string;
   requestKey: string;
@@ -115,6 +118,7 @@ function encodeRow(principal: PendingStorePrincipal, record: PendingRequestRecor
   return {
     scope: scopeOf(principal),
     userId: principal.userId,
+    ...(principal.sessionIssuedAt !== undefined ? { sessionIssuedAt: principal.sessionIssuedAt } : {}),
     requestKey: record.requestKey,
     threadId: record.threadId,
     revision: record.revision,
@@ -198,6 +202,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
   private queue: Promise<void> = Promise.resolve();
   private failure: unknown = null;
   private closed = false;
+  onPeerChange?: () => void;
   /** Write counter and the counter value of the last local write per key (protects writes racing a refresh). */
   private generation = 0;
   private readonly localWrites = new Map<string, number>();
@@ -210,7 +215,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
     private readonly channel: IndexedDbStoreOptions["channel"],
   ) {
     channel?.addEventListener("message", () => {
-      void this.refresh().catch(() => undefined);
+      void this.refresh().then(() => this.onPeerChange?.()).catch(() => undefined);
     });
   }
 
@@ -328,6 +333,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
 
   close() {
     this.closed = true;
+    this.onPeerChange = undefined;
     this.channel?.close();
     this.db.close();
   }
@@ -370,7 +376,7 @@ export class IndexedDbPendingRequestStore implements PendingRequestStore {
  * Logout: removes every record of a user (all organizations) without needing an open store instance.
  * Call it from the logout flow BEFORE the session cookie is dropped by the server response.
  */
-export async function clearPrincipalRecords(factory: IDBFactory, userId: string, dbName = PENDING_DB_NAME): Promise<number> {
+export async function clearPrincipalRecords(factory: IDBFactory, userId: string, dbName = PENDING_DB_NAME, expiredSessionIssuedAt?: number): Promise<number> {
   const db = await openPendingDb(factory, dbName);
   try {
     const tx = db.transaction(STORE, "readwrite");
@@ -378,6 +384,9 @@ export async function clearPrincipalRecords(factory: IDBFactory, userId: string,
     const rows = (await req(store.getAll())) as Partial<StoredRow>[];
     let removed = 0;
     for (const row of rows) {
+      // Explicit logout clears all sessions. A delayed 401 must not erase
+      // records written with a newer cookie in another tab.
+      if (expiredSessionIssuedAt !== undefined && row.sessionIssuedAt !== undefined && row.sessionIssuedAt > expiredSessionIssuedAt) continue;
       if (row.userId === userId) {
         store.delete([row.scope as string, row.requestKey as string]);
         removed += 1;

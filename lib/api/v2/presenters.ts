@@ -727,7 +727,7 @@ export interface ExecutionView {
 }
 
 const NEW_REQUEST_WARNING =
-  "Новый запрос получит новый ключ. Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах).";
+  "Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах).";
 
 const STATE_TEXT: Record<ExecutionStatus, { label: string; description: string; tone: ExecutionView["tone"] }> = {
   queued: { label: "Запрос принят в очередь", description: "Выполнение начнётся автоматически. Можно закрыть вкладку и вернуться в этот диалог позже.", tone: "info" },
@@ -738,7 +738,7 @@ const STATE_TEXT: Record<ExecutionStatus, { label: string; description: string; 
     description: "Результат пока не определён. Ожидание продолжается; повторного запуска не будет без вашего решения.",
     tone: "warning",
   },
-  needs_input: { label: "Нужно уточнение", description: "Ответьте на уточнение — запрос продолжится с тем же ключом.", tone: "info" },
+  needs_input: { label: "Нужно уточнение", description: "Ответьте на уточнение, чтобы продолжить этот запрос.", tone: "info" },
   completed: { label: "Готово", description: "Результат сохранён.", tone: "success" },
   completed_with_limitations: { label: "Готово с ограничениями", description: "Часть необязательных данных недоступна.", tone: "success" },
   blocked: { label: "Не хватает данных", description: "Для продолжения нужен контекст или доступный источник.", tone: "warning" },
@@ -779,7 +779,7 @@ export function presentExecution(result: MessageResult): ExecutionView {
   if (busy) {
     description = "Сервис занят. Запрос сохранён, но ещё не запущен. После освобождения места понадобится ваше подтверждение.";
   } else if (pendingAuthor) {
-    description = "Сервер подтвердил, что выполнение не начиналось. Можно отправить тот же запрос повторно — с тем же ключом.";
+    description = "Сервер подтвердил, что выполнение не начиналось. Можно отправить тот же запрос повторно.";
   }
   if (status === "failed") {
     if (reason === "context_changed") description = "Контекст изменился. Проверьте проект и исходные данные.";

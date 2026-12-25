@@ -36,7 +36,7 @@ export function CabinetWorkspace() {
   const orgId = organization?.organization.id;
   if (!orgId) return <EmptyState icon={FolderOpen} title="Нет доступных рабочих пространств" />;
   const userId = String(me.user.id);
-  return <OrganizationWorkspace key={`${userId}:${orgId}`} userId={userId} orgId={orgId} />;
+  return <OrganizationWorkspace key={`${userId}:${orgId}:${me.session.issued_at}`} userId={userId} orgId={orgId} />;
 }
 
 function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: string }) {
@@ -62,7 +62,7 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
   useEffect(() => {
     let active = true;
     let dispose: (() => void) | undefined;
-    const principal = { userId, orgId };
+    const principal = { userId, orgId, sessionIssuedAt: Date.parse(me.session.issued_at) };
     void selectPendingRequestStore({ principal }).then((pendingStore) => {
       if (!active) {
         if (pendingStore.kind === "durable") pendingStore.store.close();
@@ -70,6 +70,7 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
       }
       const workspace = new WorkspaceV2Controller({ api, threadManagement: api, organizationId: orgId, pendingStore,
         threadLock: webLocksThreadLock(scopeOf(principal)) });
+      if (pendingStore.kind === "durable") pendingStore.store.onPeerChange = workspace.onPeerChange;
       dispose = () => {
         workspace.dispose();
         if (pendingStore.kind === "durable") pendingStore.store.close();
@@ -77,7 +78,7 @@ function OrganizationWorkspace({ userId, orgId }: { userId: string; orgId: strin
       setController(workspace);
     });
     return () => { active = false; dispose?.(); };
-  }, [api, orgId, userId]);
+  }, [api, orgId, userId, me.session.issued_at]);
 
   if (!controller) return <p role="status">Загружаем диалоги…</p>;
   return (

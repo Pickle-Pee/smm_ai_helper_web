@@ -243,7 +243,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
     if (!session || !allowed || !state.orgId) return;
     const org = state.orgId;
     const saved = reconcileTabDrafts(session, org, allowed,
-      canRestore && (original === undefined || draftRevision) ? composerScope : null, draftRevision, original);
+      canRestore ? composerScope : null, draftRevision, original);
     setDrafts(previous => {
       const filtered = Object.entries(previous).filter(([key, draft]) =>
         !draft.version || !key.startsWith(org + ":") || (allowed.get(key) === draft.version &&
@@ -630,7 +630,7 @@ export function WorkspaceScreen({ selectedProjectId, selectProject, preview, cha
           text={detail?.request.pendingMessage ?? lastUserText(detail)}
           warning={
             execution?.newRequestWarning ??
-            "Новый запрос получит новый ключ. Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах)."
+            "Прежняя генерация могла состояться, поэтому результат может быть создан повторно (и повторно учтён в лимитах)."
           }
           inNewThread={execution?.status === "running_overdue" || execution?.status === "running" || execution?.status === "queued" || execution?.status === "pending"}
           onCancel={() => setStartNewOpen(false)}

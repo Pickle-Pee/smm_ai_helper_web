@@ -31,8 +31,8 @@ export async function selectPendingRequestStore(options: {
   }
 }
 
-export async function clearPendingRequestsForUser(userId: string): Promise<void> {
-  if (typeof indexedDB !== "undefined") await clearPrincipalRecords(indexedDB, userId);
+export async function clearPendingRequestsForUser(userId: string, expiredSessionIssuedAt?: number): Promise<void> {
+  if (typeof indexedDB !== "undefined") await clearPrincipalRecords(indexedDB, userId, undefined, expiredSessionIssuedAt);
 }
 
 /** Accepts no durable writes: `flush()` always rejects, so the coordinator never POSTs. Reads stay possible. */

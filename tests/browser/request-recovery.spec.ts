@@ -382,3 +382,41 @@ for (const outcome of ["lost cancel", "claim race", "sign in again", "access rev
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
+
+test("a peer already composing cannot regenerate after an unknown provider outcome", async ({ context, page }) => {
+  const saved = { ...thread, id: ambiguous.thread_id };
+  const path = "**/api/v2/threads/" + saved.id;
+  const peer = await context.newPage();
+  let posts = 0;
+  let key = "";
+  const result = () => ({
+    ...ambiguous, next_action: "none",
+    user_message: { ...ambiguous.user_message, request_key: key, state_reason: "provider_spend_unknown" },
+  });
+  await context.route("**/api/v2/projects/" + project.id + "/threads", route =>
+    route.fulfill({ json: { schema_version: me.schema_version, items: [saved], next_cursor: null } }));
+  await context.route(path, route => route.fulfill({ json: saved }));
+  await context.route(path + "/requests/*", route => route.fulfill({ json: result() }));
+  await context.route(path + "/messages", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: {
+      schema_version: me.schema_version, thread: saved, items: [], prev_before_seq: null,
+    } });
+    posts++;
+    key = route.request().postDataJSON().request_key;
+    return route.fulfill({ json: result() });
+  });
+  for (const tab of [page, peer]) {
+    await tab.goto("/workspace?thread=" + saved.id);
+    await tab.getByLabel("Сообщение для AI").fill(ambiguous.user_message.text);
+    await expect(tab.getByRole("button", { name: "Отправить", exact: true })).toBeEnabled();
+  }
+  await page.getByRole("button", { name: "Отправить", exact: true }).click();
+  await expect(page.getByText("Исход неизвестен", { exact: true })).toBeVisible();
+  await expect(peer.getByRole("button", { name: "Отправить", exact: true })).toBeDisabled();
+  await peer.getByRole("button", { name: "Проверить статус" }).click();
+  await expect(peer.getByText("Исход неизвестен", { exact: true })).toBeVisible();
+  await expect(peer.getByRole("button", { name: /Начать новый запрос/ })).toHaveCount(0);
+  await expect(peer.locator("body")).not.toContainText(key);
+  await expect(peer.locator("body")).not.toContainText("provider_spend_unknown");
+  expect(posts).toBe(1);
+});

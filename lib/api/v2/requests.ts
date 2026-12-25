@@ -396,8 +396,10 @@ export class RequestCoordinator {
       if (last && (last.state === "pending" || last.state === "queued" || last.state === "running") && !last.running_overdue) {
         throw new LocalSubmitGuardError("request_in_flight");
       }
-      const requestKey = createRequestKey(this.keySource);
       const priors = this.unresolvedRequests(threadId);
+      // A stale confirmation dialog cannot supersede a peer's unknown outcome.
+      if (this.store.refresh && priors.length) throw new LocalSubmitGuardError("unresolved_request", priors);
+      const requestKey = createRequestKey(this.keySource);
       const record = this.persist({ ...input, request_key: requestKey, revision: 1 }, threadId, context.projectId);
       // If the new record cannot be stored, nothing is sent and the earlier keys keep fencing the thread.
       await this.ensureDurable(record);
@@ -539,7 +541,7 @@ export class RequestCoordinator {
     if (!exceptKey && last && (last.state === "ambiguous" || last.state === "expired")) {
       throw new LocalSubmitGuardError("unresolved_request");
     }
-    const fenced = this.unresolvedRequests(threadId).filter((r) => r.requestKey !== exceptKey);
+    const fenced = this.unresolvedRequests(threadId).filter((r) => r.requestKey !== exceptKey || r.payloadUnavailable);
     if (fenced.length) throw new LocalSubmitGuardError("unresolved_request", fenced);
   }
 
@@ -698,7 +700,18 @@ export class RequestCoordinator {
     // lift the "one in-flight request per thread" guard. It still resolves its own stored record below.
     if (!isLateReply(this.lastState.get(result.thread_id), result)) this.lastState.set(result.thread_id, result);
     const key = result.user_message.request_key;
-    if (DURABLE_STATES.has(result.state)) {
+    if (result.state === "ambiguous") {
+      // A stale peer may never have seen the response. Retain only the
+      // identity needed to block admission and reconcile by GET.
+      const current = this.store.get(key);
+      if (current && current.status !== "superseded" && !current.payloadUnavailable) {
+        this.store.put(deepFreeze({
+          threadId: current.threadId, requestKey: key, revision: current.revision,
+          status: "unresolved", createdAt: current.createdAt, payloadUnavailable: true,
+          payload: { message: "", request_key: key, revision: current.revision },
+        }));
+      }
+    } else if (DURABLE_STATES.has(result.state)) {
       this.store.delete(key);
     } else {
       // pending / running: the server knows the request; it keeps fencing the thread until it is durable.

@@ -569,14 +569,14 @@ describe("request state visibility", () => {
     expect((sendButton() as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("unconfirmed outcome: thread is marked in the history list and support details appear only then", async () => {
+  it("unconfirmed outcome: thread is marked in the history list and internal diagnostics stay private", async () => {
     renderWorkspace("/workspace?new=1", { readOutages: 1 });
     const id = await sendNew("Рассчитай лиды", "unavailable_after_admission");
     const status = await screen.findByRole("region", { name: "Состояние запроса" });
     await waitFor(() => expect(status.getAttribute("data-phase")).toBe("unknown"));
     const link = screen.getAllByRole("link").find((a) => a.getAttribute("href") === `/workspace?thread=${id}`)!;
     expect(within(link).getByText("Исход запроса не подтверждён")).toBeTruthy();
-    expect(within(status).getByText("Данные для поддержки")).toBeTruthy();
+    expect(status.textContent).not.toMatch(/Данные для поддержки|код обращения|w-[0-9a-f]{8}-/i);
 
     fireEvent.click(within(status).getByRole("button", { name: "Проверить статус" }));
     await screen.findByRole("article", { name: "Расчёт" });
@@ -740,6 +740,7 @@ it("recovers a new edit of a rejected request only against its original rejectio
   cleanup();
   store.put({ ...record, draftRevision: undefined });
   await mount();
+  expect(sessionStorage.length).toBe(0);
   expect(composer().value).toBe(original);
   fireEvent.change(composer(), { target: { value: "Редактирование документа" } });
   expect(sessionStorage.length).toBe(0);
