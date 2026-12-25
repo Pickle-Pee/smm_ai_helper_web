@@ -380,6 +380,24 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     expect(presentSnapshot(message.result)).toMatchObject({ status: "unreadable" });
   });
 
+  it.each([
+    ["historical_funnel", /этапы.*период.*расход.*валют.*отдельной строк/],
+    ["zero_stage", /нул.*исходном этапе.*не определён/],
+    ["roi_unsupported", /ROI.*недоступен.*прибыл/],
+  ] as const)("explains %s without exposing a service field or asking for brand data", (key, explanation) => {
+    const message = assistantOf("messageNeedsInput");
+    if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
+    Object.assign(message.result.presentation.payload, {
+      code: "observed_metrics_incomplete", alternatives: [[key]], owned_site: null,
+    });
+    for (const result of [presentAssistantMessage(message), presentSnapshot(message.result)]) {
+      expect(result).toMatchObject({
+        clarification: { requiresRephrase: true },
+        blocks: [{ type: "list", items: [expect.stringMatching(explanation)] }],
+      });
+    }
+  });
+
   it("asks for missing observations in the message without inventing fields in BusinessContext", () => {
     const message = assistantOf("messageNeedsInput");
     if (message.result?.result_kind !== "NEEDS_INPUT") throw new Error();
