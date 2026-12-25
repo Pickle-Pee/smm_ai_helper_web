@@ -320,7 +320,7 @@ describe("result presentation: stored vs presentation vs viewer", () => {
     const text = JSON.stringify(presentAssistantMessage(message));
     expect(text).toContain("бюджет / цена лида");
     expect(text).toContain("Все суммы указаны в одной валюте.");
-    expect(text).toContain("Author note");
+    expect(text).toContain("не учитываются. Author note");
     expect(message).toEqual(original);
   });
 

@@ -534,7 +534,7 @@ function presentCalculation(calc: Schemas["DirectResponse"]["calculation"]): Con
     : [{ type: "metrics", items: outputs }];
   if (inputs.length) blocks.push({ type: "heading", text: "Исходные данные" }, { type: "list", items: inputs });
   blocks.push({ type: "paragraph", text: `Формула: ${(observed ? calc.formula : formulas.get(calc.formula)) ?? calc.formula}` });
-  if (calc.assumptions.length) blocks.push({ type: "callout", tone: "info", text: `Допущения: ${calc.assumptions.map(presentServiceNote).join("; ")}` });
+  if (calc.assumptions.length) blocks.push({ type: "callout", tone: "info", text: `Допущения: ${calc.assumptions.map(presentServiceNote).join(" ")}` });
   return { scenarioId: null, title: "Расчёт", summary: outputs.map((o) => `${o.label}: ${o.value}`).join(", "), blocks };
 }
 
