@@ -99,7 +99,7 @@ export function TelegramThreadShare({ api, threadId, continuation }: {
   return <>
     <IconButton icon={Send} label="Доступ к диалогу в Telegram" onClick={show} disabled={busy || continuationBusy} />
     <Dialog open={open} onClose={dismiss} size="sm" title="Доступ к диалогу в Telegram"
-      description="Доступ на просмотр позволяет связанному Telegram-аккаунту открыть сохранённый диалог командой /webthreads."
+      description="Доступ на просмотр позволяет связанному Telegram-аккаунту открыть сохранённый диалог командой /webthreads. Для полного результата используйте команду /webresult из сообщения с превью."
       footer={<>
         <Button onClick={dismiss}>Закрыть</Button>
         {requiresLink && <ButtonLink href="/settings">Перейти в настройки</ButtonLink>}

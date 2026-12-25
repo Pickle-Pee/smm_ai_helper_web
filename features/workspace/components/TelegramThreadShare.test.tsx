@@ -23,6 +23,7 @@ describe("Telegram thread share", () => {
     expect(api.getTelegramShare).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Доступ к диалогу в Telegram" }));
     const allow = await screen.findByRole("button", { name: "Открыть доступ" });
+    expect(screen.getByText(/команду \/webresult/)).toBeTruthy();
     expect(api.setTelegramShare).not.toHaveBeenCalled();
     fireEvent.click(allow);
     expect(await screen.findByText("Доступ включён.")).toBeTruthy();

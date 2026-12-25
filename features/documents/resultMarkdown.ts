@@ -34,6 +34,8 @@ function table(columns: string[], rows: string[][]) {
 
 function markdownForBlock(block: ResultBlock): string {
   switch (block.type) {
+    case "material": return ["### " + literal(block.title), ...block.fields.map(({ label, value }) =>
+      "**" + literal(label) + "** " + multiline(value))].join("\n\n");
     case "markdown": return block.text;
     case "paragraph": return multiline(block.text);
     case "heading": return "## " + literal(block.text);

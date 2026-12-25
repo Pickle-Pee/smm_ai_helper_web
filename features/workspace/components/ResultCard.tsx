@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import type { ID, ResultBlock, StructuredResult } from "@/lib/types";
 import { cx } from "@/lib/cx";
-import { resultToPlainText } from "../model";
+import { materialText, resultToPlainText } from "../model";
 import { useWorkspace } from "../store";
 import { ResultStatusBadge, scenarioTitle } from "./ResultBadges";
 import { ResultMarkdown, ResultSourceLink } from "./ResultMarkdown";
@@ -83,10 +83,36 @@ export function ResultCard({ threadId, messageId, result }: { threadId: ID; mess
 }
 
 /** Renders one result block. Exported so read-only result views (contract demo) share the same markup. */
-export function ResultBlockView({ block, onToggle }: { block: ResultBlock; onToggle?: (itemId: ID) => void }) {
+export function ResultBlockView({ block, onToggle, onCopy, copied, headingId }: {
+  block: ResultBlock;
+  onToggle?: (itemId: ID) => void;
+  onCopy?: (text: string) => void;
+  copied?: boolean;
+  headingId?: string;
+}) {
   switch (block.type) {
+    case "material":
+      return (
+        <section className={styles.material} aria-label={block.title}>
+          <div className={styles.materialHeader}>
+            <h4 className={styles.heading}>{block.title}</h4>
+            {onCopy && <Button size="sm" variant="ghost" icon={copied ? Check : Copy} aria-label={`Копировать: ${block.title}`}
+              onClick={() => onCopy(materialText(block))}>
+              <span aria-live="polite">{copied ? "Скопировано" : "Копировать"}</span>
+            </Button>}
+          </div>
+          <dl>
+            {block.fields.map(({ label, value }) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      );
     case "heading":
-      return <h4 className={styles.heading}>{block.text}</h4>;
+      return <h4 id={headingId} tabIndex={headingId ? -1 : undefined} className={styles.heading}>{block.text}</h4>;
     case "paragraph":
       return <p className={styles.paragraph}>{block.text}</p>;
     case "markdown":

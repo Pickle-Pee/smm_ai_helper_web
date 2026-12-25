@@ -1,4 +1,4 @@
-import type { ID, Message, ResultStatus, ScenarioId, StructuredResult, Thread } from "@/lib/types";
+import type { ID, MaterialBlock, Message, ResultStatus, ScenarioId, StructuredResult, Thread } from "@/lib/types";
 import type { ResourceStatus } from "@/lib/resource";
 
 /**
@@ -166,11 +166,18 @@ export const resultStatusLabel: Record<ResultStatus, string> = {
 };
 
 /** Plain-text rendering of a result for the clipboard. */
+export function materialText(block: MaterialBlock): string {
+  return block.fields.map(({ label, value }) => block.ad ? value : label + ": " + value).join("\n");
+}
+
 export function resultToPlainText(result: Pick<StructuredResult, "title" | "summary" | "blocks">): string {
   const lines: string[] = [result.title, "", result.summary];
   for (const block of result.blocks) {
     lines.push("");
     switch (block.type) {
+      case "material":
+        lines.push(block.title, materialText(block));
+        break;
       case "paragraph":
       case "markdown":
       case "heading":
