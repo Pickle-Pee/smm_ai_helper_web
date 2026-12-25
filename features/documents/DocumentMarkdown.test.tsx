@@ -57,3 +57,17 @@ it("shows documents with many lines without asking the Markdown parser to build 
   expect(screen.getByText("Текст показан без форматирования из-за объёма.")).toBeTruthy();
   expect(container.querySelector("pre")?.textContent).toBe(markdown);
 });
+
+it("keeps literal calendar lines inside their original step when creating a document", () => {
+  const item = "Неделя 1\n===\nДень 5\n1) бюджет &copy;\n2) https://coffee.test/?id=123";
+  const result = {
+    kind: "RUN", title: "Стратегия", summary: "",
+    blocks: [{ type: "list", items: [item], roadmap: true }],
+  } as AvailableResult;
+  const { container } = render(<DocumentMarkdown markdown={documentFieldsFromResult(result)!.markdown} />);
+  expect(container.querySelector("h1, ol")).toBeNull();
+  expect(container.querySelectorAll("li")).toHaveLength(1);
+  expect(container.querySelectorAll("br")).toHaveLength(4);
+  expect(container.textContent?.replace(/\n/g, "")).toBe(item.replace(/\n/g, ""));
+  expect(container.querySelector("a")?.getAttribute("href")).toBe("https://coffee.test/?id=123");
+});

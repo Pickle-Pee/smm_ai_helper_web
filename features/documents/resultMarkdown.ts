@@ -5,7 +5,7 @@ import { validDocumentFields, type DocumentFields } from "./drafts";
 export type AvailableResult = Extract<ResultView, { status: "available" }>;
 
 function literal(value: string) {
-  return value.trim().replace(/\r?\n/g, " ").replace(/[\\`*_{}\[\]<>#+.!~|\-]/g, "\\$&");
+  return value.trim().replace(/\r?\n/g, " ").replace(/[\\`*_{}\[\]<>#+.!~|&=)\-]|:(?=\/\/)/g, "\\$&");
 }
 
 // Markdown hard breaks keep daily steps inside the same list item or quote.
